@@ -34,7 +34,7 @@ jobs:
         run: node scripts/dice-prototype/phase3-8-runner.mjs
       - name: Save actual physics trajectory evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-castle-physics-acceptance
           path: dice-phase3-8-evidence/

@@ -65,7 +65,7 @@ jobs:
           echo '### Proposed CORS rules' >> "$GITHUB_STEP_SUMMARY"
           jq -c . "$RUNNER_TEMP/desired.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Save original configuration
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: original-bucket-cors
           path: ${{ runner.temp }}/original.json

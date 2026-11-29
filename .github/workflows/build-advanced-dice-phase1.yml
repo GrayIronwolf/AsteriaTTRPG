@@ -88,77 +88,77 @@ jobs:
         run: node scripts/dice-prototype/phase4-runner.mjs
       - name: Store Phase 4 UI acceptance evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase4-window
           path: dice-phase4-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.10 visual and audio acceptance evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-10-fx
           path: dice-phase3-10-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.9 five-tower physical evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-9-towers
           path: dice-phase3-9-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.8 Castle physics evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-8-castle
           path: dice-phase3-8-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.7 collection browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-7
           path: dice-phase3-7-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.6 studio browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-6
           path: dice-phase3-6-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.5 tray browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-5
           path: dice-phase3-5-evidence/
           if-no-files-found: warn
       - name: Store Watcher Phase 3.4 browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-4
           path: dice-phase3-4-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.3 Familiar Dice evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-3
           path: dice-phase3-3-evidence/
           if-no-files-found: warn
       - name: Store Phase 3.2 preview evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase3-2
           path: dice-phase3-2-evidence/
           if-no-files-found: warn
       - name: Store Phase 2 responsive browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-dice-phase2-ui
           path: dice-phase2-evidence/
