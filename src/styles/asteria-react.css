@@ -4908,3 +4908,42 @@ html[data-asteria-dashboard-header='expanded'] .asteria-dashboard-header-fold bu
  .react-gm-dashboard .react-workspace-main,
  .react-character-dashboard .react-workspace-main{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Milestone 1.2: equal-size GM resource cards responsive to their canvas window.
+   Preserve the existing portraits, resource bars, and reorder interactions. */
+.react-gm-dashboard .react-party-sidebar-in-canvas{
+  container-type:inline-size;
+  min-width:0;
+}
+.react-gm-dashboard .react-party-sidebar-in-canvas>.react-party-list{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:1fr;
+  align-items:stretch;
+  min-width:0;
+}
+.react-gm-dashboard .react-party-sidebar-in-canvas>.react-party-list>.react-party-card{
+  width:100%;
+  min-width:0;
+  height:100%;
+  min-height:0;
+  align-self:stretch;
+  box-sizing:border-box;
+  padding:clamp(7px,2cqi,12px);
+  gap:clamp(5px,1.5cqi,12px);
+}
+.react-gm-dashboard .react-party-sidebar-in-canvas .react-party-card-portrait{
+  width:clamp(38px,10cqi,64px);
+  height:clamp(46px,12cqi,78px);
+}
+@container (max-width:430px){
+  .react-gm-dashboard .react-party-sidebar-in-canvas>.react-party-list{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@container (min-width:760px){
+  .react-gm-dashboard .react-party-sidebar-in-canvas>.react-party-list{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+}
