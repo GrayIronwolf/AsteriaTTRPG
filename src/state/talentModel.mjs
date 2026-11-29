@@ -5,6 +5,7 @@ import { reconcileResources } from './resourceEngine.mjs';
 import { effectIsActive } from './effectsEngine.mjs';
 export const talentKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const identity = value => talentKey(value).replaceAll('-','');
+export { identity as talentIdentity };
 export const talentMeta = (entry,key) => Object.entries(entry.metadata || entry).find(([name])=>identity(name)===identity(key))?.[1];
 export const plainTalentText = value => String(value || '').replace(/\*|`/g,'').trim();
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -35,7 +36,7 @@ export function buildTalentCatalog(character={},entries=[]) {
   return [...found.values()].sort((a,b)=>classes.indexOf(identity(a.className))-classes.indexOf(identity(b.className)) || a.tier-b.tier || a.sourceOrder-b.sourceOrder || a.name.localeCompare(b.name));
 }
 function savedRows(value) {
-  if(Array.isArray(value)) return value.map(row=>typeof row==='string'?{name:row,rank:1}:row).filter(Boolean);
+  if(Array.isArray(value)) return value.map(row=>typeof row==='string'?{name:row}:row).filter(Boolean);
   if(!value || typeof value!=='object') return [];
   return Object.entries(value).map(([name,row])=>row && typeof row==='object'?{name,...row}:{name,rank:row===true?1:Number(row)||0});
 }
@@ -50,9 +51,17 @@ export function ownedTalents(character={},catalog=[]) {
     if(!rank) continue;
     // A legacy unqualified name belongs to the first matching class, not every
     // class in a multiclass character. This prevents free duplicate Mana Wells.
-    const talent=catalog.find(t=>(row.id===t.id || row.id===t.sourceId || identity(ownedName)===identity(t.name)) && (!row.className || identity(row.className)===identity(t.className)));
-    const id=talent?.id || row.id || `${talentKey(row.className || characterClasses(character)[0] || 'legacy')}:${talentKey(ownedName)}`;
-    if(!found.has(id) || found.get(id).rank<rank) found.set(id,{...row,...talent,id,rank,unlocked:true,name:talent?.name || ownedName});
+    const storedId=row.id || ownedName;
+    const qualifiedClass=String(storedId || '').match(/^(?!talent:)([^:]+):[^:]+$/)?.[1];
+    const classHint=row.className || qualifiedClass;
+    const talent=catalog.find(t=>(storedId===t.id || storedId===t.sourceId) &&
+      (!row.className || identity(row.className)===identity(t.className)))
+      || catalog.find(t=>identity(ownedName)===identity(t.name) &&
+        (!classHint || identity(classHint)===identity(t.className)));
+    const className=talent?.className || classHint || characterClasses(character)[0] || '';
+    const id=talent?.id || row.id || (qualifiedClass && storedId) || `${talentKey(className || 'legacy')}:${talentKey(ownedName)}`;
+    if(!found.has(id) || found.get(id).rank<rank)
+      found.set(id,{...row,...talent,className,id,rank,unlocked:true,name:talent?.name || ownedName});
   }
   return [...found.values()];
 }

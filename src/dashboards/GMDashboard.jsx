@@ -76,6 +76,9 @@ function CharacterRosterCard({character,selected,presence,onSelect,onOpen,onFocu
     character.appearance?.image||character.appearance?.portrait;
   return <article className={'react-party-card'+(selected?' active':'')+(dragging?' is-lifted':'')}
     data-resource-character={character.id}
+    onClick={event=>{
+      if(embedded&&!event.target.closest('button'))onSelect();
+    }}
     onDoubleClick={event=>{
       if(onFocus&&!event.target.closest('button,input,select,textarea,a'))onFocus();
     }}>
@@ -166,6 +169,7 @@ function PartySidebar({campaign,characters,selectedId,setSelectedId,presence,onO
     const contents=document.createElement('div');
     contents.className='react-party-sidebar-in-canvas';
     const card=source.cloneNode(true);
+    card.style.height=source.offsetHeight+'px';
     card.classList.remove('active','is-lifted','is-drop-target');
     card.removeAttribute('data-resource-character');
     card.setAttribute('aria-hidden','true');

@@ -146,3 +146,38 @@ test('talent activation preview shares the authoritative cooldown and resource c
   assert.match(talentActivationProblem(used.character,t,{},clock),/round/);
   assert.match(talentActivationProblem({...c,hp:[1,100]},t,{},clock),/1 HP/);
 });
+
+test('dashboard class tabs render one highest-rank card per purchase and follow live character updates',async()=>{
+  const {createServer}=await import('vite'), React=await import('react'), Renderer=await import('react-test-renderer');
+  const server=await createServer({configFile:false,server:{middlewareMode:true}});
+  let view;
+  try {
+    const {TalentSummary}=await server.ssrLoadModule('/src/dashboards/PlayerDashboardOverview.jsx');
+    const character={id:'pc',classes:['Spellblade','Cleric'],talents:['Mana Well Rank II','Mana Well Rank III'],
+      unlockedTalents:[{id:'cleric:mana-well',name:'Mana Well',rank:1},{name:'Blessing Aura',purchased:false}]};
+    const render=(sheet,combat)=>{
+      const talents=ownedTalents(sheet,buildTalentCatalog(sheet,entries));
+      const element=React.createElement(TalentSummary,{character:sheet,talents,combat});
+      return Renderer.act(async()=>{if(view)view.update(element);else view=Renderer.create(element);});
+    };
+    const tabs=()=>view.root.findByProps({'aria-label':'Talent classes'}).findAllByType('button');
+    const cards=()=>view.root.findAll(node=>node.type==='button' && node.props.className?.includes('react-ability-card'));
+    const cardMeta=()=>cards().map(card=>card.findByType('small').children.join(''));
+    const sourceId=talent('cleric:mana-well').sourceId;
+    assert.equal(ownedTalents({...character,talents:[{id:sourceId,name:'Mana Well',rank:4}],unlockedTalents:[]},
+      buildTalentCatalog(character,entries))[0].id,'cleric:mana-well');
+    await render(character);
+    assert.deepEqual(tabs().map(tab=>tab.children[0]),['Spellblade','Cleric']);
+    assert.deepEqual(cardMeta(),['Spellblade | Tier 1 | Rank 3']);
+    await Renderer.act(async()=>tabs()[1].props.onClick());
+    assert.deepEqual(cardMeta(),['Cleric | Tier 1 | Rank 1']);
+    await render(saveTalentRank(character,talent('cleric:mana-well'),2,buildTalentCatalog(character,entries)));
+    assert.deepEqual(cardMeta(),['Cleric | Tier 1 | Rank 2']);
+    await render({...character,classes:['Spellblade']});
+    assert.equal(tabs().length,1);
+    assert.deepEqual(cardMeta(),['Spellblade | Tier 1 | Rank 3']);
+    await render({id:'pc',classes:['Ranger']});
+    assert.equal(tabs()[0].children[0],'Ranger');
+    assert.equal(cards().length,0);
+  }finally{if(view)await Renderer.act(async()=>view.unmount());await server.close();}
+});

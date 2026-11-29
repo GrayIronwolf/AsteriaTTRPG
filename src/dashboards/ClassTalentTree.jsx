@@ -39,6 +39,7 @@ export function TalentDetails({campaignId,character,talent,initialRank,editable,
     <div className="react-talent-detail-summary"><StatusPill tone={learned?'success':'info'}>{learned?`Learned Rank ${learned} / ${maximum}`:'Not learned'}</StatusPill><strong>{Number(character.tp || 0)} TP available</strong></div>
     <nav className="react-talent-rank-tabs" aria-label={`${talent.name} ranks`}>{Array.from({length:maximum},(_,i)=>i+1).map(value=><button type="button" key={value} aria-pressed={rank===value} onClick={()=>setRank(value)}>Rank {value}{value<=learned?' ✓':''}</button>)}</nav>
     <div className="react-talent-rank-heading"><h2>Rank {rank}</h2><span>{talentRankCost(rank,talent.tier)} TP · {rank<=learned?'Learned':rank===learned+1?'Next rank':'Learn earlier ranks first'}</span></div>
+    <div className="react-talent-detail-columns"><div className="react-talent-controls">
     <dl className="react-talent-facts"><div><dt>Resource cost</dt><dd>{rules.choices.length?'Choose an option below':priceText(rules.costs)}{rules.bpGain?` · Gain ${rules.bpGain} BP`:''}{rules.needsSpell?' + the woven spell’s cost':''}</dd></div><div><dt>Cooldown</dt><dd>{rules.cooldown}</dd></div><div><dt>Duration</dt><dd>{rules.duration}</dd></div><div><dt>Prerequisites</dt><dd>{talent.prerequisite || 'None'}</dd></div></dl>
     {learned<maximum?<div className="react-talent-purchase"><button className="primary" type="button" disabled={action.busy || Boolean(buyReason)} onClick={()=>action.run(()=>firebaseService.purchaseTalent(campaignId,character.id,{...reference(talent,learned),expectedCoreRevision:Number(character.coreRevision || 0)}),`Purchased ${talent.name} Rank ${learned+1}.`)}>Buy Rank {learned+1} · {nextCost} TP</button>{buyReason?<p>{buyReason}</p>:null}</div>:<p>All ranks learned.</p>}
     {learned>0?<section className="react-talent-use"><h3>{learnedRules.activation?`Use learned Rank ${learned}`:'Passive benefits'}</h3>{!learnedRules.activation?<p>Sheet bonuses appear in Talent Effects. Apply the remaining passive benefits below when relevant.</p>:<>
@@ -53,7 +54,9 @@ export function TalentDetails({campaignId,character,talent,initialRank,editable,
       {problem?<p role="status">{problem}</p>:null}
       <p className="react-help">Resource costs and tracked effects are applied on use. Resolve attacks, saves, range and conditional effects with the GM.</p></>}
     </>}</section>:null}
+    </div>
     <TalentText text={rules.body || talent.summary || 'This rank has not been written yet.'}/>
+    </div>
   </Modal>;
 }
 export function TalentEffects({campaignId,character,editable,encounter}) {
