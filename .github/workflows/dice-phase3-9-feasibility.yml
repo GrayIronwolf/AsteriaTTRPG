@@ -34,7 +34,7 @@ jobs:
         run: node scripts/dice-prototype/phase3-9-runner.mjs
       - name: Store tower screenshot and physical evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-five-tower-physical-evidence
           path: dice-phase3-9-evidence/

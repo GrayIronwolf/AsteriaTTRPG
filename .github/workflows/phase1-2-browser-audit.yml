@@ -68,7 +68,7 @@ jobs:
           CI: 'true'
       - name: Upload browser screenshots and structured audit results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asteria-phase-1-2-browser-evidence
           path: artifacts/phase-1-2-browser/
