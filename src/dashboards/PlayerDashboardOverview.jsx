@@ -1,5 +1,6 @@
 import {PlayerBattleMapView} from './BattleMapWorkspace.jsx';
 import { CombatActionButton } from './CombatPanel.jsx';
+import { talentIdentity } from '../state/talentModel.mjs';
 import { talentRules } from '../state/talentMechanics.mjs';
 import { useAsyncAction } from '../components/useAsyncAction.js';
 import { ConditionsPanel, EffectsSummary, RestRules } from './CharacterSystemsPanels.jsx';
@@ -23,7 +24,7 @@ import { normalizeDashboardPreferences } from '../state/liveWorkspaceModel.mjs';
 import { resourcePair, soulDamageValue, soulHealingCap } from '../state/specialDamageModel.mjs';
 import { useArmourClass } from '../systems/armour/useArmourClass.js';
 import { equipmentSlotIdentity, liveQuickSlots, inventoryRecoveryProblem } from '../state/inventoryQuickActions.mjs';
-import { inventoryItems, knownSpells, quests as selectQuests, unlockedClassTalents } from './characterWorkspaceData.js';
+import { characterClasses, inventoryItems, knownSpells, quests as selectQuests, unlockedClassTalents } from './characterWorkspaceData.js';
 import { openDashboardQuests } from '../state/gameplayIntegrationView.mjs';
 
 function values(value) {
@@ -206,13 +207,33 @@ function AbilityCard({ ability, type, disabled = false, onActivate }) {
   </Tooltip>;
 }
 
-function TalentSummary({ talents, onNavigate, style, campaignId, character, editable, combat, characters, clock }) {
-  const [selected,setSelected]=useState(null);
-  useEffect(()=>setSelected(null),[character.id,combat?.active]);
-  return <DashboardPanel icon="talents" title="Class Talents" action={<button type="button" onClick={() => onNavigate('talents')}>Open Talent Tree</button>} className={`react-overview-talents ${combat?.selector==='talent'?'combat-selector-open':''}`} style={style}>
-    {combat?.selector==='talent'?<SelectorHeading combat={combat}/>:null}
-    {combat?.active?<div className="react-ability-grid">{combat.options.filter(option=>option.kind==='talent').map(option=><CombatActionButton className="combat-selection-card" key={option.id} combat={combat} option={option}><b>{option.name}</b><small>{option.ap} AP · {costText(option.costs)}</small></CombatActionButton>)}{!combat.options.some(option=>option.kind==='talent')?<p>No unlocked active talents.</p>:null}</div>:talents.length ? <div className="react-ability-grid">{talents.map((talent, index) => <AbilityCard key={talent.id || talent.name || index} ability={talent} type="talent" onActivate={()=>setSelected(talent)} />)}</div> : <DashboardEmpty title="No Talents Unlocked" description="Spend Talent Points in the Class/Talent Tree to unlock talents." actionLabel="Open Talent Tree" onAction={() => onNavigate('talents')} />}
-    {selected&&!combat?.active?<TalentDetails campaignId={campaignId} character={character} talent={selected} editable={editable} characters={characters} clock={clock} combat={combat} onClose={()=>setSelected(null)}/>:null}
+export function TalentSummary({ talents, onNavigate, style, campaignId, character, editable, combat, characters, clock }) {
+  const classes = characterClasses(character).slice(0, 2);
+  const [chosenClass, setChosenClass] = useState('');
+  const [selectedId, setSelectedId] = useState(null);
+  const activeClass = classes.includes(chosenClass) ? chosenClass : classes[0];
+  const visible = talents.filter(talent => talentIdentity(talent.className) === talentIdentity(activeClass));
+  const selected = visible.find(talent => talent.id === selectedId);
+  const selectingAction = combat?.active && combat.selector === 'talent';
+  const options = selectingAction ? combat.options.filter(option =>
+    option.kind === 'talent' && visible.some(talent => talent.id === option.sourceId)) : [];
+  useEffect(() => setSelectedId(null), [combat?.active, selectingAction]);
+  return <DashboardPanel icon="talents" title="Class Talents" action={<button type="button" onClick={() => onNavigate('talents')}>Open Talent Tree</button>} className={`react-overview-talents ${selectingAction?'combat-selector-open':''}`} style={style}>
+    <nav className="react-talent-class-tabs" aria-label="Talent classes">
+      {classes.map(name => <button type="button" key={name} aria-pressed={name === activeClass}
+        onClick={() => {setChosenClass(name); setSelectedId(null);}}>{name}</button>)}
+    </nav>
+    {selectingAction ? <>
+      <SelectorHeading combat={combat}/>
+      <div className="react-ability-grid">{options.map(option =>
+        <CombatActionButton className="combat-selection-card" key={option.id} combat={combat} option={option}>
+          <b>{option.name}</b><small>{option.ap} AP · {costText(option.costs)}</small>
+        </CombatActionButton>)}</div>
+      {!options.length && <p>No unlocked active talents for this class.</p>}
+    </> : visible.length ? <div className="react-ability-grid">{visible.map(talent =>
+      <AbilityCard key={talent.id} ability={talent} type="talent" onActivate={() => setSelectedId(talent.id)}/>
+    )}</div> : <DashboardEmpty title="No Talents Unlocked" description="Spend Talent Points in the Class/Talent Tree to unlock talents." actionLabel="Open Talent Tree" onAction={() => onNavigate('talents')} />}
+    {selected && !selectingAction && <TalentDetails campaignId={campaignId} character={character} talent={selected} editable={editable} characters={characters} clock={clock} combat={combat} onClose={() => setSelectedId(null)}/>}
   </DashboardPanel>;
 }
 
@@ -339,7 +360,7 @@ export function PlayerDashboardOverview({ campaignId, campaign, character, chara
     switch(id) {
       case 'armour':return <ArmourPanel character={character} onNavigate={onNavigate}/>;
       case 'quick':return <QuickItemsPanel campaignId={campaignId} character={character} editable={abilityEditable} combat={combat} busy={busy} onNavigate={onNavigate} run={run}/>;
-      case 'talents':return <TalentSummary combat={combat} talents={talents} campaignId={campaignId} character={character} characters={characters} clock={clock} editable={abilityEditable} onNavigate={onNavigate}/>;
+      case 'talents':return <TalentSummary key={character.id} combat={combat} talents={talents} campaignId={campaignId} character={character} characters={characters} clock={clock} editable={abilityEditable} onNavigate={onNavigate}/>;
       case 'spells':return <SpellSummary combat={combat} campaignId={campaignId} character={character} spells={spells} editable={abilityEditable} busy={busy} onNavigate={onNavigate} run={run}/>;
       case 'skills':return <SkillsSummary combat={combat} skills={skills} onNavigate={onNavigate}/>;
       case 'conditions':return <ConditionsPanel campaignId={campaignId} character={character} isGM={isGM} editable={abilityEditable} online={abilityEditable} clock={clock}/>;

@@ -68,6 +68,7 @@
 .windowContent{position:relative;z-index:1;flex:1;min-width:0;min-height:0;overflow:auto;contain:layout style;
  overscroll-behavior:contain;padding:var(--asteria-space-3);background:transparent;scrollbar-width:thin}
 .windowBody{min-width:0;display:flow-root;overflow-wrap:anywhere;zoom:var(--combat-content-scale,1)}
+.windowBody:has(> :global(.react-party-sidebar-in-canvas)){min-height:100%;display:grid}
 .window[data-content-sizing='fixed'] .windowBody{width:var(--combat-design-width,580px);max-width:none}
 .window[data-content-sizing='proportional'] .windowBody{width:var(--combat-design-width,580px);max-width:none;
  zoom:calc(var(--combat-content-scale,1) * var(--combat-fit-scale,1))}

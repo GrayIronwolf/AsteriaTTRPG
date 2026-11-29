@@ -70,3 +70,12 @@ test('Saved 12-column placements and panel-size safety rules are unchanged',()=>
   for(const asset of ['panel-frame-3x3.webp','panel-frame-3x6.webp','panel-frame-6x3.webp','panel-frame-9x3.webp'])
     assert.ok(existsSync(new URL('../assets/ui/dashboard/'+asset,import.meta.url)),asset);
 });
+
+test('shared talent dialog reflows controls and preserves a scrollable body between its header and footer',()=>{
+  const styles=read('src/styles/asteria-react.css');
+  const details=read('src/dashboards/ClassTalentTree.jsx');
+  assert.match(details,/className="react-talent-detail-columns"/);
+  assert.match(styles,/\.react-modal:has\(> \.react-modal-body > \.react-talent-detail-columns\)\{[^}]*grid-template-rows:auto minmax\(0,1fr\) auto/);
+  assert.match(styles,/\.react-modal-body:has\(> \.react-talent-detail-columns\)\{[^}]*overflow:auto;overscroll-behavior:contain/);
+  assert.match(styles,/@container talentDetails [^{]+\{\s*\.react-talent-detail-columns\{grid-template-columns:/);
+});

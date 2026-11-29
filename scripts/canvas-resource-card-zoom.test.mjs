@@ -55,11 +55,13 @@ test('All zoom levels preserve window content and controls in GM, Player, and Co
  assert.match(canvas,/data-layout-mode=\{wide\?'freeform':'stacked'\}/);
 });
 
-test('GM Player Resources canvas cards are slimmer and taller without action buttons',()=>{
+test('GM Player Resources canvas cards share flexible rows and retain inspection controls',()=>{
  const gm=read('src/dashboards/GMDashboard.jsx');
  const css=read('src/styles/asteria-react.css');
  assert.match(css,/\.react-party-sidebar-in-canvas>\.react-party-list\{\s*display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
- assert.match(css,/\.react-party-sidebar-in-canvas \.react-party-card\{\s*min-width:0;width:100%;height:auto;min-height:340px/);
+ assert.match(css,/\.react-party-sidebar-in-canvas>\.react-party-list\{[^}]*grid-auto-rows:1fr/);
+ assert.doesNotMatch(css,/\.react-party-sidebar-in-canvas \.react-party-card\{[^}]*min-height:340px/);
+ assert.match(css,/@container partyResources \(max-width:430px\)/);
  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
  assert.match(css,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
  assert.match(gm,/\{!embedded\?<div className="react-party-card-actions">/);
