@@ -91,8 +91,6 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
         {skill.training.exhausted?' Start a new training cycle.':''}
       </p>:null}
-      {active===currentIndex&&!trainingRequirements(skill.rankName,'self')&&currentIndex===0?
-        <p className="asteria-skill-training-progress">Initiate Self Training is unavailable until its D20 target is defined. Teacher Training is available with an eligible teacher.</p>:null}
       {active===currentIndex&&currentIndex<7&&(skill.maximumRank==null||currentIndex+1<skill.maximumRank)?<div className="asteria-mastery-actions">
         <button type="button" disabled={!canTrain||!trainingRequirements(skill.rankName,'self')} onClick={()=>onTrain?.('self')}>Self Training</button>
         <button type="button" disabled={!canTrain||!canTeacher||!trainingRequirements(skill.rankName,'teacher')} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
