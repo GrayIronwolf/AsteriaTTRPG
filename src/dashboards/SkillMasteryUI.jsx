@@ -48,7 +48,7 @@ function selectedTechnique(skill,index) {
   const source=skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{};
   return (Array.isArray(source)?source[index-1]:source[key]||source[key.toLowerCase()]||source[index+1])||null;
 }
-export function MasterySkillWindow({skill,onClose,onTrain,canTrain=false}) {
+export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canTrain=false}) {
   const currentIndex=rankIndex(skill.rankName);
   const [active,setActive]=useState(currentIndex);
   const locked=active>currentIndex;
@@ -75,6 +75,16 @@ export function MasterySkillWindow({skill,onClose,onTrain,canTrain=false}) {
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>{restricted?'This rank exceeds the character\'s recorded D100 Skill Affinity limit.':'Rank information becomes available when this rank is achieved.'}</span></div>:null}
       </div>
+      {active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
+        <section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
+          <h3>Choose one ${skill.rankName} Skill Technique</h3>
+          <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
+          <div className="asteria-skill-offer-list">{skill.pendingTechnique.options.map(option=>
+            <button key={option.id} type="button" onClick={()=>onChooseTechnique?.(option.id)}>
+              <strong>{option.name}</strong><span>{option.description}</span>
+            </button>
+          )}</div>
+        </section>:null}
       {active===currentIndex&&currentIndex<7&&(skill.maximumRank==null||currentIndex+1<skill.maximumRank)?<div className="asteria-mastery-actions">
         <button type="button" disabled={!canTrain} onClick={()=>onTrain?.('self')}>Self Training (record progress)</button>
         <button type="button" disabled title="Teacher-assisted training is not connected to the current training service.">Teacher Training</button>
