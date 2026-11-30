@@ -1,4 +1,3 @@
-import { specialisationTalentAllowed } from './classSpecialisations.mjs';
 import { characterClasses } from './characterClasses.mjs';
 export { characterClasses } from './characterClasses.mjs';
 import { resourcePair } from './resourceValues.mjs';
