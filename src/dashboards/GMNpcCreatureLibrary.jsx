@@ -214,6 +214,18 @@ export function GMNpcCreatureLibrary({workspace={},saveSection,onOpenEncounter,o
           </label>)}
         </div>
       </details>
+      {editing.kind==='npc'?<details className="react-gm-library-stats">
+        <summary>Skill Training</summary>
+        <p>Only skills and ranks explicitly approved here are visible to eligible player characters. All other NPC details remain GM-private.</p>
+        <label><input type="checkbox" checked={Boolean(draft.trainerAvailable)} disabled={busy}
+          onChange={event=>setField('trainerAvailable',event.target.checked)}/> Available as a Skill Teacher</label>
+        {draft.trainerAvailable?<label>Skills this NPC can teach (one Skill | Rank per line)
+          <textarea rows={5} maxLength={4000} disabled={busy} value={draft.trainerSkillsText||''}
+            onChange={event=>setField('trainerSkillsText',event.target.value)}
+            placeholder={'Athletics | Journeyman\nStealth | Expert'}/>
+          <small>Use canonical skill names and one of the eight approved skill ranks. A teacher must possess at least the student's target rank.</small>
+        </label>:null}
+      </details>:null}
       <CreatureProfileEditor draft={draft} setField={setField} disabled={busy}/>
       <div className="react-gm-library-editor-actions">
         <button type="submit" className="primary" disabled={busy||!draft.name.trim()}>
