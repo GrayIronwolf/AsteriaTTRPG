@@ -359,8 +359,8 @@ export function normalizeLiveItem(item = {}, index = 0, character = {}) {
     identified,
     storageId:String(item.storageId || item.bagId || storages[0]?.id || ''),
     storageSlot:Number.isInteger(storedSlot) && storedSlot >= 0 ? storedSlot : null,
-    isSkillBook:Boolean(item.isSkillBook === true || /skill[\\s-]*book/i.test(`${item.type || ''} ${item.category || ''} ${item.itemType || ''}`)),
-    isSpellbook:Boolean(!item.isSkillBook && !/skill[\\s-]*book/i.test(`${item.type || ''} ${item.category || ''} ${item.itemType || ''}`) &&
+    isSkillBook:Boolean(item.isSkillBook === true || /skill[\s-]*book/i.test(`${item.type || ''} ${item.category || ''} ${item.itemType || ''}`)),
+    isSpellbook:Boolean(!item.isSkillBook && !/skill[\s-]*book/i.test(`${item.type || ''} ${item.category || ''} ${item.itemType || ''}`) &&
       (item.isSpellbook || /spellbook|grimoire|tome/i.test(`${item.type || ''} ${item.category || ''}`))),
     spell:item.spell || item.spellData || null
   }, { legacy:true, removeLegacy:true, migratedRecord:true });
