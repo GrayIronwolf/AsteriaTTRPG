@@ -17,7 +17,7 @@ import { applyResourceChanges, resourceId, resourceSnapshot } from '../src/state
 import { buildTalentCatalog, prerequisiteProblem, rankDefined, reconcileTalentEffects, saveTalentRank, talentRank } from '../src/state/talentModel.mjs';
 import { talentRules, useLearnedTalent } from '../src/state/talentMechanics.mjs';
 import { changeQuestProgress, changeQuestStatus } from '../src/state/questWorkflowModel.mjs';
-import { applyCharacteristicAllocations, applyCharacteristicPoints, characterKnowsIdentify, firstFreeStorageSlot, nextSkillProgress, skillRankNumber, normalizeCharacterStorages, normalizeInventoryItems, normalizeLiveItem, slug as liveSlug, stableInventoryItemId, stackableStorageItem, unidentifiedItemName, structuredCloneSafe, talentRankCost, talentTierUnlocked, timestampMs } from '../src/state/liveWorkspaceModel.mjs';
+import { applyCharacteristicAllocations, applyCharacteristicPoints, characterKnowsIdentify, firstFreeStorageSlot, skillRankNumber, skillRankFromSaved, SKILL_RANKS, normalizeCharacterStorages, normalizeInventoryItems, normalizeLiveItem, slug as liveSlug, stableInventoryItemId, stackableStorageItem, unidentifiedItemName, structuredCloneSafe, talentRankCost, talentTierUnlocked, timestampMs } from '../src/state/liveWorkspaceModel.mjs';
 import { createAsteriaItem, marketPricingStatus, normalizeMarketPricing } from '../src/systems/items/marketPricing.mjs';
 import { shopStockCompatible, shopVariantKey, merchantPriceCopper } from '../src/state/shopTransactionModel.mjs';
 import { validateMerchantProposal, assertMerchantDealMatches } from '../src/state/merchantDealModel.mjs';
@@ -608,46 +608,7 @@ const commands = {
     return {};
   }),
   refreshCharacterTalents: (campaignId,characterId)=>talentAction(campaignId,characterId,async()=>({})),
-  recordSkillSuccess: async function(campaignId,characterId,skill={}){
-    if(!db || !currentUser || !campaignId || !characterId || !skill.name) return {ok:false};
-    const refs=liveCharacterRefs(campaignId,characterId);
-    try{
-      const progress=await runTransaction(db,async transaction=>{
-        await requireLiveSession(transaction,campaignId);
-        const snapshot=await transaction.get(refs.campaign);
-        if(!snapshot.exists()) throw new Error('Character not found.');
-        const character=Object.assign({id:characterId},snapshot.data());
-        await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
-        const key=liveSlug(skill.name);
-        character.skillProgress=Object.assign({},character.skillProgress||{});
-        const skillSource=character.skills||character.selectedSkills||[];
-        const skillRows=Array.isArray(skillSource)?skillSource:Object.entries(skillSource).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
-        const known=skillRows.find(value=>liveSlug(value?.name||value?.title||value)===key);
-        if(!known) throw new Error('This skill is not on the character sheet.');
-        const existing=character.skillProgress[key]||{name:skill.name,rank:known.rankName||known.rank||1,successes:0};
-        const affinity=character.affinityRolls?.skills?.[key]||character.character?.affinityRolls?.skills?.[key];
-        if(affinity?.locked && affinity.value !== '' && affinity.value != null){
-          const maxRank=skillRankNumber(affinity.rank);
-          if(skillRankNumber(existing.rankName||existing.rank)>=maxRank)
-            throw new Error('Skill Affinity prevents advancement beyond '+affinity.rank+'.');
-        }
-        if(existing.pendingTechnique?.options?.length)
-          throw new Error('Choose your previously unlocked skill technique before further training.');
-        const next=nextSkillProgress(existing);
-        if(next.rankedUp){
-          const canonical=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
-          const options=rankTechniqueOptions(canonical?.body||'',next.rankName);
-          if(options.length>=3)next.pendingTechnique={rank:next.rankName,options:randomTechniqueOffer(options)};
-        }
-        character.skillProgress[key]=next;
-        if(Array.isArray(character.skills)) character.skills=character.skills.map(value=>liveSlug(value?.name||value?.title||value)===key ? Object.assign(typeof value==='object'?value:{name:value},{rank:next.rank,rankName:next.rankName}) : value);
-        appendActivity(character,{type:'skill-success',message:`${skill.name}: successful check${next.rankedUp?` - advanced to ${next.rankName}`:''}.`});
-        writeLiveCharacter(transaction,refs,character);
-        return next;
-      });
-      return {ok:true,progress};
-    }catch(error){return {ok:false,error:error.message||String(error)};}
-  },
+  recordSkillSuccess: async function(){return {ok:false,error:'Manual training successes are disabled. Use verified Self Training or Teacher Training rolls.'};},
   rollSkillTraining: async function(campaignId,characterId,skillName,mode,teacherCharacterId=''){
     if(!db||!currentUser||!campaignId||!characterId||typeof skillName!=='string'||!['self','teacher'].includes(mode))
       return {ok:false,error:'Invalid training request.'};
@@ -665,8 +626,8 @@ const commands = {
         if(!known)throw new Error('Skill is not owned by this character.');
         character.skillProgress={...(character.skillProgress||{})};
         const progress={...(character.skillProgress[key]||{})};
-        const rankName=progress.rankName||known.rankName||'Novice';
-        const rank=skillRankNumber(rankName);
+        const rank=skillRankFromSaved(progress.rank||known.rank,progress.rankName||known.rankName||'');
+        const rankName=SKILL_RANKS[rank-1];
         const rule=trainingRequirements(rankName,mode);
         if(!rule)throw new Error('Training rules for this rank and method are not defined.');
         const affinity=character.affinityRolls?.skills?.[key]||character.character?.affinityRolls?.skills?.[key];
@@ -684,7 +645,7 @@ const commands = {
           const teacherSkills=Array.isArray(teacher.skills)?teacher.skills:Object.entries(teacher.skills||{}).map(([name,v])=>typeof v==='object'?{name,...v}:{name,rank:v});
           const taughtSkill=teacherSkills.find(value=>liveSlug(value?.name||value?.title||value)===key);
           const teacherProgress=teacher.skillProgress?.[key]||{};
-          const teacherRank=skillRankNumber(teacherProgress.rankName||taughtSkill?.rankName||'Novice');
+          const teacherRank=skillRankFromSaved(teacherProgress.rank||taughtSkill?.rank,teacherProgress.rankName||taughtSkill?.rankName||'');
           if(!taughtSkill||teacherRank<=rank)throw new Error('Teacher must know this skill at a higher rank.');
           teacherScore=baseCharacteristicValue(teacher,'charisma');
           const primary=known.primaryStat||known.characteristic||known.stat||(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key)?.metadata?.primaryStat;

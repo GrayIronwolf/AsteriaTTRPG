@@ -70,9 +70,9 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
           <h3>Resource Costs</h3>
           <div className="asteria-mastery-resources">{['hp','sp','mp'].map(key=><span key={key} className={'resource-'+key}><b>{key.toUpperCase()}</b> {resourceValue(skill,key)}</span>)}</div>
           <h3>Skill Description</h3>
-          <div className="asteria-mastery-description">{skill.body||skill.summary||'Skill information has not yet been published.'}</div>
+          <div className="asteria-mastery-description">{skill.summary||'Skill information has not yet been published.'}</div>
           <h3>Skill Technique</h3>
-          <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{techniqueName}</b><p>{typeof techniqueText==='string'?techniqueText:''}</p></>:'No selected technique is recorded for this rank.'}</div>
+          <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{techniqueName}</b><p>{typeof techniqueText==='string'?techniqueText:''}</p></> :skill.techniqueSelectionUnavailable===rank[0]?'No techniques have been defined for this rank in the canonical skill catalog.':'No selected technique is recorded for this rank.'}</div>
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>{restricted?'This rank exceeds the character\'s recorded D100 Skill Affinity limit.':'Rank information becomes available when this rank is achieved.'}</span></div>:null}
       </div>
@@ -86,6 +86,12 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
             </button>
           )}</div>
         </section>:null}
+      {active===currentIndex&&skill.training?<p role="status" className="asteria-skill-training-progress">
+        Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
+        {skill.training.exhausted?' Start a new training cycle.':''}
+      </p>:null}
+      {active===currentIndex&&!trainingRequirements(skill.rankName,'self')&&currentIndex===0?
+        <p className="asteria-skill-training-progress">Initiate Self Training is unavailable until its D20 target is defined. Teacher Training is available with an eligible teacher.</p>:null}
       {active===currentIndex&&currentIndex<7&&(skill.maximumRank==null||currentIndex+1<skill.maximumRank)?<div className="asteria-mastery-actions">
         <button type="button" disabled={!canTrain||!trainingRequirements(skill.rankName,'self')} onClick={()=>onTrain?.('self')}>Self Training</button>
         <button type="button" disabled={!canTrain||!canTeacher||!trainingRequirements(skill.rankName,'teacher')} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>

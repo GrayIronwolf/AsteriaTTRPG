@@ -184,7 +184,7 @@ test('18. All character workspace systems render natively in React', () => {
   const tabs = read('src/dashboards/CharacterWorkspaceTabs.jsx') + read('src/dashboards/ClassTalentTree.jsx');
   const inventory = read('src/dashboards/InventoryWorkspace.jsx');
   ['CharacterTab','TalentsTab','SkillsTab','SpellsTab','InventoryWorkspace','QuestTab','JournalTab','PartyTab'].forEach(name => assert.match(dashboard + tabs + inventory, new RegExp(name)));
-  ['spendCPBatch','purchaseTalent','recordSkillSuccess','castSpell','updateInventory','updateQuest','addJournalEntry','sendPartyMessage'].forEach(name => assert.match(dashboard + tabs + inventory, new RegExp(name)));
+  ['spendCPBatch','purchaseTalent','rollSkillTraining','castSpell','updateInventory','updateQuest','addJournalEntry','sendPartyMessage'].forEach(name => assert.match(dashboard + tabs + inventory, new RegExp(name)));
   assert.doesNotMatch(tabs, /export function InventoryTab/);
 });
 

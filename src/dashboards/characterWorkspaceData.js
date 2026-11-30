@@ -39,6 +39,8 @@ export function selectedSkills(character = {}) {
       maximumRank, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
       techniquesByRank:progress.techniquesByRank||skill.techniquesByRank||{},
       pendingTechnique:progress.pendingTechnique||null,
+      techniqueSelectionUnavailable:progress.techniqueSelectionUnavailable||null,
+      training:progress.training||null,
       category:entry?.metadata?.category || entry?.category || skill.category || 'Skill',
       summary:entry?.summary || entry?.metadata?.summary || skill.summary || 'Skill information coming soon.',
       body:entry?.body || entry?.content || ''
