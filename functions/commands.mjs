@@ -1,4 +1,5 @@
-import { advanceOwnedSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
+import { advanceOwnedSkill, grantNoviceSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
+import { requestNewSkill, reviewNewSkill, closePendingSkillRequests } from '../src/state/skillAcquisitionModel.mjs';
 import { availableNPCTrainers, npcTeacherRank } from '../src/state/skillTeacherModel.mjs';
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
 import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
@@ -610,6 +611,35 @@ const commands = {
   }),
   refreshCharacterTalents: (campaignId,characterId)=>talentAction(campaignId,characterId,async()=>({})),
   recordSkillSuccess: async function(){return {ok:false,error:'Manual training successes are disabled. Use verified Self Training or Teacher Training rolls.'};},
+  requestNewSkill: (campaignId,characterId,skillId)=>talentAction(campaignId,characterId,async({character})=>{
+    const skill=resolveCanonicalSkill(context.catalog||[],skillId);
+    if(!skill)throw new Error('Choose a skill from the trusted Asteria catalogue.');
+    if(character.ownerUid!==currentUser.uid)throw new Error('Only the character owner can request a new skill.');
+    const request=requestNewSkill(character,skill,requestId,currentUser.uid);
+    appendActivity(character,{type:'skill-request',message:'Requested to learn '+request.skillName+'.'});
+    return {request};
+  }),
+  reviewNewSkill: (campaignId,characterId,skillRequestId,decision)=>talentAction(campaignId,characterId,async({character,transaction})=>{
+    await requireCampaignGM(transaction,campaignId);
+    const pending=(character.skillAcquisitionRequests||[]).find(row=>row.id===skillRequestId&&row.status==='pending');
+    if(!pending)throw new Error('No pending skill request exists with that identifier.');
+    const skill=resolveCanonicalSkill(context.catalog||[],pending.skillId||pending.skillName);
+    if(!skill||liveSlug(skill.title||skill.name)!==liveSlug(pending.skillName))throw new Error('Requested skill is no longer in the trusted Asteria catalogue.');
+    if(!['approved','declined'].includes(decision))throw new Error('Invalid GM decision.');
+    if(decision==='approved')grantNoviceSkill(character,skill);
+    const request=reviewNewSkill(character,skillRequestId,decision,currentUser.uid);
+    appendActivity(character,{type:'skill-request-reviewed',message:'GM '+decision+' the request for '+request.skillName+'.'});
+    return {request,learned:decision==='approved'?{skill:request.skillName,rankName:'Novice'}:null};
+  }),
+  grantNewSkill: (campaignId,characterId,skillId)=>talentAction(campaignId,characterId,async({character,transaction})=>{
+    await requireCampaignGM(transaction,campaignId);
+    const skill=resolveCanonicalSkill(context.catalog||[],skillId);
+    if(!skill)throw new Error('Choose a skill from the trusted Asteria catalogue.');
+    const learned=grantNoviceSkill(character,skill);
+    closePendingSkillRequests(character,learned.skill,currentUser.uid);
+    appendActivity(character,{type:'skill-gm-grant',message:'GM granted '+learned.skill+' at Novice.'});
+    return {learned};
+  }),
   listSkillTrainers: async function(campaignId,characterId,skillName){
     if(!db||!currentUser||!campaignId||!characterId||typeof skillName!=='string'||!skillName.trim())
       return {ok:false,error:'Invalid skill teacher request.'};
