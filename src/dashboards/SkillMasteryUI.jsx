@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
+import { trainingRequirements } from '../state/skillTrainingModel.mjs';
 
 export const MASTERY_RANKS=[
   ['Novice','#8C8175',-2],['Initiate','#B48A72',-1],
@@ -48,7 +49,7 @@ function selectedTechnique(skill,index) {
   const source=skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{};
   return (Array.isArray(source)?source[index-1]:source[key]||source[key.toLowerCase()]||source[index+1])||null;
 }
-export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canTrain=false}) {
+export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canTrain=false,canTeacher=false}) {
   const currentIndex=rankIndex(skill.rankName);
   const [active,setActive]=useState(currentIndex);
   const locked=active>currentIndex;
@@ -86,8 +87,8 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
           )}</div>
         </section>:null}
       {active===currentIndex&&currentIndex<7&&(skill.maximumRank==null||currentIndex+1<skill.maximumRank)?<div className="asteria-mastery-actions">
-        <button type="button" disabled={!canTrain} onClick={()=>onTrain?.('self')}>Self Training (record progress)</button>
-        <button type="button" disabled title="Teacher-assisted training is not connected to the current training service.">Teacher Training</button>
+        <button type="button" disabled={!canTrain||!trainingRequirements(skill.rankName,'self')} onClick={()=>onTrain?.('self')}>Self Training</button>
+        <button type="button" disabled={!canTrain||!canTeacher||!trainingRequirements(skill.rankName,'teacher')} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
       </div>:null}
     </div>
   </Modal>;
