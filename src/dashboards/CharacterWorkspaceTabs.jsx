@@ -170,8 +170,9 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState('All');
   const [pending,setPending]=useState(null);
+  const [highlighted,setHighlighted]=useState(null);
   const action=useAction();
-  useEffect(()=>{setPending(null);setDetails(null);},[campaignId,character.id]);
+  useEffect(()=>{setPending(null);setDetails(null);setHighlighted(null);},[campaignId,character.id]);
   const categories=['All',...new Set(skills.map(skill=>skill.category).filter(Boolean))];
   const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&
     `${skill.name} ${skill.rankName} ${skill.category} ${skill.description||''}`.toLowerCase().includes(query.toLowerCase()));
@@ -192,7 +193,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     </div>
     <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
     <div className="asteria-mastery-gallery">{visible.map(skill=>
-      <MasterySkillCard key={skill.id} skill={skill} selected={details===skill.id} onSelect={()=>setDetails(skill.id)}/>
+      <MasterySkillCard key={skill.id} skill={skill} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>
     )}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
     <p role="status">{action.message}</p>
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
