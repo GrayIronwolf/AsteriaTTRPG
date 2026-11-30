@@ -4,6 +4,7 @@ import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { talentRank, prerequisiteProblem, rankDefined } from '../state/talentModel.mjs';
 import { TALENT_TIER_LEVELS, talentTierUnlocked, talentRankCost } from '../state/liveWorkspaceModel.mjs';
 import '../styles/talent-disk.css';
+import { loadTalentAssetManifest, talentDiskAssetStyles } from '../state/talentDiscAssets.mjs';
 
 const position = node => ({left:node.x,top:node.y});
 
@@ -11,6 +12,8 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
   const frame=useRef(null),previousTier=useRef(selectedTier);
   const [width,setWidth]=useState(1000),[page,setPage]=useState(0),[selection,setSelection]=useState(null);
   const [turn,setTurn]=useState({angle:0,direction:1});
+  const [art,setArt]=useState(null);
+  useEffect(()=>{const controller=new AbortController();setArt(null);loadTalentAssetManifest(className,controller.signal).then(setArt).catch(()=>{});return()=>controller.abort();},[className]);
   const appearance=talentDiskAppearance(className,globalThis.window?.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
   const unlocked=talentTierUnlocked(character.level,selectedTier);
   const talents=useMemo(()=>catalog.filter(t=>t.className===className && t.tier===selectedTier),[catalog,className,selectedTier]);
@@ -42,7 +45,7 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
     <button type="button" aria-label={`${className}: rotate forward`} disabled={selectedTier===5} onClick={()=>onTierChange(selectedTier+1)}><AsteriaIcon name="chevronRight" size={22}/></button>
   </nav>;
   const direction=(orientation==='top'?-1:1)*turn.direction;
-  return <section className={`react-talent-disk orientation-${orientation}`} aria-label={`${className} talent disk`} data-class={className} data-tier={selectedTier} style={{'--disk-class-colour':appearance.colour}}>
+  return <section className={`react-talent-disk orientation-${orientation}`} aria-label={`${className} talent disk`} data-class={className} data-tier={selectedTier} style={{'--disk-class-colour':appearance.colour,...(art?talentDiskAssetStyles(art.manifest,art.base,selectedTier):{})}}>
     {orientation==='top'?controls:null}
     <div ref={frame} className={`react-disk-stage ${unlocked?'tier-unlocked':'tier-fogged'}`} style={{height:layout.height,'--disk-height':`${layout.height}px`,'--disk-turn':`${turn.angle*(orientation==='top'?-1:1)}deg`,'--disk-entry':`${-direction*65}deg`}}>
       <div className="react-disk-rotor" aria-hidden="true">
