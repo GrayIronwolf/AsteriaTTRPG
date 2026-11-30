@@ -59,12 +59,58 @@ function forgeRuntime(saveCharacter) {
   vm.runInContext(fs.readFileSync('js/compendium-registry.js','utf8'),context);
   // Content selection/roll validation has its own tests. Exercise the real
   // character construction and asynchronous persistence with valid selections.
-  const source=fs.readFileSync('js/asteria-gameplay-systems.js','utf8').replace(/\}\)\(\);\s*$/,`render=()=>{};openCharacterForgeHub=()=>{};religiousPatronIssues=()=>[];magicSelectionIssues=()=>[];affinityRollsComplete=()=>true;window.forgeTest={draft,saveCharacterFromDraft};})();`);
+  const source=fs.readFileSync('js/asteria-gameplay-systems.js','utf8').replace(/\}\)\(\);\s*$/,`render=()=>{};openCharacterForgeHub=()=>{};religiousPatronIssues=()=>[];magicSelectionIssues=()=>[];affinityRollsComplete=()=>true;window.forgeTest={draft,saveCharacterFromDraft,affinityRankForValue,normaliseAffinityRecord};})();`);
   vm.runInContext(source,context);
   const draft=window.forgeTest.draft();
   Object.assign(draft,{raceSlug:'abyssborn-undien',classSlug:'artificer',classMode:'multi',extraClassSlugs:['bloodhunter'],skills:['Perception','Athletics','Stealth','Alchemy']});draft.details.name='Ty';
   return {window,messages,order,draft,save:window.forgeTest.saveCharacterFromDraft};
 }
+
+
+test('Milestone 1.1: all 100 D100 skill rolls map to the approved eight-rank bands',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const expected=[
+    ['Novice',1,10,-2],['Initiate',11,25,-1],['Apprentice',26,45,0],
+    ['Journeyman',46,70,1],['Adept',71,85,2],['Expert',86,93,3],
+    ['Master',94,98,4],['Grandmaster',99,100,5]
+  ];
+  for(const [label,min,max,modifier] of expected){
+    for(let roll=min;roll<=max;roll++){
+      const rank=window.forgeTest.affinityRankForValue(roll,'skills');
+      assert.equal(rank.label,label,`D100 ${roll} rank`);
+      assert.equal(rank.modifier,modifier,`D100 ${roll} modifier`);
+      assert.equal(rank.min,min);
+      assert.equal(rank.max,max);
+    }
+  }
+  assert.equal(expected.reduce((total,[,min,max])=>total+max-min+1,0),100);
+});
+
+test('Milestone 1.1: magic D100 mapping remains unchanged',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const rank=window.forgeTest.affinityRankForValue;
+  assert.equal(rank(85,'magic').label,'Master');
+  assert.equal(rank(98,'magic').label,'Grandmaster');
+  assert.equal(rank(85,'skills').label,'Adept');
+  assert.equal(rank(98,'skills').label,'Master');
+});
+
+test('Milestone 1.1: locked legacy rolls and ranks remain intact pending migration',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const normalize=window.forgeTest.normaliseAffinityRecord;
+  const item={kind:'skills',key:'athletics',title:'Athletics',type:'Skill'};
+  const legacy=normalize({value:85,locked:true,rank:'Master',rankModifier:3,affinityRange:'85-97'},item);
+  assert.equal(legacy.value,85);
+  assert.equal(legacy.rank,'Master');
+  assert.equal(legacy.rankModifier,3);
+  assert.equal(legacy.affinityRange,'85-97');
+  assert.equal(legacy.locked,true);
+  const modern=normalize({value:85,locked:true,affinityVersion:2},item);
+  assert.equal(modern.value,85);
+  assert.equal(modern.rank,'Adept');
+  assert.equal(modern.rankModifier,2);
+  assert.equal(modern.affinityVersion,2);
+});
 
 test('Forge waits for Firebase before linking and uses the canonical multiclass sheet',async()=>{
   let finish,submitted;
