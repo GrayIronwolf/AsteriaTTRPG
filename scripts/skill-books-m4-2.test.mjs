@@ -77,7 +77,7 @@ test('Skill Books 4.2: unidentified, missing and consumed books cannot grant ski
   const d=character(empty);
   assert.throws(()=>readSkillBookForCharacter(d,empty,skill,empty),/consumed/);
   assert.equal(d.inventory[0].qty,0);
-  const missing=book('Expert');
+  const missing=book('Expert',{id:'absent-book',instanceId:'absent-book'});
   const e=character();
   assert.throws(()=>readSkillBookForCharacter(e,missing,skill,missing),/no longer in the inventory/);
   assert.equal(e.skills.length,0);
