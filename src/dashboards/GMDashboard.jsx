@@ -52,6 +52,7 @@ import {createSiteCombatApi,createSiteCombatMediaApi} from './combat/siteCombatA
 import { migrateLegacyGMWorkspace, normalizeGMWorkspace } from '../state/gmWorkspaceModel.mjs';
 import { resourcePair, soulDamageValue, soulHealingCap } from '../state/specialDamageModel.mjs';
 import { buildSpellbookItem, normalizeSpellCompendiumEntries } from '../state/spellbookModel.mjs';
+import { SKILL_BOOK_RANKS, buildSkillBookItem, skillBookCatalogue } from '../state/skillBookModel.mjs';
 import { CampaignManagerWorkspace, CraftingWorkspace, EconomyWorkspace, GameplayWorkspace, NotesWorkspace, QuestWorkspace, WorldWorkspace } from './GMWorkspacePanels.jsx';
 import { GMRewardTools } from './GMRewardTools.jsx';
 import { GMPartyLootPanel } from './PartyLootWorkspace.jsx';
@@ -273,7 +274,9 @@ const EMPTY_CUSTOM_REWARD = {
   description:'',
   marketValue:'',
   marketPrice:'',
-  isSpellbook:false
+  isSpellbook:false,
+  isSkillBook:false,
+  skillRank:'Novice'
 };
 
 function spellCompendiumEntries() {
@@ -383,13 +386,21 @@ function LootRewards({ campaignId, characters, events, customItems }) {
   const [custom,setCustom]=useState(EMPTY_CUSTOM_REWARD);
   const [spellSearch,setSpellSearch]=useState('');
   const [selectedSpellId,setSelectedSpellId]=useState('');
+  const [skillSearch,setSkillSearch]=useState('');
+  const [selectedSkillId,setSelectedSkillId]=useState('');
   const [message,setMessage]=useState('');
   const spellCatalog=useMemo(spellCompendiumEntries,[]);
   const selectedSpell=spellCatalog.find(spell=>spell.id===selectedSpellId)||null;
   const spellResults=spellCatalog.filter(spell=>`${spell.name} ${spell.element} ${spell.rank}`.toLowerCase().includes(spellSearch.toLowerCase())).slice(0,12);
+  const canonicalSkillEntries=(window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries||[])
+    .filter(row=>String(row.type||row.metadata?.type||row.domain||'').toLowerCase()==='skill')
+    .map(row=>({...row,domain:'skill'}));
+  const skillCatalogue=skillBookCatalogue(canonicalSkillEntries);
+  const selectedSkill=canonicalSkillEntries.find(row=>String(row.id||row.asteriaIdIndexCode||row.title)===selectedSkillId);
+  const skillResults=canonicalSkillEntries.filter(row=>String(row.title||row.name||'').toLowerCase().includes(skillSearch.toLowerCase())).slice(0,20);
   const pricedCustom={...custom,marketValue:manualNumber(custom.marketValue),marketPrice:manualNumber(custom.marketPrice)};
   const customPricing=validateMarketPricing(pricedCustom);
-  const results = catalog.filter(entry => String(entry.title || entry.name || '').toLowerCase().includes(search.toLowerCase())).slice(0, 8);
+  const results = [...catalog,...skillCatalogue].filter(entry => String(entry.title || entry.name || '').toLowerCase().includes(search.toLowerCase())).slice(0, 8);
   useEffect(() => { if(!target && Object.keys(characters)[0]) setTarget(Object.keys(characters)[0]); }, [characters, target]);
   const send = async () => {
     if(!target || !item) return;
@@ -432,13 +443,16 @@ function LootRewards({ campaignId, characters, events, customItems }) {
     if(!isManualNumber(quantity,{min:1}))return setMessage('Enter a whole reward quantity of at least 1.');
     if(!isManualNumber(custom.marketValue,{min:0,integer:false,optional:true})||!isManualNumber(custom.marketPrice,{min:0,integer:false,optional:true}))return setMessage('Enter valid market prices, or leave blank for zero.');
     if(custom.isSpellbook&&!selectedSpell){setMessage('Select a spell from the Spell Compendium.');return;}
+    if(custom.isSkillBook&&!selectedSkill){setMessage('Select a canonical skill from the Skills Compendium.');return;}
     if(!custom.name.trim()||!customPricing.valid){setMessage(customPricing.errors[0]||'Complete the custom item.');return;}
     setBusy(true);
     try{
       const source=custom.isSpellbook
         ? buildSpellbookItem(selectedSpell,pricedCustom)
-        : {...pricedCustom,basicName:custom.type||'Item'};
-      const result=await firebaseService.createCustomLootReward(campaignId,target,{...source,qty:manualNumber(quantity)},{message:custom.isSpellbook?'The GM awarded an unidentified spellbook.':'The GM awarded an unidentified custom item.'});
+        : custom.isSkillBook
+          ? buildSkillBookItem(selectedSkill,custom.skillRank,pricedCustom)
+          : {...pricedCustom,basicName:custom.type||'Item'};
+      const result=await firebaseService.createCustomLootReward(campaignId,target,{...source,qty:manualNumber(quantity)},{message:custom.isSkillBook?'The GM awarded an unidentified Skill Book.':custom.isSpellbook?'The GM awarded an unidentified spellbook.':'The GM awarded an unidentified custom item.'});
       setMessage(result?.ok?'Custom reward added to the shared catalog and sent.':result?.error||'Reward could not be sent.');
       if(result?.ok) resetCustomReward();
     }catch(error){
@@ -454,9 +468,10 @@ function LootRewards({ campaignId, characters, events, customItems }) {
       <label>Quantity<ManualNumberInput min="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
     </div>
     {search ? <div className="react-search-results">{results.map(entry => <button key={entry.id || entry.slug || entry.title} onClick={() => setItem(entry)} className={item === entry ? 'active' : ''}>{entry.title || entry.name}</button>)}</div> : null}
-    <div className="react-action-row"><button className="primary" disabled={busy || !item || !target} onClick={send}>{busy ? 'Sending...' : `Send ${item?.title || item?.name || 'Reward'}`}</button><button disabled={busy} onClick={()=>setCustomMode(value=>!value)}>{customMode?'Cancel Custom Item':'Create Custom Item / Spellbook'}</button></div>
+    <div className="react-action-row"><button className="primary" disabled={busy || !item || !target} onClick={send}>{busy ? 'Sending...' : `Send ${item?.title || item?.name || 'Reward'}`}</button><button disabled={busy} onClick={()=>setCustomMode(value=>!value)}>{customMode?'Cancel Custom Item':'Create Custom Item / Spellbook / Skill Book'}</button></div>
     {customMode?<div className="react-custom-loot-form">
-      <div className="react-custom-loot-heading"><h3>{custom.isSpellbook?'Create Spellbook':'Create Custom Item'}</h3><label className="react-check-row"><input type="checkbox" checked={custom.isSpellbook} onChange={event=>toggleSpellbook(event.target.checked)}/>Spellbook from Spell Compendium</label></div>
+      <div className="react-custom-loot-heading"><h3>{custom.isSkillBook?'Create Skill Book':custom.isSpellbook?'Create Spellbook':'Create Custom Item'}</h3><label className="react-check-row"><input type="checkbox" checked={custom.isSpellbook} onChange={event=>{toggleSpellbook(event.target.checked);setCustom(value=>({...value,isSkillBook:false}));setSelectedSkillId('');}}/>Spellbook from Spell Compendium</label>
+      <label className="react-check-row"><input type="checkbox" checked={custom.isSkillBook} onChange={event=>{const checked=event.target.checked;setSelectedSkillId('');setCustom(value=>({...value,isSkillBook:checked,isSpellbook:false,name:'',type:checked?'Skill Book':'Item'}));setSelectedSpellId('');}}/>Skill Book from Skill Compendium</label></div>
       {custom.isSpellbook?<section className="react-spellbook-picker" aria-label="Spell Compendium search">
         <label>Search Spell Compendium<input type="search" value={spellSearch} onChange={event=>setSpellSearch(event.target.value)} placeholder="Search by spell name, element, or rank..."/></label>
         <div className="react-spellbook-results" role="listbox" aria-label="Spell Compendium results">
@@ -468,10 +483,19 @@ function LootRewards({ campaignId, characters, events, customItems }) {
         </div>
         {selectedSpell?<div className="react-selected-spell" role="status"><span className="react-spellbook-result-image">{selectedSpell.image?<img src={selectedSpell.image} alt=""/>:<span>{selectedSpell.name.charAt(0)}</span>}</span><div><small>Selected Spell</small><b>{selectedSpell.name}</b><span>{selectedSpell.element} | {selectedSpell.rank}{selectedSpell.manaCost?` | ${selectedSpell.manaCost}`:''}</span></div></div>:<p className="react-help">Select one compendium spell to bind into the new book.</p>}
       </section>:null}
-      <div className="react-form-grid"><label>{custom.isSpellbook?'Spellbook Name':'Name'}<input value={custom.name} placeholder={custom.isSpellbook?'Select a spell to create its book':''} onChange={event=>setCustom(value=>({...value,name:event.target.value}))}/></label><label>Type<input value={custom.type} readOnly={custom.isSpellbook} onChange={event=>setCustom(value=>({...value,type:event.target.value}))}/></label><label>Item Class<select value={custom.itemClass} onChange={event=>setCustom(value=>({...value,itemClass:event.target.value}))}>{['Common','Uncommon','Unusual','Rare','Epic','Mythic','Legendary','Relic'].map(value=><option key={value}>{value}</option>)}</select></label></div>
+      {custom.isSkillBook?<section className="react-spellbook-picker" aria-label="Skill Compendium search">
+        <label>Search Skill Compendium<input type="search" value={skillSearch} onChange={event=>setSkillSearch(event.target.value)} placeholder="Search a skill"/></label>
+        <label>Canonical skill<select value={selectedSkillId} onChange={event=>{const id=event.target.value;setSelectedSkillId(id);const picked=canonicalSkillEntries.find(row=>String(row.id||row.asteriaIdIndexCode||row.title)===id);setCustom(value=>({...value,name:picked?String(picked.title||picked.name)+' — '+value.skillRank+' Skill Book':''}));}}>
+          <option value="">Choose Skill</option>{skillResults.map(row=><option key={row.id||row.title} value={row.id||row.asteriaIdIndexCode||row.title}>{row.title||row.name}</option>)}
+        </select></label>
+        <label>Skill Book Rank<select value={custom.skillRank} onChange={event=>{const rank=event.target.value;setCustom(value=>({...value,skillRank:rank,name:selectedSkill?String(selectedSkill.title||selectedSkill.name)+' — '+rank+' Skill Book':value.name}));}}>{SKILL_BOOK_RANKS.map(rank=><option key={rank} value={rank}>{rank}</option>)}</select></label>
+        <p className="react-help">Eight-rank Skill Books are single-use. Reading and consumption will be connected in Milestone 4.2.</p>
+        <p className="react-help">{skillCatalogue.length} catalogue book definitions available across the eight ranks.</p>
+      </section>:null}
+      <div className="react-form-grid"><label>{custom.isSkillBook?'Skill Book Name':custom.isSpellbook?'Spellbook Name':'Name'}<input value={custom.name} placeholder={custom.isSpellbook?'Select a spell to create its book':''} onChange={event=>setCustom(value=>({...value,name:event.target.value}))}/></label><label>Type<input value={custom.type} readOnly={custom.isSpellbook||custom.isSkillBook} onChange={event=>setCustom(value=>({...value,type:event.target.value}))}/></label><label>Item Class<select value={custom.itemClass} onChange={event=>setCustom(value=>({...value,itemClass:event.target.value}))}>{['Common','Uncommon','Unusual','Rare','Epic','Mythic','Legendary','Relic'].map(value=><option key={value}>{value}</option>)}</select></label></div>
       <fieldset className="react-market-form"><legend>Market Information</legend><div className="react-form-grid"><label>Market Value <small>Marks received when selling</small><ManualNumberInput min="0" step="0.01" value={custom.marketValue} onChange={event=>setCustom(value=>({...value,marketValue:event.target.value}))}/></label><label>Market Price <small>Marks paid when purchasing</small><ManualNumberInput min="0" step="0.01" value={custom.marketPrice} onChange={event=>setCustom(value=>({...value,marketPrice:event.target.value}))}/></label></div>{!customPricing.valid?<p className="react-storage-warning">{customPricing.errors[0]}</p>:pricedCustom.marketValue===0&&pricedCustom.marketPrice===0?<p className="react-help">Blank or zero prices mark this item as Not Normally Tradeable.</p>:null}</fieldset>
       <label>Description<textarea rows="4" value={custom.description} onChange={event=>setCustom(value=>({...value,description:event.target.value}))}/></label>
-      <button className="primary" disabled={busy||!target||!custom.name.trim()||!customPricing.valid||(custom.isSpellbook&&!selectedSpell)} onClick={createAndSend}>{custom.isSpellbook?'Create Spellbook & Send':'Create in Compendium & Send'}</button>
+      <button className="primary" disabled={busy||!target||!custom.name.trim()||!customPricing.valid||(custom.isSpellbook&&!selectedSpell)||(custom.isSkillBook&&!selectedSkill)} onClick={createAndSend}>{custom.isSkillBook?'Create Skill Book & Send':custom.isSpellbook?'Create Spellbook & Send':'Create in Compendium & Send'}</button>
     </div>:null}
     <p>{message}</p>
     <div className="react-delivery-list">{events.filter(event => event.type === 'loot-reward').slice(0, 6).map(event => <div key={event.id}><b>{event.payload?.item?.name || 'Item'}</b><span>{characters[event.targetCharacterId]?.name || 'Character'}</span><StatusPill tone={event.status === 'pending' ? 'pending' : 'success'}>{event.status || 'pending'}</StatusPill></div>)}</div>

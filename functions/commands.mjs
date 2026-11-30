@@ -1,4 +1,5 @@
 import { advanceOwnedSkill, grantNoviceSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
+import { isSkillBookLike, validatedSkillBookDefinition } from '../src/state/skillBookModel.mjs';
 import { requestNewSkill, reviewNewSkill, closePendingSkillRequests } from '../src/state/skillAcquisitionModel.mjs';
 import { availableNPCTrainers, npcTeacherRank } from '../src/state/skillTeacherModel.mjs';
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
@@ -203,7 +204,12 @@ async function gmSkillAction(campaignId,characterId,operation){
     return {ok:true,...result};
   }catch(error){return {ok:false,error:error.message||String(error)};}
 }
-function trustedCustomItem(source = {}) {
+function trustedCustomItem(source = {},{allowSkillBooks=false,catalog=[]}={}) {
+  if(isSkillBookLike(source) && !allowSkillBooks)
+    throw new Error('Skill-granting books must be created by the campaign GM.');
+  const trustedSource=isSkillBookLike(source)?
+    validatedSkillBookDefinition(source,catalog,{authorized:true}):source;
+  source=trustedSource;
   const name=String(source.name || source.title || '').trim().slice(0,160);
   if(!name) throw new Error('Enter an item name.');
   const item=createAsteriaItem({
@@ -214,8 +220,13 @@ function trustedCustomItem(source = {}) {
     marketValue:source.marketValue ?? 0,
     marketPrice:source.marketPrice ?? 0,
     isSpellbook:source.isSpellbook === true,
-    category:source.isSpellbook === true ? 'Spellbook' : String(source.category || source.type || 'Item').slice(0,80),
-    itemType:source.isSpellbook === true ? 'Spellbook' : String(source.itemType || source.type || 'Item').slice(0,80),
+    isSkillBook:source.isSkillBook === true,
+    skillId:source.isSkillBook ? source.skillId : '',
+    skillName:source.isSkillBook ? source.skillName : '',
+    skillRank:source.isSkillBook ? source.skillRank : '',
+    skillBookOrigin:source.isSkillBook ? source.skillBookOrigin : '',
+    category:source.isSkillBook === true ? 'Skill Book' : source.isSpellbook === true ? 'Spellbook' : String(source.category || source.type || 'Item').slice(0,80),
+    itemType:source.isSkillBook === true ? 'Skill Book' : source.isSpellbook === true ? 'Spellbook' : String(source.itemType || source.type || 'Item').slice(0,80),
     image:String(source.image || '').slice(0,1000),
     compendiumSpellId:source.isSpellbook ? String(source.compendiumSpellId || source.spell?.id || '').slice(0,160) : '',
     compendiumSpellSlug:source.isSpellbook ? String(source.compendiumSpellSlug || source.spell?.slug || '').slice(0,160) : '',
@@ -225,7 +236,7 @@ function trustedCustomItem(source = {}) {
       ['id','slug','name','title','element','magicType','rank','manaCost','cost','image','summary','route','sourcePath']
         .map(key=>[key,String(source.spell?.[key] ?? (key==='name' ? source.spellName || name : key==='element' ? source.element || '' : key==='rank' ? 'Rank I' : '')).slice(0,key==='summary'?1000:500)])
     ) : null,
-    basicName:String(source.basicName || (source.isSpellbook ? 'Book' : source.type || 'Item')).slice(0,80)
+    basicName:String(source.basicName || (source.isSpellbook || source.isSkillBook ? 'Book' : source.type || 'Item')).slice(0,80)
   });
   const id=`custom-${liveSlug(name)||'item'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,9)}`;
   return Object.assign({},item,{
@@ -913,7 +924,7 @@ const commands = {
         await requireCampaignGM(transaction,campaignId);
         const target=await transaction.get(targetRef);
         if(!target.exists()) throw new Error('The linked campaign character was not found.');
-        const record=trustedCustomItem(source);
+        const record=trustedCustomItem(source,{allowSkillBooks:true,catalog:context.catalog||[]});
         const qty=Number(source.qty ?? source.quantity ?? 1);
         if(!Number.isSafeInteger(qty) || qty<1 || qty>1000000) throw new Error('Choose a valid reward quantity.');
         const full=Object.assign({},record,{qty});
