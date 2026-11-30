@@ -1,4 +1,5 @@
 import { spellPaymentProblem } from '../state/combatRules.mjs';
+import { universalSkillPreview } from '../state/universalCheckModel.mjs';
 import { CombatActionButton } from './CombatPanel.jsx';
 import { questType } from '../state/questWorkflowModel.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
@@ -191,9 +192,10 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       </FilterControl>
     </div>
     <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
-    <div className="asteria-mastery-gallery">{visible.map(skill=>
-      <MasterySkillCard key={skill.id} skill={skill} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>
-    )}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
+    <div className="asteria-mastery-gallery">{visible.map(skill=>{
+      const preview=universalSkillPreview(character,skill,clock);
+      return <MasterySkillCard key={skill.id} skill={skill} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>;
+    })}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
     <p role="status">{action.message}</p>
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
       canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
