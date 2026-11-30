@@ -4,7 +4,7 @@ import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { talentRank, prerequisiteProblem, rankDefined } from '../state/talentModel.mjs';
 import { TALENT_TIER_LEVELS, talentTierUnlocked, talentRankCost } from '../state/liveWorkspaceModel.mjs';
 import '../styles/talent-disk.css';
-import { loadTalentAssetManifest, talentDiskAssetStyles } from '../state/talentDiscAssets.mjs';
+import { loadTalentAssetManifest, talentDiskAssetStyles, talentNodeAssetStyles } from '../state/talentDiscAssets.mjs';
 
 const position = node => ({left:node.x,top:node.y});
 
@@ -72,10 +72,10 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
         {layout.nodes.map(node=>{
           const {talent}=node,learned=states.get(talent.id).learned;
           return <div key={talent.id} className="react-disk-branch">
-            <button type="button" style={{...position(node),width:Math.min(layout.talentWidth,72)}} data-node-id={`talent:${talent.id}`} className={`react-disk-node disk-talent state-${learned?'learned':rankState(talent,1).state} ${selection?.id===talent.id?'is-selected':''}`} title={talent.name} aria-label={`${className}, ${talent.name}, ${learned} of ${talent.maxRank} ranks learned. Open talent`} onClick={()=>select(talent,Math.max(1,learned))}><strong>{talent.name}</strong><small>{learned}/{talent.maxRank}</small></button>
+            <button type="button" style={{...position(node),width:Math.min(layout.talentWidth,72),...(art?talentNodeAssetStyles(art.manifest,art.base,talent):{})}} data-node-id={`talent:${talent.id}`} className={`react-disk-node disk-talent state-${learned?'learned':rankState(talent,1).state} ${selection?.id===talent.id?'is-selected':''}`} title={talent.name} aria-label={`${className}, ${talent.name}, ${learned} of ${talent.maxRank} ranks learned. Open talent`} onClick={()=>select(talent,Math.max(1,learned))}><strong>{talent.name}</strong><small>{learned}/{talent.maxRank}</small></button>
             <div className="react-tree-ranks" role="group" aria-label={`${className}, ${talent.name} ranks`}>{node.ranks.map(rank=>{
               const status=rankState(talent,rank.rank),selected=selection?.id===talent.id && selection.rank===rank.rank;
-              return <button type="button" key={rank.rank} style={position(rank)} data-node-id={`rank:${talent.id}:${rank.rank}`} className={`react-disk-node disk-rank state-${status.state} ${selected?'is-selected':''}`} aria-pressed={selected} title={`${talent.name} · Rank ${rank.rank} · ${status.reason}`} aria-label={`${className}, ${talent.name}, Rank ${rank.rank}, ${status.label}`} onClick={()=>select(talent,rank.rank)}>{DISK_TIERS[rank.rank-1]}{status.state==='learned'?<small aria-hidden="true">✓</small>:null}</button>;
+              return <button type="button" key={rank.rank} style={{...position(rank),...(art?talentNodeAssetStyles(art.manifest,art.base,talent,rank.rank):{})}} data-node-id={`rank:${talent.id}:${rank.rank}`} className={`react-disk-node disk-rank state-${status.state} ${selected?'is-selected':''}`} aria-pressed={selected} title={`${talent.name} · Rank ${rank.rank} · ${status.reason}`} aria-label={`${className}, ${talent.name}, Rank ${rank.rank}, ${status.label}`} onClick={()=>select(talent,rank.rank)}>{DISK_TIERS[rank.rank-1]}{status.state==='learned'?<small aria-hidden="true">✓</small>:null}</button>;
             })}</div>
           </div>;
         })}
