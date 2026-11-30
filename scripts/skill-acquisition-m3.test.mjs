@@ -75,3 +75,17 @@ test('Milestone 3: server commands use authenticated GM permission and mirrored 
     assert.match(code,new RegExp(action+': \\(campaignId,characterId,'));
   }
 });
+
+test('Milestone 3: player and GM skill actions are connected through trusted service methods',()=>{
+  const bridge=readFileSync(new URL('../js/firebase-auth.js',import.meta.url),'utf8');
+  const service=readFileSync(new URL('../src/firebase/asteriaFirebaseService.js',import.meta.url),'utf8');
+  const player=readFileSync(new URL('../src/dashboards/CharacterWorkspaceTabs.jsx',import.meta.url),'utf8');
+  const gm=readFileSync(new URL('../src/dashboards/GMDashboard.jsx',import.meta.url),'utf8');
+  for(const action of ['requestNewSkill','reviewNewSkill','grantNewSkill']){
+    assert.match(bridge,new RegExp(action+': \\(\\.\\.\\.args\\) => callTrustedAction'));
+    assert.match(service,new RegExp(action+': \\(campaignId,characterId,'));
+  }
+  assert.match(player,/Send Request to GM/);
+  assert.match(gm,/Skill request approved/);
+  assert.match(gm,/GM Skill Grant/);
+});
