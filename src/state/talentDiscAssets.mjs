@@ -21,6 +21,18 @@ export function talentDiskAssetStyles(manifest,base,tier) {
     ...(frame?{'--disk-art-frame':`url("${frame}")`}:{})
   };
 }
+export function talentNodeAssetStyles(manifest,base,talent,rank=0) {
+  const assets=manifest?.assets || {};
+  // Prefer stable canonical talent IDs; never derive or assign gameplay IDs from artwork.
+  const record=assets.talents?.[talent.sourceId] || assets.talents?.[talent.id] || null;
+  const file=typeof record==='string'?record:record?.image;
+  const image=talentAssetUrl(base,file);
+  const rankFrame=rank>0?talentAssetUrl(base,assets.rankFrames?.['rank-'+String(rank).padStart(2,'0')]):null;
+  return {
+    ...(image?{'--disk-art-talent':`url("${image}")`}:{}),
+    ...(rankFrame?{'--disk-art-rank':`url("${rankFrame}")`}:{})
+  };
+}
 export async function loadTalentAssetManifest(name,signal) {
   const base=talentAssetBase(name);
   const response=await fetch(base+'manifest.json',{signal});
