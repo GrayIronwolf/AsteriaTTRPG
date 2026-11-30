@@ -554,6 +554,7 @@ const commands = {
     const talent=matches[0], rank=talentRank(character,talent,catalog);
     if(input.expectedRank!==undefined && input.expectedRank!==rank) throw new Error('Talent rank changed. Refresh before purchasing again.');
     if(rank>=talent.maxRank) throw new Error('Talent is already at maximum rank.');
+    if(talent.tier>5 && rank===0) throw new Error('Unlock the first specialisation talent rank through a milestone reward.');
     if(!specialisationTalentAllowed(character,talent)) throw new Error('Choose the matching class specialisation before purchasing this talent.');
     if(!talentTierUnlocked(character.level,talent.tier)) throw new Error(`Tier ${talent.tier} is locked at this level.`);
     const prerequisite=prerequisiteProblem(character,talent,catalog);
