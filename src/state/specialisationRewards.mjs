@@ -4,7 +4,7 @@ import { chosenSpecialisation, specialisationTalentAllowed, specialisationReward
 import { prerequisiteProblem, rankDefined, saveTalentRank, talentRank } from './talentModel.mjs';
 
 const slug=value=>String(value||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-export const REWARD_LEVELS=[60,70,80,90,100];
+export const REWARD_LEVELS=[50,60,70,80,90,100];
 export function unclaimedSpecialisationMilestones(character,className) {
   if(!chosenSpecialisation(character,className))return [];
   const claimed=character.specialisationRewards?.[slug(className)] || {};
