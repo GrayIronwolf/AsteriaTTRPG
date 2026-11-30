@@ -145,3 +145,27 @@
 /* Optional class artwork layers; absent assets retain the original CSS appearance. */
 .react-disk-stage { background-image:var(--disk-art-background,none),radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--disk-colour) 15%,transparent),transparent 72%),radial-gradient(ellipse at 10% 0%,#6b829215,transparent 50%);background-color:var(--disk-ink);background-size:cover,auto,auto;background-position:center; }
 .react-disk-rotor { background-image:var(--disk-art-frame,none),repeating-conic-gradient(from 0deg,transparent 0deg 17.8deg,color-mix(in srgb,var(--disk-metal) 20%,transparent) 17.8deg 18deg,transparent 18deg 36deg),radial-gradient(ellipse,transparent 0 24%,color-mix(in srgb,var(--disk-colour) 38%,transparent) 24.2% 24.5%,transparent 24.8% 44%,#04070a88 44.2% 44.6%,transparent 44.8% 64%,color-mix(in srgb,var(--disk-colour) 26%,transparent) 64.3% 65%,transparent 65.4%),linear-gradient(135deg,color-mix(in srgb,var(--disk-colour) 35%,var(--disk-ink)),var(--disk-ink) 58%,color-mix(in srgb,var(--disk-colour) 24%,var(--disk-ink)));background-size:cover,auto,auto,auto;background-position:center; }
+
+/* Ten tiers remain accessible without compressing 44px touch targets. */
+.react-disk-controls { width:min(100%,640px);grid-template-columns:repeat(6,minmax(44px,1fr)); }
+.react-disk-controls button:first-child { grid-column:1;grid-row:1; }
+.react-disk-controls button:last-child { grid-column:6;grid-row:2; }
+.react-disk-controls::after { display:none; }
+.react-disk-controls button[aria-label$="Tier VI"] { grid-column:1;grid-row:2; }
+.react-disk-controls button[aria-label$="Tier VII"] { grid-column:2;grid-row:2; }
+.react-disk-controls button[aria-label$="Tier VIII"] { grid-column:3;grid-row:2; }
+.react-disk-controls button[aria-label$="Tier IX"] { grid-column:4;grid-row:2; }
+.react-disk-controls button[aria-label$="Tier X"] { grid-column:5;grid-row:2; }
+.react-talent-disk .disk-talent { background-image:var(--disk-art-talent,none),radial-gradient(circle at 40% 15%,color-mix(in srgb,var(--disk-colour) 15%,#202735),var(--disk-ink) 75%)!important;background-size:cover,auto!important;background-position:center!important; }
+.react-talent-disk .disk-rank { background-image:var(--disk-art-rank,none),radial-gradient(circle at 40% 15%,color-mix(in srgb,var(--disk-colour) 15%,#202735),var(--disk-ink) 75%)!important;background-size:cover,auto!important;background-position:center!important; }
+@media(max-width:600px) {
+  .react-disk-controls {grid-template-columns:repeat(5,minmax(44px,1fr));gap:9px 4px;width:100%;justify-items:center;}
+  .react-disk-controls button:first-child {grid-row:3;grid-column:1;}
+  .react-disk-controls button:last-child {grid-row:3;grid-column:5;}
+  .react-disk-controls button[aria-label$="Tier VI"] {grid-row:2;grid-column:1;}
+  .react-disk-controls button[aria-label$="Tier VII"] {grid-row:2;grid-column:2;}
+  .react-disk-controls button[aria-label$="Tier VIII"] {grid-row:2;grid-column:3;}
+  .react-disk-controls button[aria-label$="Tier IX"] {grid-row:2;grid-column:4;}
+  .react-disk-controls button[aria-label$="Tier X"] {grid-row:2;grid-column:5;}
+  .react-disk-controls::after {display:none;}
+}
