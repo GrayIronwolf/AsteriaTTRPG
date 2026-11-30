@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { talentDiskAppearance, talentDiskLayout, DISK_TIERS } from '../state/talentDisk.mjs';
+import { talentDiskAppearance, talentDiskLayout, DISK_TIERS, diskClassOrder, diskTierKind } from '../state/talentDisk.mjs';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { talentRank, prerequisiteProblem, rankDefined } from '../state/talentModel.mjs';
 import { TALENT_TIER_LEVELS, talentTierUnlocked, talentRankCost } from '../state/liveWorkspaceModel.mjs';
@@ -24,7 +24,7 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
   },[]);
   useEffect(()=>{
     const delta=selectedTier-previousTier.current;
-    if(delta){setTurn(old=>({angle:old.angle+delta*72,direction:Math.sign(delta)}));setPage(0);setSelection(null);}
+    if(delta){setTurn(old=>({angle:old.angle+delta*36,direction:Math.sign(delta)}));setPage(0);setSelection(null);}
     previousTier.current=selectedTier;
   },[selectedTier]);
   useEffect(()=>{
@@ -42,7 +42,7 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
   const controls=<nav className="react-disk-controls" aria-label={`${className} tier rotation`}>
     <button type="button" aria-label={`${className}: rotate backward`} disabled={selectedTier===1} onClick={()=>onTierChange(selectedTier-1)}><AsteriaIcon name="chevronLeft" size={22}/></button>
     {DISK_TIERS.map((label,i)=><button type="button" key={label} aria-label={`${className}: Tier ${label}`} aria-pressed={selectedTier===i+1} onClick={()=>onTierChange(i+1)}>{label}</button>)}
-    <button type="button" aria-label={`${className}: rotate forward`} disabled={selectedTier===5} onClick={()=>onTierChange(selectedTier+1)}><AsteriaIcon name="chevronRight" size={22}/></button>
+    <button type="button" aria-label={`${className}: rotate forward`} disabled={selectedTier===DISK_TIERS.length} onClick={()=>onTierChange(selectedTier+1)}><AsteriaIcon name="chevronRight" size={22}/></button>
   </nav>;
   const direction=(orientation==='top'?-1:1)*turn.direction;
   return <section className={`react-talent-disk orientation-${orientation}`} aria-label={`${className} talent disk`} data-class={className} data-tier={selectedTier} style={{'--disk-class-colour':appearance.colour,...(art?talentDiskAssetStyles(art.manifest,art.base,selectedTier):{})}}>
@@ -88,8 +88,8 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
         </g>)}
       </svg>}
       <div className="react-disk-fog" aria-hidden="true"/>
-      {!unlocked?<div className="react-disk-lock" role="status"><span className="react-disk-lock-seal"><AsteriaIcon name="lock" size={23}/></span><strong>Tier {DISK_TIERS[selectedTier-1]} · Locked</strong><span>Unlocks at Level {TALENT_TIER_LEVELS[selectedTier]}</span></div>:null}
-      <div className="react-disk-hub" data-node-id={`class:${className.toLowerCase().replace(/\s+/g,'-')}`}><small>Tier {DISK_TIERS[selectedTier-1]}</small><span className="react-disk-sigil" aria-hidden="true">{appearance.symbol}</span><strong>{className}</strong></div>
+      {!unlocked?<div className="react-disk-lock" role="status"><span className="react-disk-lock-seal"><AsteriaIcon name="lock" size={23}/></span><strong>{diskTierKind(selectedTier)} Tier {DISK_TIERS[selectedTier-1]} · Locked</strong><span>Unlocks at Level {TALENT_TIER_LEVELS[selectedTier]}</span></div>:null}
+      <div className="react-disk-hub" data-node-id={`class:${className.toLowerCase().replace(/\s+/g,'-')}`}><small>{diskTierKind(selectedTier)} Tier {DISK_TIERS[selectedTier-1]}</small><span className="react-disk-sigil" aria-hidden="true">{appearance.symbol}</span><strong>{className}</strong></div>
     </div>
     {orientation==='bottom'?controls:null}
     {unlocked && layout.pages>1?<nav className="react-disk-branch-controls" aria-label={`${className} talent branches`}><button type="button" disabled={!layout.page} onClick={()=>setPage(layout.page-1)} aria-label={`${className}: previous talent branches`}>←</button><span>Talents {layout.page*layout.pageSize+1}–{Math.min((layout.page+1)*layout.pageSize,talents.length)} of {talents.length}</span><button type="button" disabled={layout.page===layout.pages-1} onClick={()=>setPage(layout.page+1)} aria-label={`${className}: next talent branches`}>→</button></nav>:null}
@@ -98,13 +98,13 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
 
 export function TalentGraph({catalog,character,query='',onSelect}) {
   const canonical=useMemo(()=>[...new Map(catalog.map(t=>[t.id,t])).values()],[catalog]);
-  const classes=[...new Set(canonical.map(t=>t.className))].slice(0,2);
-  const [tiers,setTiers]=useState({}),[focus,setFocus]=useState({}),[swapped,setSwapped]=useState(false);
-  const ordered=classes.length===2?(swapped?classes:[classes[1],classes[0]]):classes;
+  const classes=diskClassOrder([...new Set(canonical.map(t=>t.className))],character);
+  const [tiers,setTiers]=useState({}),[focus,setFocus]=useState({});
+  const ordered=classes;
   const matches=canonical.filter(t=>classes.includes(t.className) && talentTierUnlocked(character.level,t.tier) && `${t.name} ${t.className}`.toLowerCase().includes(query.trim().toLowerCase()));
   const tierChange=(className,tier)=>{setTiers(old=>({...old,[className]:tier}));setFocus(old=>({...old,[className]:null}));};
   return <>
-    {classes.length===2?<div className="react-disk-toolbar"><span>Top: {ordered[0]} · Bottom: {ordered[1]}</span><button type="button" onClick={()=>setSwapped(value=>!value)}>Swap Positions</button></div>:null}
+    {classes.length===2?<div className="react-disk-toolbar"><span>Primary (top): {ordered[0]} · Secondary (bottom): {ordered[1]}</span></div>:null}
     {query.trim()?<div className="react-tree-search-results" aria-label="Matching unlocked talents">{matches.map(talent=><button type="button" key={talent.id} onClick={()=>{setTiers(old=>({...old,[talent.className]:talent.tier}));setFocus(old=>({...old,[talent.className]:talent.id}));onSelect({talent,rank:Math.max(1,talentRank(character,talent,canonical))});}}>{talent.name}<small>{talent.className} · Tier {DISK_TIERS[talent.tier-1]}</small></button>)}{!matches.length?<p>No matching talents in unlocked tiers.</p>:null}</div>:null}
     <div className={`react-talent-disks ${classes.length===2?'is-multiclass':''}`}>
       {ordered.map((className,i)=><TalentDisk key={`${character.id}:${className}`} className={className} catalog={canonical} character={character} selectedTier={tiers[className] || 1} orientation={classes.length===2 && i===0?'top':'bottom'} onTierChange={tier=>tierChange(className,tier)} onSelect={onSelect} focusedTalentId={focus[className]}/>)}
