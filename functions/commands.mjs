@@ -2,7 +2,7 @@ import { advanceOwnedSkill, resolveCanonicalSkill, skillAffinityCap } from '../s
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
 import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
-import { rankTechniqueOptions, randomTechniqueOffer } from '../src/state/skillTechniqueModel.mjs';
+import { rankTechniqueOptions } from '../src/state/skillTechniqueModel.mjs';
 import { trainingRequirements, trainingRollStep } from '../src/state/skillTrainingModel.mjs';
 import { baseCharacteristicValue } from '../src/state/effectsEngine.mjs';
 import { isCampaignGM, readCampaignMember } from './characterPermissions.mjs';
@@ -18,7 +18,7 @@ import { applyResourceChanges, resourceId, resourceSnapshot } from '../src/state
 import { buildTalentCatalog, prerequisiteProblem, rankDefined, reconcileTalentEffects, saveTalentRank, talentRank } from '../src/state/talentModel.mjs';
 import { talentRules, useLearnedTalent } from '../src/state/talentMechanics.mjs';
 import { changeQuestProgress, changeQuestStatus } from '../src/state/questWorkflowModel.mjs';
-import { applyCharacteristicAllocations, applyCharacteristicPoints, characterKnowsIdentify, firstFreeStorageSlot, skillRankNumber, skillRankFromSaved, SKILL_RANKS, normalizeCharacterStorages, normalizeInventoryItems, normalizeLiveItem, slug as liveSlug, stableInventoryItemId, stackableStorageItem, unidentifiedItemName, structuredCloneSafe, talentRankCost, talentTierUnlocked, timestampMs } from '../src/state/liveWorkspaceModel.mjs';
+import { applyCharacteristicAllocations, applyCharacteristicPoints, characterKnowsIdentify, firstFreeStorageSlot, skillRankFromSaved, SKILL_RANKS, normalizeCharacterStorages, normalizeInventoryItems, normalizeLiveItem, slug as liveSlug, stableInventoryItemId, stackableStorageItem, unidentifiedItemName, structuredCloneSafe, talentRankCost, talentTierUnlocked, timestampMs } from '../src/state/liveWorkspaceModel.mjs';
 import { createAsteriaItem, marketPricingStatus, normalizeMarketPricing } from '../src/systems/items/marketPricing.mjs';
 import { shopStockCompatible, shopVariantKey, merchantPriceCopper } from '../src/state/shopTransactionModel.mjs';
 import { validateMerchantProposal, assertMerchantDealMatches } from '../src/state/merchantDealModel.mjs';
