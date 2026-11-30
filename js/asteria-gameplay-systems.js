@@ -1003,8 +1003,20 @@
     const current = affinityRankForValue(value,item.kind);
     // Retain historical locked rank labels until the explicit migration in 1.2.
     // The original D100 value is never changed by this normalization.
-    const legacyLocked = item.kind === 'skills' && raw?.locked && raw?.rank && raw?.affinityVersion !== 2;
-    const rank = legacyLocked ? {label:raw.rank,range:raw.affinityRange ?? current.range,modifier:raw.rankModifier ?? current.modifier} : current;
+    const historicalRecord = item.kind === 'skills' && raw?.affinityVersion !== 2 &&
+      (Boolean(raw?.rank) || raw?.locked || raw?.affinityVersion === 1);
+    // Historical caps are preserved until reviewed. Records without a saved
+    // rank use the previous seven-rank D100 chart, never the new chart.
+    const historical = affinityRankForValue(value, 'magic');
+    const rank = historicalRecord ? {
+      label:raw.rank || historical.label,
+      range:raw.affinityRange || historical.range,
+      modifier:raw.rankModifier ?? historical.modifier
+    } : current;
+    const migrationReview = historicalRecord && raw?.locked && value !== '' && rank.label !== current.label ? {
+      status:'gm-review-required', historicalRank:rank.label, proposedRank:current.label,
+      originalD100:value, proposedModifier:current.modifier
+    } : null;
     return {
       key:item.key,
       kind:item.kind,
@@ -1012,7 +1024,9 @@
       type:item.type,
       value,
       locked:Boolean(raw?.locked && value !== ''),
-      ...(item.kind === 'skills' && raw?.affinityVersion === 2 ? {affinityVersion:2} : {}),
+      ...(item.kind === 'skills' && (raw?.affinityVersion === 2 || historicalRecord) ?
+        {affinityVersion:historicalRecord ? 1 : 2} : {}),
+      ...(migrationReview ? {migrationReview} : {}),
       rank:rank.label,
       affinityRange:rank.range,
       rankModifier:rank.modifier
@@ -1947,6 +1961,7 @@
         <input type="number" min="1" max="100" inputmode="numeric" value="${esc(record.value)}" ${record.locked ? 'disabled' : ''} data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-key="${esc(item.key)}" data-phase3-affinity-value>
         <button type="button" class="${record.locked ? '' : 'primary'}" data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-lock="${esc(item.key)}">${record.locked ? 'Unlock Roll' : 'Confirm / Lock'}</button>
         <b class="phase3-affinity-rank">${esc(record.rank)}</b>
+        ${item.kind === 'skills' && record.migrationReview?.status === 'gm-review-required' ? `<p class="muted smallnote" role="status">Historical cap preserved. Option B would give ${esc(record.migrationReview.proposedRank)}; GM review required before changing this cap.</p>` : ''}
         <dl class="phase3-affinity-lines">
           <div><dt>${item.kind === 'magic' ? 'Magic Affinity Rank' : 'Skill Rank Cap'}</dt><dd>${esc(record.rank)}</dd></div>
           <div><dt>Affinity Range</dt><dd>${esc(record.affinityRange)}</dd></div>
@@ -2490,7 +2505,9 @@
       const key = target.dataset.phase3AffinityKey;
       const item = selectedAffinityItems(d).find(entry => entry.kind === kind && entry.key === key);
       if(item){
-        const record = normaliseAffinityRecord({ ...(d.affinityRolls?.[kind]?.[key] || {}), value:target.value, locked:false }, item);
+        const previous = d.affinityRolls?.[kind]?.[key] || {};
+        const record = normaliseAffinityRecord({ ...previous, value:target.value, locked:false,
+          ...(kind === 'skills' && !previous.rank ? {affinityVersion:2} : {}) }, item);
         d.affinityRolls = d.affinityRolls || { magic:{}, skills:{} };
         d.affinityRolls[kind] = d.affinityRolls[kind] || {};
         d.affinityRolls[kind][key] = record;
@@ -2722,8 +2739,10 @@
       window.toast?.('Enter a D100 affinity roll before locking.');
       return;
     }
+    // Re-locking a historical character must not implicitly switch its cap.
+    // Version 1 remains set across unlock/relock until GM-reviewed migration.
     const record = normaliseAffinityRecord({ ...existing, value, locked:!existing.locked,
-      ...(kind === 'skills' && !existing.locked ? {affinityVersion:2} : {}) }, item);
+      ...(kind === 'skills' && !existing.locked && !existing.rank ? {affinityVersion:2} : {}) }, item);
     d.affinityRolls = d.affinityRolls || { magic:{}, skills:{} };
     d.affinityRolls[kind] = d.affinityRolls[kind] || {};
     d.affinityRolls[kind][key] = record;

@@ -112,6 +112,63 @@ test('Milestone 1.1: locked legacy rolls and ranks remain intact pending migrati
   assert.equal(modern.affinityVersion,2);
 });
 
+test('Milestone 1.2: older locked caps stay unchanged and display GM review for discrepancies',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const item={kind:'skills',key:'athletics',title:'Athletics',type:'Skill'};
+  const saved={value:85,locked:true,rank:'Master',rankModifier:3,affinityRange:'85-97'};
+  const record=window.forgeTest.normaliseAffinityRecord(saved,item);
+  assert.equal(record.value,85);
+  assert.equal(record.rank,'Master');
+  assert.equal(record.rankModifier,3);
+  assert.equal(record.locked,true);
+  assert.equal(record.migrationReview.status,'gm-review-required');
+  assert.equal(record.migrationReview.historicalRank,'Master');
+  assert.equal(record.migrationReview.proposedRank,'Adept');
+  assert.equal(record.migrationReview.originalD100,85);
+  assert.equal(saved.migrationReview,undefined,'source record must not be mutated');
+});
+
+test('Milestone 1.2: older records without rank labels recover the old seven-rank cap',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const item={kind:'skills',key:'stealth',title:'Stealth',type:'Skill'};
+  const record=window.forgeTest.normaliseAffinityRecord({value:98,locked:true},item);
+  assert.equal(record.value,98);
+  assert.equal(record.rank,'Grandmaster');
+  assert.equal(record.affinityRange,'98-100');
+  assert.equal(record.rankModifier,4);
+  assert.equal(record.migrationReview.proposedRank,'Master');
+});
+
+test('Milestone 1.2: unlock/relock preserves legacy cap rather than opting into Option B',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const item={kind:'skills',key:'athletics',title:'Athletics',type:'Skill'};
+  const previous={value:85,locked:true,rank:'Master',affinityRange:'85-97',rankModifier:3};
+  const unlocked=window.forgeTest.normaliseAffinityRecord({...previous,locked:false},item);
+  assert.equal(unlocked.value,85);
+  assert.equal(unlocked.rank,'Master');
+  assert.equal(unlocked.affinityVersion,1);
+  const relocked=window.forgeTest.normaliseAffinityRecord({...unlocked,locked:true},item);
+  assert.equal(relocked.value,85);
+  assert.equal(relocked.rank,'Master');
+  assert.equal(relocked.rankModifier,3);
+  assert.equal(relocked.migrationReview.proposedRank,'Adept');
+});
+
+test('Milestone 1.2: matching legacy caps do not require review and modern caps stay modern',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const item={kind:'skills',key:'archery',title:'Archery',type:'Skill'};
+  const same=window.forgeTest.normaliseAffinityRecord({value:95,locked:true,rank:'Master'},item);
+  assert.equal(same.rank,'Master');
+  assert.equal(same.migrationReview,undefined);
+  const modern=window.forgeTest.normaliseAffinityRecord({value:85,locked:true,affinityVersion:2},item);
+  assert.equal(modern.rank,'Adept');
+  assert.equal(modern.migrationReview,undefined);
+  assert.equal(modern.affinityVersion,2);
+  const magic=window.forgeTest.normaliseAffinityRecord({value:85,locked:true,rank:'Master'}, {...item,kind:'magic'});
+  assert.equal(magic.rank,'Master');
+  assert.equal(magic.migrationReview,undefined);
+});
+
 test('Forge waits for Firebase before linking and uses the canonical multiclass sheet',async()=>{
   let finish,submitted;
   const h=forgeRuntime((id,character)=>{submitted={id,character};return new Promise(resolve=>{finish=resolve;});});
