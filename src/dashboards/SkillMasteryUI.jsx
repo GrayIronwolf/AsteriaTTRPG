@@ -77,7 +77,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
       </div>
       {active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
         <section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
-          <h3>Choose one ${skill.rankName} Skill Technique</h3>
+          <h3>Choose one {skill.rankName} Skill Technique</h3>
           <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
           <div className="asteria-skill-offer-list">{skill.pendingTechnique.options.map(option=>
             <button key={option.id} type="button" onClick={()=>onChooseTechnique?.(option.id)}>
