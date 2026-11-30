@@ -481,16 +481,45 @@ function LootRewards({ campaignId, characters, events, customItems }) {
 function PlayerManagementTools({ campaignId, characters }) {
   const [selected,setSelected]=useState([]);const [title,setTitle]=useState('');const [slots,setSlots]=useState('');const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');
   const [manageCharacterId,setManageCharacterId]=useState('');const [titleEdits,setTitleEdits]=useState({});
+  const [grantSkillSearch,setGrantSkillSearch]=useState('');const [grantSkillId,setGrantSkillId]=useState('');
   useEffect(()=>setSelected(current=>current.filter(id=>characters[id])),[characters]);
   useEffect(()=>{if(!manageCharacterId||!characters[manageCharacterId])setManageCharacterId(Object.keys(characters)[0]||'');},[characters,manageCharacterId]);
   useEffect(()=>setTitleEdits({}),[manageCharacterId]);
   const run=async(operation,success)=>{setBusy(true);setMessage('Saving...');try{const result=await operation();setMessage(result?.ok?success:result?.error||'The GM change could not be saved.');return result;}catch(error){const detail=error?.message||String(error);setMessage(detail);return {ok:false,error:detail};}finally{setBusy(false);}};
   const managed=characters[manageCharacterId];
   const managedTitles=(Array.isArray(managed?.titles)?managed.titles:[]).map((value,index)=>typeof value==='string'?{id:`title-${index}`,text:value}:value);
+  const skillCatalogue=(window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries||[]).filter(row=>
+    String(row.type||row.metadata?.type||row.domain||'').toLowerCase()==='skill');
+  const knownNames=new Set((Array.isArray(managed?.skills)?managed.skills:Object.entries(managed?.skills||{}).map(([name])=>({name})))
+    .map(row=>String(row?.name||row?.title||row||'').toLowerCase()));
+  const grantableSkills=skillCatalogue.filter(row=>!knownNames.has(String(row.title||row.name||'').toLowerCase())&&
+    String(row.title||row.name||'').toLowerCase().includes(grantSkillSearch.toLowerCase())).slice(0,80);
+  const outstandingSkillRequests=Object.values(characters||{}).flatMap(row=>(row.skillAcquisitionRequests||[])
+    .filter(request=>request.status==='pending').map(request=>({...request,characterId:row.id,characterName:row.name||row.id})));
   return <Panel title="Player Titles & Storage" eyebrow="GM Character Tools">
     <div className="react-recipient-actions"><button onClick={()=>setSelected(Object.keys(characters))}>Select All</button><button onClick={()=>setSelected([])}>Clear</button><span>{selected.length} selected</span></div>
     <div className="react-recipient-grid">{Object.values(characters).map(character=><label key={character.id}><input type="checkbox" checked={selected.includes(character.id)} onChange={event=>setSelected(ids=>event.target.checked?[...new Set([...ids,character.id])]:ids.filter(id=>id!==character.id))}/>{character.name}</label>)}</div>
     <div className="react-gm-grant-grid"><section><h3>Grant Player Title</h3><label>Title<input value={title} onChange={event=>setTitle(event.target.value)} placeholder="e.g. Hero of Elarion"/></label><button className="primary" disabled={busy||!selected.length||!title.trim()} onClick={async()=>{const result=await run(()=>firebaseService.grantTitle(campaignId,selected,title),'Title granted to selected characters.');if(result?.ok)setTitle('');}}>Grant Title</button></section><section><h3>Grant Storage Slots</h3><label>Additional Slots<ManualNumberInput min="1" max="10" value={slots} onChange={event=>setSlots(event.target.value)}/></label><button className="primary" disabled={busy||!selected.length} onClick={()=>{if(!isManualNumber(slots,{min:1,max:10}))return setMessage('Enter a whole slot amount from 1 to 10.');return run(()=>firebaseService.grantStorageSlots(campaignId,selected,manualNumber(slots)),'Storage slots granted.');}}>Grant Slots</button></section></div>
+    <section className="react-title-manager"><h3>New Skill Requests</h3>
+      {outstandingSkillRequests.map(request=><article key={request.characterId+':'+request.id}>
+        <div><b>{request.characterName}</b> requests <b>{request.skillName}</b></div>
+        <button className="primary" type="button" disabled={busy} onClick={()=>run(()=>firebaseService.reviewNewSkill(campaignId,request.characterId,request.id,'approved'),'Skill request approved; Novice skill automatically granted.')}>Approve</button>
+        <button type="button" disabled={busy} onClick={()=>run(()=>firebaseService.reviewNewSkill(campaignId,request.characterId,request.id,'declined'),'Skill request declined.')}>Decline</button>
+      </article>)}
+      {!outstandingSkillRequests.length?<p className="react-help">No new skill requests awaiting GM approval.</p>:null}
+    </section>
+    <section className="react-title-manager"><h3>GM Skill Grant</h3>
+      <p className="react-help">Grant an unknown skill directly at Novice. This uses the existing Asteria skill catalogue.</p>
+      <label>Character<select value={manageCharacterId} onChange={event=>{setManageCharacterId(event.target.value);setGrantSkillId('');}}>
+        {Object.values(characters).map(row=><option key={row.id} value={row.id}>{row.name||row.id}</option>)}
+      </select></label>
+      <label>Search skills<input type="search" value={grantSkillSearch} onChange={event=>{setGrantSkillSearch(event.target.value);setGrantSkillId('');}}/></label>
+      <label>Skill<select value={grantSkillId} onChange={event=>setGrantSkillId(event.target.value)}>
+        <option value="">Choose a skill</option>{grantableSkills.map(row=><option key={row.id||row.title} value={row.id||row.title}>{row.title||row.name}</option>)}
+      </select></label>
+      <button className="primary" type="button" disabled={busy||!manageCharacterId||!grantSkillId}
+        onClick={async()=>{const result=await run(()=>firebaseService.grantNewSkill(campaignId,manageCharacterId,grantSkillId),'Skill granted at Novice.');if(result?.ok)setGrantSkillId('');}}>Grant Skill</button>
+    </section>
     <section className="react-title-manager"><h3>Manage Existing Titles</h3><label>Character<select value={manageCharacterId} onChange={event=>setManageCharacterId(event.target.value)}>{Object.values(characters).map(character=><option key={character.id} value={character.id}>{character.name}</option>)}</select></label><div>{managedTitles.map(record=><article key={record.id}><input aria-label={`Edit ${record.text}`} value={titleEdits[record.id]??record.text} onChange={event=>setTitleEdits(current=>({...current,[record.id]:event.target.value}))}/><button disabled={busy||!(titleEdits[record.id]??record.text).trim()} onClick={()=>run(()=>firebaseService.manageTitle(campaignId,manageCharacterId,record.id,{text:titleEdits[record.id]??record.text}),'Player title updated.')}>Save</button><button className="danger" disabled={busy} onClick={()=>run(()=>firebaseService.manageTitle(campaignId,manageCharacterId,record.id,{revoke:true}),'Player title revoked.')}>Revoke</button></article>)}{!managedTitles.length?<p className="react-help">This character has no granted titles.</p>:null}</div></section>
     <p className="react-action-message" role="status">{message}</p>
   </Panel>;
