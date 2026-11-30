@@ -1,0 +1,51 @@
+name: Talent Disc & Specialisation Verification (test branch only)
+on:
+  push:
+    branches:
+      - Website-Build-Test
+    paths:
+      - 'src/dashboards/TalentGraph.jsx'
+      - 'src/dashboards/ClassTalentTree.jsx'
+      - 'src/dashboards/characterWorkspaceData.js'
+      - 'src/state/talent*.mjs'
+      - 'src/state/classSpecialisations.mjs'
+      - 'src/state/characterClasses.mjs'
+      - 'src/state/liveWorkspaceModel.mjs'
+      - 'src/styles/talent-disk.css'
+      - 'src/firebase/asteriaFirebaseService.js'
+      - 'functions/commands.mjs'
+      - 'public/assets/talent-trees/**'
+      - 'scripts/class-talents.test.mjs'
+      - 'scripts/talent-graph.test.mjs'
+      - 'scripts/talent-disc.test.mjs'
+      - 'scripts/class-specialisations.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/talent-disc-specialisations.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: talent-disc-specialisations-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify-talent-disc:
+    if: github.ref == 'refs/heads/Website-Build-Test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install pinned dependencies
+        run: npm ci
+      - name: Verify talent discs and specialisations
+        run: npm run test:talents
+      - name: Lint shared application and Firebase command source
+        run: npm run lint
+      - name: Verify React/Vite production build (no deployment)
+        run: npm run build
