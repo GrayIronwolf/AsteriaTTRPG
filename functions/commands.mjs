@@ -1,4 +1,5 @@
 import { advanceOwnedSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
+import { availableNPCTrainers, npcTeacherRank } from '../src/state/skillTeacherModel.mjs';
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
 import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
@@ -609,6 +610,32 @@ const commands = {
   }),
   refreshCharacterTalents: (campaignId,characterId)=>talentAction(campaignId,characterId,async()=>({})),
   recordSkillSuccess: async function(){return {ok:false,error:'Manual training successes are disabled. Use verified Self Training or Teacher Training rolls.'};},
+  listSkillTrainers: async function(campaignId,characterId,skillName){
+    if(!db||!currentUser||!campaignId||!characterId||typeof skillName!=='string'||!skillName.trim())
+      return {ok:false,error:'Invalid skill teacher request.'};
+    try{
+      const refs=liveCharacterRefs(campaignId,characterId);
+      const teachers=await runTransaction(db,async transaction=>{
+        await requireLiveSession(transaction,campaignId);
+        const snapshot=await transaction.get(refs.campaign);
+        if(!snapshot.exists())throw new Error('Character not found.');
+        const character={id:characterId,...snapshot.data()};
+        await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
+        const key=liveSlug(skillName);
+        const rows=Array.isArray(character.skills)?character.skills:Object.entries(character.skills||character.selectedSkills||{}).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
+        const owned=rows.find(row=>liveSlug(row?.name||row?.title||row)===key);
+        if(!owned)throw new Error('Skill is not owned by this character.');
+        const progress=character.skillProgress?.[key]||{};
+        const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
+        const target=SKILL_RANKS[rank];
+        if(!target)return [];
+        const privateSnapshot=await transaction.get(doc(db,'campaigns',campaignId,'systems','gmWorkspace'));
+        const world=privateSnapshot.exists()?privateSnapshot.data()?.world||{}:{};
+        return availableNPCTrainers(world,skillName,target);
+      });
+      return {ok:true,teachers};
+    }catch(error){return {ok:false,error:error.message||String(error)};}
+  },
   rollSkillTraining: async function(campaignId,characterId,skillName,mode,teacherCharacterId=''){
     if(!db||!currentUser||!campaignId||!characterId||typeof skillName!=='string'||!['self','teacher'].includes(mode))
       return {ok:false,error:'Invalid training request.'};
@@ -637,15 +664,25 @@ const commands = {
         if(mode==='teacher'){
           if(typeof teacherCharacterId!=='string'||teacherCharacterId===characterId||!teacherCharacterId)
             throw new Error('Choose another campaign character as the teacher.');
-          const teacherRef=doc(db,'campaigns',campaignId,'characters',teacherCharacterId);
-          const teacherSnapshot=await transaction.get(teacherRef);
-          if(!teacherSnapshot.exists())throw new Error('Teacher character is unavailable.');
-          const teacher=teacherSnapshot.data();
-          const teacherSkills=Array.isArray(teacher.skills)?teacher.skills:Object.entries(teacher.skills||{}).map(([name,v])=>typeof v==='object'?{name,...v}:{name,rank:v});
-          const taughtSkill=teacherSkills.find(value=>liveSlug(value?.name||value?.title||value)===key);
-          const teacherProgress=teacher.skillProgress?.[key]||{};
-          const teacherRank=skillRankFromSaved(teacherProgress.rank||taughtSkill?.rank,teacherProgress.rankName||taughtSkill?.rankName||'');
-          if(!taughtSkill||teacherRank<rank+1)throw new Error('Teacher must know this skill at least at the target rank.');
+          if(teacherCharacterId.startsWith('npc:')){
+            const npcId=teacherCharacterId.slice(4);
+            if(!/^[A-Za-z0-9_-]{4,100}$/.test(npcId))throw new Error('Choose a valid campaign NPC teacher.');
+            const privateSnapshot=await transaction.get(doc(db,'campaigns',campaignId,'systems','gmWorkspace'));
+            const world=privateSnapshot.exists()?privateSnapshot.data()?.world||{}:{};
+            const npc=(Array.isArray(world.npcs)?world.npcs:[]).find(row=>row?.id===npcId);
+            if(!npc||npcTeacherRank(npc,skillName)<rank+1)
+              throw new Error('NPC teacher is unavailable or does not know the target skill rank.');
+          }else{
+            const teacherRef=doc(db,'campaigns',campaignId,'characters',teacherCharacterId);
+            const teacherSnapshot=await transaction.get(teacherRef);
+            if(!teacherSnapshot.exists())throw new Error('Teacher character is unavailable.');
+            const teacher=teacherSnapshot.data();
+            const teacherSkills=Array.isArray(teacher.skills)?teacher.skills:Object.entries(teacher.skills||{}).map(([name,v])=>typeof v==='object'?{name,...v}:{name,rank:v});
+            const taughtSkill=teacherSkills.find(value=>liveSlug(value?.name||value?.title||value)===key);
+            const teacherProgress=teacher.skillProgress?.[key]||{};
+            const teacherRank=skillRankFromSaved(teacherProgress.rank||taughtSkill?.rank,teacherProgress.rankName||taughtSkill?.rankName||'');
+            if(!taughtSkill||teacherRank<rank+1)throw new Error('Teacher must know this skill at least at the target rank.');
+          }
         }
         const previous=progress.training?.mode===mode&&progress.training?.currentRank===rankName&&!progress.training?.exhausted?
           progress.training:{mode,currentRank:rankName,attempts:0,successes:0,streak:0};

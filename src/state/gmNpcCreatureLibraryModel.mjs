@@ -1,4 +1,5 @@
 import {enemyProfileSnapshot} from './enemyProfileModel.mjs';
+import { parseNPCTrainerSkills } from './skillTeacherModel.mjs';
 /**
  * Digital GM Toolkit Phase 3.1 — NPC & Creature Library.
  * Existing campaign NPCs remain in world.npcs. Custom creatures live in
@@ -30,7 +31,10 @@ export function libraryDraft(kind='npc',entry={}){
     ...Object.fromEntries(numericFields.map(key=>[
       key,row[key]===undefined||row[key]===null?'':String(Array.isArray(row[key])?(row[key][1]??''):row[key])
     ])),
-    ...safeProfile(row)
+    ...safeProfile(row),
+    trainerAvailable:kind==='npc' && row.trainerAvailable===true,
+    trainerSkillsText:kind==='npc' && Array.isArray(row.trainerSkills)?
+      row.trainerSkills.map(value=>value.skill+' | '+value.rank).join('\n'):''
   };
 }
 export function libraryEncounterReady(row={}){
@@ -69,6 +73,11 @@ export function buildGMLibraryRecord(kind,draft,id,existing={}){
       (key==='hp'&&value===0))
       return {ok:false,error:'Enter a valid '+key.toUpperCase()+' value.'};
     record[key]=value;
+  }
+  if(kind==='npc'){
+    try{record.trainerSkills=parseNPCTrainerSkills(draft.trainerSkillsText||'');}
+    catch(error){return {ok:false,error:error.message};}
+    record.trainerAvailable=draft.trainerAvailable===true;
   }
   try{Object.assign(record,enemyProfileSnapshot(draft));}
   catch(error){return {ok:false,error:error.message};}

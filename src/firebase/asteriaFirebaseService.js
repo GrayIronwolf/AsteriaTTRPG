@@ -211,6 +211,7 @@ export const firebaseService = {
   recordSkillSuccess: (campaignId, characterId, skill) => requireMethod('recordSkillSuccess')(campaignId, characterId, skill),
   chooseSkillTechnique: (campaignId, characterId, skillName, techniqueId) => requireMethod('chooseSkillTechnique')(campaignId,characterId,skillName,techniqueId),
   rollSkillTraining: (campaignId, characterId, skillName, mode, teacherCharacterId) => requireMethod('rollSkillTraining')(campaignId,characterId,skillName,mode,teacherCharacterId),
+  listSkillTrainers: (campaignId, characterId, skillName) => requireMethod('listSkillTrainers')(campaignId,characterId,skillName),
   castSpell: (campaignId, characterId, spell, costs) => requireMethod('castCharacterSpell')(campaignId, characterId, spell, costs),
   updateInventory: (campaignId, characterId, operation) => requireMethod('updateCharacterInventory')(campaignId, characterId, operation),
   updateDashboardPreferences: (campaignId, characterId, preferences) => requireMethod('updateCharacterDashboardPreferences')(campaignId, characterId, preferences),

@@ -12,6 +12,8 @@ import { questRewardClaimed, questRewardSummary } from '../state/questRewardMode
 import { CHARACTERISTICS, characteristicCap, characteristicTier, characteristicValue, sessionRemainingMs } from '../state/liveWorkspaceModel.mjs';
 import { characterClasses, knownMagic, knownSpells, quests, raceTraits, selectedSkills } from './characterWorkspaceData.js';
 import { MasterySkillCard, MasterySkillWindow } from './SkillMasteryUI.jsx';
+import { qualifiedPlayerTeachers } from '../state/skillTeacherModel.mjs';
+import { SKILL_RANKS } from '../state/liveWorkspaceModel.mjs';
 import '../styles/skill-mastery.css';
 
 function formatDuration(milliseconds) {
@@ -173,6 +175,8 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [highlighted,setHighlighted]=useState(null);
   const [trainingMode,setTrainingMode]=useState('self');
   const [teacherId,setTeacherId]=useState('');
+  const [npcTeachers,setNpcTeachers]=useState([]);
+  const [npcTeacherStatus,setNpcTeacherStatus]=useState('');
   const [trainingOutcome,setTrainingOutcome]=useState(null);
   const action=useAction();
   useEffect(()=>{setPending(null);setDetails(null);setHighlighted(null);},[campaignId,character.id]);
@@ -180,8 +184,20 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&
     `${skill.name} ${skill.rankName} ${skill.category} ${skill.description||''}`.toLowerCase().includes(query.toLowerCase()));
   const selected=skills.find(skill=>skill.id===pending);
-  const teachers=(Array.isArray(characters)?characters:Object.values(characters||{})).filter(row=>row?.id&&row.id!==character.id);
-  const qualifiedTeachers=skill=>teachers.filter(row=>selectedSkills(row).some(candidate=>candidate.name===skill?.name&&candidate.rank>skill.rank));
+  const qualifiedTeachers=skill=>qualifiedPlayerTeachers(characters,skill?.name,SKILL_RANKS[skill?.rank],character.id);
+  useEffect(()=>{
+    if(trainingMode!=='teacher'||!pending||!campaignId||!online){setNpcTeachers([]);setNpcTeacherStatus('');return;}
+    const skill=skills.find(row=>row.id===pending);
+    if(!skill)return;
+    let cancelled=false;
+    setNpcTeachers([]);setNpcTeacherStatus('Loading approved NPC teachers...');
+    firebaseService.listSkillTrainers(campaignId,character.id,skill.name).then(result=>{
+      if(cancelled)return;
+      setNpcTeachers(result?.ok&&Array.isArray(result.teachers)?result.teachers:[]);
+      setNpcTeacherStatus(result?.ok?'':result?.error||'NPC teachers could not be loaded.');
+    }).catch(error=>{if(!cancelled)setNpcTeacherStatus(error?.message||'NPC teachers could not be loaded.');});
+    return()=>{cancelled=true;};
+  },[trainingMode,pending,campaignId,character.id,online]);
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
     if(!selected||!editable||!online||action.busy)return;
@@ -213,7 +229,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
       canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
-      canTeacher={qualifiedTeachers(openedSkill).length>0}
+      canTeacher={Boolean(openedSkill.target)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
     {trainingOutcome?<div className="react-help" role="status">
       Training roll: {trainingOutcome.studentD20}
@@ -228,12 +244,14 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       <button className="primary" type="button" disabled={!editable||!online||action.busy||(trainingMode==='teacher'&&!teacherId)}
         onClick={recordTraining}>Roll D20 Training Check</button></>}>
       <p>Training rolls are resolved on the server. Successes are applied automatically according to the selected training method.</p>
-      {trainingMode==='teacher'?<label>Teacher character
+      {trainingMode==='teacher'?<><label>Teacher character or GM-approved NPC
         <select value={teacherId} onChange={event=>setTeacherId(event.target.value)}>
-          <option value="">Choose teacher</option>
-          {qualifiedTeachers(selected).map(row=><option key={row.id} value={row.id}>{row.name||row.id}</option>)}
+          <option value="">Choose eligible teacher</option>
+          {qualifiedTeachers(selected).map(row=><option key={'player:'+row.id} value={row.id}>{row.name} (Player Character)</option>)}
+          {npcTeachers.map(row=><option key={row.id} value={row.id}>{row.name} (NPC · {row.rank})</option>)}
         </select>
-      </label>:<p>Self Training uses a raw D20 and requires three consecutive successes.</p>}
+      </label>{npcTeacherStatus?<p role="status" className="react-help">{npcTeacherStatus}</p>:null}
+      {!qualifiedTeachers(selected).length&&!npcTeachers.length&&!npcTeacherStatus?<p className="react-help">No approved teachers for this target skill rank.</p>:null}</>:<p>Self Training uses a raw D20 and requires three consecutive successes.</p>}
     </Modal>:null}
   </Panel>;
 }
