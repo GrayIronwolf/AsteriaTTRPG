@@ -1,0 +1,51 @@
+name: Milestone 4.2 - Verify Skill Book reading and frontend assets
+on:
+  push:
+    branches: [feature/m4-2-skill-book-reading]
+    paths:
+      - 'src/**'
+      - 'functions/**'
+      - 'scripts/**'
+      - 'package.json'
+      - '.github/workflows/rebuild-skill-books-m4-2-assets.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: m4-2-skill-books-assets
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    if: github.ref == 'refs/heads/feature/m4-2-skill-book-reading' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:skill-books-m4-2
+      - run: npm run test:skill-books-m4-1
+      - run: npm run lint
+      - run: npm run build
+      - name: Commit generated frontend assets to Milestone 4.2 feature branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- react-dist data/compendium.js data/compendium-handbook.js data/compendium-index.js data/compendium-parts
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: synchronize Milestone 4.2 Skill Book reading assets"
+          git fetch origin feature/m4-2-skill-book-reading
+          git rebase origin/feature/m4-2-skill-book-reading
+          npm run build
+          git add -A -- react-dist data/compendium.js data/compendium-handbook.js data/compendium-index.js data/compendium-parts
+          if ! git diff --cached --quiet; then
+            git commit -m "build: verify Milestone 4.2 assets after branch sync"
+          fi
+          git push origin HEAD:feature/m4-2-skill-book-reading
