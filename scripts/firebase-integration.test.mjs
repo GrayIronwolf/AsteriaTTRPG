@@ -1191,6 +1191,46 @@ test('class talent purchases normalize Forge classes, charge once under concurre
   assert.equal((await action('alice','purchaseTalentRank',args,'stale-rank')).ok,false);
   await action('alice','refreshCharacterTalents',['c','a']);assert.deepEqual((await db.doc('campaigns/c/characters/a').get()).data().mp,[250,300]);
 });
+test('Talent Firebase persistence: purchase survives reload and owner mirror remains identical',async()=>{
+  const campaignRef=db.doc('campaigns/c/characters/a'),privateRef=db.doc('users/alice/characters/a');
+  await campaignRef.update({klass:'Spellblade',tp:50,level:50,mp:[50,100]});
+  const response=await action('alice','purchaseTalentRank',['c','a',{id:'spellblade:mana-well',expectedRank:0}],'talent-persistence-purchase');
+  assert.equal(response.ok,true,response.error);
+  const first=(await campaignRef.get()).data();
+  const persisted=(await privateRef.get()).data();
+  assert.equal(first.talents['Mana Well'].rank,1);
+  assert.equal(first.tp,47);
+  assert.deepEqual(persisted.talents,first.talents);
+  assert.equal(persisted.tp,first.tp);
+  assert.equal(persisted.coreRevision,first.coreRevision);
+  const refreshed=await action('alice','refreshCharacterTalents',['c','a'],'talent-persistence-refresh');
+  assert.equal(refreshed.ok,true,refreshed.error);
+  const reopened=(await campaignRef.get()).data(),ownerCopy=(await privateRef.get()).data();
+  assert.equal(reopened.talents['Mana Well'].rank,1);
+  assert.deepEqual(ownerCopy.talents,reopened.talents);
+  assert.deepEqual(ownerCopy.mp,reopened.mp);
+  assert.equal(ownerCopy.coreRevision,reopened.coreRevision);
+  const retry=await action('alice','purchaseTalentRank',['c','a',{id:'spellblade:mana-well',expectedRank:0}],'talent-persistence-stale');
+  assert.equal(retry.ok,false);
+  assert.equal((await campaignRef.get()).data().tp,47);
+});
+test('Talent Firebase persistence: foreign owners, paused sessions and unpublished specialisations cannot mutate records',async()=>{
+  const campaignRef=db.doc('campaigns/c/characters/a'),privateRef=db.doc('users/alice/characters/a');
+  await campaignRef.update({klass:'Spellblade',level:60,tp:60,primaryClass:'Spellblade'});
+  const before=(await campaignRef.get()).data(),mirrorBefore=(await privateRef.get()).data();
+  const foreign=await action('bob','purchaseTalentRank',['c','a',{id:'spellblade:mana-well',expectedRank:0}]);
+  assert.equal(foreign.ok,false);
+  const unpublished=await action('alice','chooseClassSpecialisation',['c','a',{className:'Spellblade',specialisationId:'not-authored'}]);
+  assert.equal(unpublished.ok,false);
+  const unselected=await action('alice','claimSpecialisationMilestone',['c','a',{className:'Spellblade',milestone:50,talentId:'fake',bonusType:'skill',bonusKey:'Perception'}]);
+  assert.equal(unselected.ok,false);
+  await db.doc('campaigns/c/liveSession/current').update({status:'paused'});
+  const paused=await action('alice','purchaseTalentRank',['c','a',{id:'spellblade:mana-well',expectedRank:0}]);
+  assert.equal(paused.ok,false);
+  const after=(await campaignRef.get()).data(),mirrorAfter=(await privateRef.get()).data();
+  assert.deepEqual(after,before);
+  assert.deepEqual(mirrorAfter,mirrorBefore);
+});
 test('different simultaneous purchase requests cannot buy an unintended second rank',async()=>{
   await db.doc('campaigns/c/characters/a').update({classInfo:{classes:[{slug:'spellblade'}]},tp:50});
   const args=['c','a',{id:'spellblade:arcane-edge',expectedRank:0}];
