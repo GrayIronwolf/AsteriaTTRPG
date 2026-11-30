@@ -1,0 +1,52 @@
+name: Milestone 2.2 - Synchronize NPC Teacher frontend assets
+on:
+  push:
+    branches: [feature/m2-2-npc-player-trainers]
+    paths:
+      - 'src/**'
+      - 'functions/**'
+      - 'scripts/**'
+      - 'js/**'
+      - 'package.json'
+      - '.github/workflows/rebuild-skills-teachers-m2-2-assets.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: m2-2-skill-teachers-assets
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    if: github.ref == 'refs/heads/feature/m2-2-npc-player-trainers' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:skills-teachers-m2-2
+      - run: npm run test:skills-training-m2-1
+      - run: npm run lint
+      - run: npm run build
+      - name: Commit regenerated frontend assets to Milestone 2.2 development branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- react-dist data/compendium.js data/compendium-handbook.js data/compendium-index.js data/compendium-parts
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: synchronize Milestone 2.2 trainer frontend assets"
+          git fetch origin feature/m2-2-npc-player-trainers
+          git rebase origin/feature/m2-2-npc-player-trainers
+          npm run build
+          git add -A -- react-dist data/compendium.js data/compendium-handbook.js data/compendium-index.js data/compendium-parts
+          if ! git diff --cached --quiet; then
+            git commit -m "build: verify Milestone 2.2 frontend assets after branch sync"
+          fi
+          git push origin HEAD:feature/m2-2-npc-player-trainers
