@@ -26,12 +26,12 @@ function SkillEmblem({name}) {
     <AsteriaIcon name={symbolForSkill(name)} size={52}/>
   </div>;
 }
-export function MasterySkillCard({skill,onSelect,selected=false}) {
+export function MasterySkillCard({skill,onSelect,onOpen,selected=false}) {
   const index=rankIndex(skill.rankName),rank=MASTERY_RANKS[index];
   return <article className={'asteria-mastery-card'+(selected?' is-selected':'')}
     style={{'--skill-rank-color':rank[1]}} tabIndex={0} role="button"
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
-    onClick={onSelect} onDoubleClick={onSelect} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect();}}}>
+    onClick={onSelect} onDoubleClick={onOpen} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onOpen();}else if(e.key===' '){e.preventDefault();onSelect();}}}>
     <span className="asteria-mastery-name">{skill.name}</span>
     <SkillEmblem name={skill.name}/>
     <span className="asteria-mastery-footer"><span>{rank[0]}</span><strong>{rank[2]>0?'+':''}{rank[2]}</strong></span>
