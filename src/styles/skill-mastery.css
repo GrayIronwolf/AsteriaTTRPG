@@ -31,3 +31,12 @@
 @media(max-width:600px){.asteria-mastery-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:8px}.asteria-mastery-ranks button{font-size:8px;min-height:47px;padding:3px 0}.asteria-mastery-window{gap:8px}}
 
 .asteria-mastery-concealed {min-height:230px;filter:blur(9px);pointer-events:none}.asteria-mastery-concealed>div {height:32px;background:#57636c;margin-bottom:20px;opacity:.4}
+
+.asteria-skill-offers {display:grid;gap:8px;padding:12px;border:1px solid var(--skill-rank-color);background:#192832}
+.asteria-skill-offers h3 {margin:0;color:var(--skill-rank-color)}
+.asteria-skill-offers p {margin:0;font-size:.9rem}
+.asteria-skill-offer-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
+.asteria-skill-offer-list button {display:flex;flex-direction:column;gap:5px;align-items:flex-start;text-align:left;white-space:pre-wrap;min-height:68px;padding:10px;background:#263640;border:1px solid #84928f;color:#eaece8}
+.asteria-skill-offer-list button:hover,.asteria-skill-offer-list button:focus-visible {border-color:var(--skill-rank-color);outline:1px solid var(--skill-rank-color)}
+.asteria-skill-offer-list button span {font-size:.8rem;white-space:pre-wrap}
+.asteria-skill-training-progress {padding:9px;border-left:3px solid var(--skill-rank-color);background:#1e2d36}

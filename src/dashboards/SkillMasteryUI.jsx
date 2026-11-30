@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { trainingRequirements } from '../state/skillTrainingModel.mjs';
@@ -52,6 +52,7 @@ function selectedTechnique(skill,index) {
 export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canTrain=false,canTeacher=false}) {
   const currentIndex=rankIndex(skill.rankName);
   const [active,setActive]=useState(currentIndex);
+  useEffect(()=>setActive(currentIndex),[currentIndex]);
   const locked=active>currentIndex;
   const restricted=skill.maximumRank!=null&&active>=skill.maximumRank;
   const rank=MASTERY_RANKS[active];

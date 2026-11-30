@@ -181,6 +181,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     `${skill.name} ${skill.rankName} ${skill.category} ${skill.description||''}`.toLowerCase().includes(query.toLowerCase()));
   const selected=skills.find(skill=>skill.id===pending);
   const teachers=(Array.isArray(characters)?characters:Object.values(characters||{})).filter(row=>row?.id&&row.id!==character.id);
+  const qualifiedTeachers=skill=>teachers.filter(row=>selectedSkills(row).some(candidate=>candidate.name===skill?.name&&candidate.rank>skill.rank));
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
     if(!selected||!editable||!online||action.busy)return;
@@ -212,8 +213,8 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
       canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
-      canTeacher={teachers.length>0}
-      onTrain={type=>{setTrainingMode(type);setTeacherId('');setPending(openedSkill.id)}}/>:null}
+      canTeacher={qualifiedTeachers(openedSkill).length>0}
+      onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
     {trainingOutcome?<div className="react-help" role="status">
       Training roll: {trainingOutcome.studentD20}
       {trainingOutcome.teacherD20!=null?' versus teacher '+trainingOutcome.teacherD20:''}.
@@ -230,7 +231,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       {trainingMode==='teacher'?<label>Teacher character
         <select value={teacherId} onChange={event=>setTeacherId(event.target.value)}>
           <option value="">Choose teacher</option>
-          {teachers.map(row=><option key={row.id} value={row.id}>{row.name||row.id}</option>)}
+          {qualifiedTeachers(selected).map(row=><option key={row.id} value={row.id}>{row.name||row.id}</option>)}
         </select>
       </label>:<p>Self Training uses a raw D20 and requires three consecutive successes.</p>}
     </Modal>:null}
