@@ -141,3 +141,7 @@
   .react-disk-inscriptions,.react-disk-fog,.react-disk-node { transition:none; }
   .react-disk-branches,.react-disk-fog::before,.react-disk-fog::after { animation:none; }
 }
+
+/* Optional class artwork layers; absent assets retain the original CSS appearance. */
+.react-disk-stage { background-image:var(--disk-art-background,none),radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--disk-colour) 15%,transparent),transparent 72%),radial-gradient(ellipse at 10% 0%,#6b829215,transparent 50%);background-color:var(--disk-ink);background-size:cover,auto,auto;background-position:center; }
+.react-disk-rotor { background-image:var(--disk-art-frame,none),repeating-conic-gradient(from 0deg,transparent 0deg 17.8deg,color-mix(in srgb,var(--disk-metal) 20%,transparent) 17.8deg 18deg,transparent 18deg 36deg),radial-gradient(ellipse,transparent 0 24%,color-mix(in srgb,var(--disk-colour) 38%,transparent) 24.2% 24.5%,transparent 24.8% 44%,#04070a88 44.2% 44.6%,transparent 44.8% 64%,color-mix(in srgb,var(--disk-colour) 26%,transparent) 64.3% 65%,transparent 65.4%),linear-gradient(135deg,color-mix(in srgb,var(--disk-colour) 35%,var(--disk-ink)),var(--disk-ink) 58%,color-mix(in srgb,var(--disk-colour) 24%,var(--disk-ink)));background-size:cover,auto,auto,auto;background-position:center; }
