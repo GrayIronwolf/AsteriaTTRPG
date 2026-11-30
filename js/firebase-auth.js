@@ -2044,6 +2044,7 @@ const firebasePublicApi = {
   reviewCharacterRest: (...args) => callTrustedAction('reviewCharacterRest', args),
   refreshCharacterTalents: (...args) => callTrustedAction('refreshCharacterTalents', args),
   recordSkillSuccess: (...args) => callTrustedAction('recordSkillSuccess', args),
+  chooseSkillTechnique: (...args) => callTrustedAction('chooseSkillTechnique', args),
   castCharacterSpell: (...args) => callTrustedAction('castCharacterSpell', args),
   markNotificationRead: (...args) => callTrustedAction('markNotificationRead', args),
   sendCharacterNotification: (...args) => callTrustedAction('sendCharacterNotification', args),
