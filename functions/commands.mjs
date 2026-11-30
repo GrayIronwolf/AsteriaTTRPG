@@ -1,5 +1,6 @@
 import { advanceOwnedSkill, grantNoviceSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
-import { isSkillBookLike, validatedSkillBookDefinition } from '../src/state/skillBookModel.mjs';
+import { isSkillBookLike, validatedSkillBookDefinition, skillBookCatalogue } from '../src/state/skillBookModel.mjs';
+import { readSkillBookForCharacter } from '../src/state/skillBookReadingModel.mjs';
 import { requestNewSkill, reviewNewSkill, closePendingSkillRequests } from '../src/state/skillAcquisitionModel.mjs';
 import { availableNPCTrainers, npcTeacherRank } from '../src/state/skillTeacherModel.mjs';
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
@@ -1147,6 +1148,31 @@ const commands = {
           if(!characterKnowsIdentify(character)) throw new Error('This character does not know the Identify spell.');
           item.identified=true;item.name=item.trueName||item.name;item.identifiedAt=new Date().toISOString();item.identifiedBy=characterId;
           appendActivity(character,{type:'item-identified',message:`Identified ${item.name}.`});
+        }else if(operation.type==='read-skillbook'){
+          if(item.identified===false)throw new Error('Identify this Skill Book before reading it.');
+          if(!item.isSkillBook||item.isSpellbook)throw new Error('This is not a Skill Book.');
+          // Resolve the book definition using authenticated server data, never
+          // browser-supplied book attributes. All reads precede the write.
+          const catalog=context.catalog||[];
+          const skill=resolveCanonicalSkill(catalog,item.skillId||item.skillName);
+          if(!skill)throw new Error('Skill Book references an unknown Asteria skill.');
+          const bookId=String(item.catalogId||item.id||'');
+          let trustedBook;
+          if(bookId.startsWith('custom-')){
+            const record=await transaction.get(doc(db,'customItems',bookId));
+            if(!record.exists())throw new Error('Skill Book has no published custom definition.');
+            const data=record.data();
+            if(data.id!==bookId||data.isSkillBook!==true||data.skillBookOrigin!=='gm-custom')
+              throw new Error('Skill Book has no authorised custom definition.');
+            trustedBook=data;
+          }else{
+            trustedBook=skillBookCatalogue([skill]).find(book=>book.id===bookId);
+            if(!trustedBook)throw new Error('Skill Book is missing from the trusted catalogue.');
+          }
+          const result=readSkillBookForCharacter(character,item,skill,trustedBook);
+          appendActivity(character,{type:'skill-book-read',message:`Read ${item.trueName||item.name}: ${result.skillName} ${result.toRank}. Consumed one Skill Book.`});
+          writeLiveCharacter(transaction,refs,character);
+          return {reading:result};
         }else if(operation.type==='read-spellbook'){
           if(item.identified===false) throw new Error('Identify this spellbook before reading it.');
           if(!item.isSpellbook&&!item.spell) throw new Error('This item is not a spellbook.');
