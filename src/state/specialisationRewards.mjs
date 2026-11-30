@@ -5,6 +5,7 @@ import { prerequisiteProblem, rankDefined, saveTalentRank, talentRank } from './
 
 const slug=value=>String(value||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export const REWARD_LEVELS=[50,60,70,80,90,100];
+export const specialisationRewardTier=level=>Math.min(10,Math.floor(Number(level)/10)+1);
 export function unclaimedSpecialisationMilestones(character,className) {
   if(!chosenSpecialisation(character,className))return [];
   const claimed=character.specialisationRewards?.[slug(className)] || {};
@@ -21,7 +22,7 @@ export function grantSpecialisationMilestone(character,input,catalog=[]) {
   const classKey=slug(className);
   if(character.specialisationRewards?.[classKey]?.[level])throw new Error('Milestone reward has already been claimed.');
   const talent=catalog.find(t=>t.id===talentId && slug(t.className)===classKey);
-  if(!talent || !specialisationTalentAllowed(character,talent) || talent.tier!==Math.floor(level/10)+1)
+  if(!talent || !specialisationTalentAllowed(character,talent) || talent.tier!==specialisationRewardTier(level))
     throw new Error('Select an authored talent for this specialisation milestone tier.');
   if(talentRank(character,talent,catalog)>0)throw new Error('This talent has already been learned.');
   if(!rankDefined(talent,1))throw new Error('This talent rank has not been authored yet.');
