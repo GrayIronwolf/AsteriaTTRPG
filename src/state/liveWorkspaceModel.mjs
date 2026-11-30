@@ -17,7 +17,7 @@ export const CHARACTERISTICS = [
   { key:'luck', short:'LCK', label:'Luck' }
 ];
 
-export const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Master','Grandmaster'];
+export const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster'];
 export const TALENT_TIER_LEVELS = { 1:1, 2:10, 3:20, 4:30, 5:40, 6:50, 7:60, 8:70, 9:80, 10:90 };
 
 export const DEFAULT_DASHBOARD_PANELS = [
@@ -129,7 +129,7 @@ export function talentTierUnlocked(level, tier) {
 }
 
 export function skillRankNumber(value) {
-  if(Number.isFinite(Number(value))) return Math.max(1, Math.min(7, Number(value)));
+  if(Number.isFinite(Number(value))) return Math.max(1, Math.min(SKILL_RANKS.length, Number(value)));
   const index = SKILL_RANKS.findIndex(rank => rank.toLowerCase() === String(value || '').toLowerCase());
   return index >= 0 ? index + 1 : 1;
 }
@@ -137,14 +137,14 @@ export function skillRankNumber(value) {
 export function nextSkillProgress(current = {}) {
   let rank = skillRankNumber(current.rank || current.rankName);
   let successes = Math.max(0, Number(current.successes || 0)) + 1;
-  const target = rank >= 7 ? 0 : rank * 5;
+  const target = rank >= SKILL_RANKS.length ? 0 : rank * 5;
   let rankedUp = false;
-  if(rank < 7 && successes >= target) {
+  if(rank < SKILL_RANKS.length && successes >= target) {
     rank += 1;
     successes = 0;
     rankedUp = true;
   }
-  return { ...current, rank, rankName:SKILL_RANKS[rank - 1], successes, target:rank >= 7 ? 0 : rank * 5, rankedUp };
+  return { ...current, rank, rankName:SKILL_RANKS[rank - 1], successes, target:rank >= SKILL_RANKS.length ? 0 : rank * 5, rankedUp };
 }
 
 export function parseResourceCost(value, fallbackResource = 'mp') {
