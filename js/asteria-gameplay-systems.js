@@ -151,7 +151,9 @@
       items:['Longbow','Stamina Potion','Iron Rations']
     }
   ];
-  const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Master','Grandmaster'];
+  const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster'];
+  // Preserve the established magic affinity mapping. Skill affinity is a
+  // separate eight-rank distribution, approved for Milestone 1.1.
   const AFFINITY_RANKS = [
     { label:'Novice', min:1, max:9, range:'01-09', modifier:-2 },
     { label:'Initiate', min:10, max:24, range:'10-24', modifier:-1 },
@@ -160,6 +162,16 @@
     { label:'Adept', min:70, max:84, range:'70-84', modifier:2 },
     { label:'Master', min:85, max:97, range:'85-97', modifier:3 },
     { label:'Grandmaster', min:98, max:100, range:'98-100', modifier:4 }
+  ];
+  const SKILL_AFFINITY_RANKS = [
+    { label:'Novice', min:1, max:10, range:'01-10', modifier:-2 },
+    { label:'Initiate', min:11, max:25, range:'11-25', modifier:-1 },
+    { label:'Apprentice', min:26, max:45, range:'26-45', modifier:0 },
+    { label:'Journeyman', min:46, max:70, range:'46-70', modifier:1 },
+    { label:'Adept', min:71, max:85, range:'71-85', modifier:2 },
+    { label:'Expert', min:86, max:93, range:'86-93', modifier:3 },
+    { label:'Master', min:94, max:98, range:'94-98', modifier:4 },
+    { label:'Grandmaster', min:99, max:100, range:'99-100', modifier:5 }
   ];
 
   let state = loadState();
@@ -943,11 +955,12 @@
     ].filter(Boolean)));
   }
 
-  function affinityRankForValue(value){
+  function affinityRankForValue(value, kind='skills'){
     const numeric = Number(value);
     if(!Number.isFinite(numeric) || numeric < 1) return { label:'Unrolled', range:'-', modifier:0 };
     const score = Math.max(1, Math.min(100, Math.round(numeric)));
-    return AFFINITY_RANKS.find(rank => score >= rank.min && score <= rank.max) || AFFINITY_RANKS[0];
+    const ranks = kind === 'magic' ? AFFINITY_RANKS : SKILL_AFFINITY_RANKS;
+    return ranks.find(rank => score >= rank.min && score <= rank.max) || ranks[0];
   }
 
   function cleanAffinityValue(value){
@@ -987,7 +1000,11 @@
 
   function normaliseAffinityRecord(raw, item){
     const value = cleanAffinityValue(raw?.value ?? raw?.roll ?? '');
-    const rank = affinityRankForValue(value);
+    const current = affinityRankForValue(value,item.kind);
+    // Retain historical locked rank labels until the explicit migration in 1.2.
+    // The original D100 value is never changed by this normalization.
+    const legacyLocked = item.kind === 'skills' && raw?.locked && raw?.rank && raw?.affinityVersion !== 2;
+    const rank = legacyLocked ? {label:raw.rank,range:raw.affinityRange ?? current.range,modifier:raw.rankModifier ?? current.modifier} : current;
     return {
       key:item.key,
       kind:item.kind,
@@ -995,6 +1012,7 @@
       type:item.type,
       value,
       locked:Boolean(raw?.locked && value !== ''),
+      ...(item.kind === 'skills' && raw?.affinityVersion === 2 ? {affinityVersion:2} : {}),
       rank:rank.label,
       affinityRange:rank.range,
       rankModifier:rank.modifier
@@ -1930,7 +1948,7 @@
         <button type="button" class="${record.locked ? '' : 'primary'}" data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-lock="${esc(item.key)}">${record.locked ? 'Unlock Roll' : 'Confirm / Lock'}</button>
         <b class="phase3-affinity-rank">${esc(record.rank)}</b>
         <dl class="phase3-affinity-lines">
-          <div><dt>Skill Rank Cap</dt><dd>${esc(record.rank)}</dd></div>
+          <div><dt>${item.kind === 'magic' ? 'Magic Affinity Rank' : 'Skill Rank Cap'}</dt><dd>${esc(record.rank)}</dd></div>
           <div><dt>Affinity Range</dt><dd>${esc(record.affinityRange)}</dd></div>
           <div><dt>Rank Modifier</dt><dd>${esc(signed(record.rankModifier))}</dd></div>
         </dl>
@@ -1968,11 +1986,11 @@
         ${renderAffinityRollGroup('Magic Elements', magicItems, rolls)}
         ${renderAffinityRollGroup('Starting Skills', skillItems, rolls)}
         <article class="phase3-affinity-reference">
-          <h3>Rank Reference</h3>
+          <h3>Skill Affinity Rank Reference</h3>
           <table>
             <thead><tr><th>Skill Rank Cap</th><th>Affinity Range</th><th>Rank Modifier</th></tr></thead>
             <tbody>
-              ${AFFINITY_RANKS.map(rank => `<tr><td>${esc(rank.label)}</td><td>${esc(rank.range)}</td><td>${esc(signed(rank.modifier))}</td></tr>`).join('')}
+              ${SKILL_AFFINITY_RANKS.map(rank => `<tr><td>${esc(rank.label)}</td><td>${esc(rank.range)}</td><td>${esc(signed(rank.modifier))}</td></tr>`).join('')}
             </tbody>
           </table>
         </article>
@@ -2704,7 +2722,8 @@
       window.toast?.('Enter a D100 affinity roll before locking.');
       return;
     }
-    const record = normaliseAffinityRecord({ ...existing, value, locked:!existing.locked }, item);
+    const record = normaliseAffinityRecord({ ...existing, value, locked:!existing.locked,
+      ...(kind === 'skills' && !existing.locked ? {affinityVersion:2} : {}) }, item);
     d.affinityRolls = d.affinityRolls || { magic:{}, skills:{} };
     d.affinityRolls[kind] = d.affinityRolls[kind] || {};
     d.affinityRolls[kind][key] = record;
