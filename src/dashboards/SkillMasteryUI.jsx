@@ -26,9 +26,10 @@ function SkillEmblem({name}) {
     <AsteriaIcon name={symbolForSkill(name)} size={52}/>
   </div>;
 }
-export function MasterySkillCard({skill,onSelect,onOpen,selected=false}) {
+export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false}) {
   const index=rankIndex(skill.rankName),rank=MASTERY_RANKS[index];
-  return <article className={'asteria-mastery-card'+(selected?' is-selected':'')}
+  const checkText=checkPreview?.available?`GM check total: ${checkPreview.total>=0?'+':''}${checkPreview.total}`:checkPreview?.reason||'GM check unavailable';
+  return <article title={checkText} className={'asteria-mastery-card'+(selected?' is-selected':'')}
     style={{'--skill-rank-color':rank[1]}} tabIndex={0} role="button"
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
     onClick={onSelect} onDoubleClick={onOpen} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onOpen();}else if(e.key===' '){e.preventDefault();onSelect();}}}>
