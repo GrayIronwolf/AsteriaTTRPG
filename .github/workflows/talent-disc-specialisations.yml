@@ -16,6 +16,7 @@ on:
       - 'src/firebase/asteriaFirebaseService.js'
       - 'functions/commands.mjs'
       - 'public/assets/talent-trees/**'
+      - 'scripts/firebase-integration.test.mjs'
       - 'scripts/class-talents.test.mjs'
       - 'scripts/talent-graph.test.mjs'
       - 'scripts/talent-disc.test.mjs'
@@ -51,3 +52,26 @@ jobs:
         run: npm run lint
       - name: Verify React/Vite production build (no deployment)
         run: npm run build
+  verify-talent-firebase:
+    if: github.ref == 'refs/heads/Website-Build-Test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Set up Java for Firestore and Storage emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned dependencies
+        run: npm ci
+      - name: Verify talent saves, owner mirrors and specialisation guards against Firebase emulators
+        run: >
+          npx firebase emulators:exec --project demo-asteria --only firestore,auth,storage
+          "node --test --test-name-pattern='Talent Firebase persistence' scripts/firebase-integration.test.mjs"
