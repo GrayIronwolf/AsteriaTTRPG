@@ -1,0 +1,95 @@
+// Shared, server-callable skill progression helpers.
+// The caller remains responsible for authentication, authoritative catalogue
+// loading and writing the character in one Firestore transaction.
+import { SKILL_RANKS, skillRankFromSaved, slug } from './liveWorkspaceModel.mjs';
+import { rankTechniqueOptions, randomTechniqueOffer } from './skillTechniqueModel.mjs';
+
+function skillRows(character) {
+  const source=character.skills ?? character.selectedSkills ?? [];
+  if(Array.isArray(source))return source.map(row=>typeof row==='string'?{name:row}:row);
+  return Object.entries(source||{}).map(([name,row])=>typeof row==='object'&&row!==null?{name,...row}:{name,rank:row});
+}
+
+export function resolveCanonicalSkill(catalog=[],identity='') {
+  const key=slug(identity);
+  if(!key)return null;
+  return (Array.isArray(catalog)?catalog:[]).find(entry=>entry?.domain==='skill'&&
+    [entry.id,entry.asteriaIdIndexCode,entry.title,entry.name,entry.slug].some(value=>value&&slug(value)===key))||null;
+}
+
+export function ownedSkillRecord(character={},identity='') {
+  const key=slug(identity);
+  return skillRows(character).find(row=>slug(row?.name||row?.title||row?.id)===key)||null;
+}
+
+function affinityFor(character,key) {
+  const sources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills,character.skillAffinities];
+  for(const source of sources){
+    if(!source||typeof source!=='object')continue;
+    const matched=Object.entries(source).find(([name])=>slug(name)===key);
+    if(matched)return matched[1];
+  }
+  return null;
+}
+
+export function skillAffinityCap(character={},skillName='') {
+  const affinity=affinityFor(character,slug(skillName));
+  if(!affinity?.locked||affinity.value===''||affinity.value==null)return null;
+  const rank=SKILL_RANKS.findIndex(value=>value.toLowerCase()===String(affinity.rank||'').toLowerCase());
+  // Unknown ranks must not silently turn into a Novice cap or grant advancement.
+  if(rank<0)throw new Error('Skill Affinity rank requires GM review.');
+  return rank+1;
+}
+
+export function grantNoviceSkill(character,canonicalSkill) {
+  if(!character||typeof character!=='object')throw new Error('Character is unavailable.');
+  if(!canonicalSkill||canonicalSkill.domain!=='skill')throw new Error('Choose a skill from the trusted Asteria catalogue.');
+  const name=String(canonicalSkill.title||canonicalSkill.name||'').trim(),key=slug(name);
+  if(!key)throw new Error('Canonical skill name is missing.');
+  if(ownedSkillRecord(character,name))throw new Error('Character already knows this skill.');
+  const current=character.skillProgress?.[key];
+  if(current?.rank||current?.rankName)throw new Error('Existing skill progress requires GM review.');
+  const entry={id:canonicalSkill.id||key,name,rank:1,rankName:'Novice'};
+  character.skills=[...skillRows(character),entry];
+  character.skillProgress={...(character.skillProgress||{}),[key]:{
+    ...(current||{}),rank:1,rankName:'Novice',successes:0,target:3,
+    training:null,techniquesByRank:{},pendingTechnique:null
+  }};
+  return {skill:name,rank:1,rankName:'Novice',progress:character.skillProgress[key]};
+}
+
+export function advanceOwnedSkill(character,canonicalSkill,{random=Math.random}={}) {
+  if(!character||typeof character!=='object')throw new Error('Character is unavailable.');
+  if(!canonicalSkill||canonicalSkill.domain!=='skill')throw new Error('Choose a skill from the trusted Asteria catalogue.');
+  const name=String(canonicalSkill.title||canonicalSkill.name||'').trim(),key=slug(name);
+  const owned=ownedSkillRecord(character,name);
+  if(!owned)throw new Error('Skill is not owned by this character.');
+  const progress={...(character.skillProgress?.[key]||{})};
+  if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
+  const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
+  if(rank>=SKILL_RANKS.length)throw new Error('Skill is already Grandmaster.');
+  const cap=skillAffinityCap(character,name);
+  if(cap!==null&&rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
+  const next=rank+1,rankName=SKILL_RANKS[next-1];
+  const options=rankTechniqueOptions(canonicalSkill.body||canonicalSkill.content||'',rankName);
+  progress.rank=next;progress.rankName=rankName;progress.successes=0;
+  progress.target=next>=SKILL_RANKS.length?0:3;progress.training=null;
+  delete progress.techniqueSelectionUnavailable;
+  if(options.length>=3)progress.pendingTechnique={rank:rankName,options:randomTechniqueOffer(options,random)};
+  else {
+    delete progress.pendingTechnique;
+    progress.techniqueSelectionUnavailable=rankName;
+  }
+  character.skillProgress={...(character.skillProgress||{}),[key]:progress};
+  const source=character.skills??character.selectedSkills??[];
+  const update=row=>{
+    const item=typeof row==='string'?{name:row}:row;
+    return slug(item?.name||item?.title||item?.id)===key?
+      {...item,rank:next,rankName}:row;
+  };
+  if(Array.isArray(source))character.skills=source.map(update);
+  else character.skills=Object.fromEntries(Object.entries(source).map(([k,row])=>[
+    k,slug(k)===key?{...(typeof row==='object'&&row!==null?row:{}),name,rank:next,rankName}:row
+  ]));
+  return {skill:name,rank:next,rankName,progress,techniquePending:Boolean(progress.pendingTechnique)};
+}
