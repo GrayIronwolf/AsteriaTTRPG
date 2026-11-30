@@ -635,7 +635,7 @@ const commands = {
         if(next.rankedUp){
           const canonical=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
           const options=rankTechniqueOptions(canonical?.body||'',next.rankName);
-          if(options.length)next.pendingTechnique={rank:next.rankName,options:randomTechniqueOffer(options)};
+          if(options.length>=3)next.pendingTechnique={rank:next.rankName,options:randomTechniqueOffer(options)};
         }
         character.skillProgress[key]=next;
         if(Array.isArray(character.skills)) character.skills=character.skills.map(value=>liveSlug(value?.name||value?.title||value)===key ? Object.assign(typeof value==='object'?value:{name:value},{rank:next.rank,rankName:next.rankName}) : value);
