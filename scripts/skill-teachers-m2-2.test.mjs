@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {
   parseNPCTrainerSkills,npcTeacherRank,availableNPCTrainers,qualifiedPlayerTeachers
@@ -66,4 +67,21 @@ test('Milestone 2.2: non-teacher NPCs and creatures do not acquire trainer privi
   const creature=buildGMLibraryRecord('creature',{name:'Wolf',trainerAvailable:true,trainerSkillsText:'Athletics | Master'},'creature-wolf');
   assert.equal(creature.ok,true);
   assert.equal(creature.record.trainerAvailable,undefined);
+});
+
+
+test('Milestone 2.2: authenticated trainer lookup reads the private GM NPC record',()=>{
+  const commands=readFileSync(new URL('../functions/commands.mjs',import.meta.url),'utf8');
+  const start=commands.indexOf('  listSkillTrainers: async function(');
+  const end=commands.indexOf('  rollSkillTraining: async function(',start);
+  assert.ok(start>=0&&end>start);
+  const lookup=commands.slice(start,end);
+  assert.match(lookup,/verifyOwnedLiveCharacter/);
+  assert.match(lookup,/systems','gmWorkspace'/);
+  assert.match(lookup,/availableNPCTrainers/);
+  assert.doesNotMatch(lookup,/return \{ok:true,world\}/);
+  const training=commands.slice(end,commands.indexOf('  chooseSkillTechnique:',end));
+  assert.match(training,/teacherCharacterId\.startsWith\('npc:'\)/);
+  assert.match(training,/npcTeacherRank\(npc,skillName\)<rank\+1/);
+  assert.match(training,/systems','gmWorkspace'/);
 });
