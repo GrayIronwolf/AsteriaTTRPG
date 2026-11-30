@@ -18,7 +18,7 @@ export const CHARACTERISTICS = [
 ];
 
 export const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Master','Grandmaster'];
-export const TALENT_TIER_LEVELS = { 1:1, 2:10, 3:20, 4:30, 5:40 };
+export const TALENT_TIER_LEVELS = { 1:1, 2:10, 3:20, 4:30, 5:40, 6:50, 7:60, 8:70, 9:80, 10:90 };
 
 export const DEFAULT_DASHBOARD_PANELS = [
   'weapons', 'talents', 'spells', 'skills', 'conditions'
@@ -124,7 +124,8 @@ export function talentRankCost(nextRank, tier = 1) {
 }
 
 export function talentTierUnlocked(level, tier) {
-  return Number(level || 0) >= Number(TALENT_TIER_LEVELS[Number(tier) || 1] || 1);
+  const required=TALENT_TIER_LEVELS[Number(tier)];
+  return required !== undefined && Number(level || 0) >= required;
 }
 
 export function skillRankNumber(value) {
