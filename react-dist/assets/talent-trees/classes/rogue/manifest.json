@@ -1,0 +1,32 @@
+{
+  "className": "Rogue",
+  "classSlug": "rogue",
+  "asteriaIndexId": null,
+  "assets": {
+    "background": null,
+    "discFrame": null,
+    "emblem": null,
+    "tiers": {
+      "tier-01": null,
+      "tier-02": null,
+      "tier-03": null,
+      "tier-04": null,
+      "tier-05": null,
+      "tier-06": null,
+      "tier-07": null,
+      "tier-08": null,
+      "tier-09": null,
+      "tier-10": null
+    },
+    "rankFrames": {
+      "rank-01": null,
+      "rank-02": null,
+      "rank-03": null,
+      "rank-04": null,
+      "rank-05": null
+    },
+    "talents": {},
+    "specialisations": {}
+  },
+  "notes": "Asset paths are relative to this class folder. Null means artwork not yet supplied. IDs must be mapped from canonical Asteria Index; never infer or replace."
+}
