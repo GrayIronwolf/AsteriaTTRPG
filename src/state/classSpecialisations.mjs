@@ -32,5 +32,5 @@ export function specialisationTalentAllowed(character,talent) {
   return Boolean(chosen && required && (key(required)===key(chosen.id) || key(required)===key(chosen.name)));
 }
 export function specialisationRewardMilestones(level) {
-  return [60,70,80,90,100].filter(required=>Number(level||0)>=required);
+  return [50,60,70,80,90,100].filter(required=>Number(level||0)>=required);
 }
