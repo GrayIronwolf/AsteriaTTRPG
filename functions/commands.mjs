@@ -1,4 +1,5 @@
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
+import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
 import { isCampaignGM, readCampaignMember } from './characterPermissions.mjs';
 import { createCombatCommands } from './combatCommands.mjs';
@@ -540,6 +541,12 @@ const commands = {
     character.classSpecialisations={...character.classSpecialisations,[key]:{id:choice.id,name:choice.name,className:choice.className,selectedAtLevel:Number(character.level)}};
     appendActivity(character,{type:'class-specialisation',message:`Selected ${choice.name} for ${choice.className}.`});
     return {choice};
+  }),
+  claimSpecialisationMilestone: (campaignId,characterId,input={})=>talentAction(campaignId,characterId,async({character,catalog})=>{
+    const reward=grantSpecialisationMilestone(character,input,catalog);
+    Object.assign(character,reward.character);
+    appendActivity(character,{type:'specialisation-reward',message:`${input.className} Level ${reward.level}: learned ${reward.talent.name} and improved ${reward.bonusKey}.`});
+    return {level:reward.level,talentId:reward.talent.id,bonusType:reward.bonusType,bonusKey:reward.bonusKey};
   }),
   purchaseTalentRank: (campaignId,characterId,input={})=>talentAction(campaignId,characterId,async({character,catalog,refs})=>{
     const matches=catalog.filter(row=>input.id?row.id===input.id:liveSlug(row.name)===liveSlug(input.name) && (!input.className || liveSlug(row.className)===liveSlug(input.className)));
