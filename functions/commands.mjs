@@ -4,7 +4,6 @@ import { grantSpecialisationMilestone } from '../src/state/specialisationRewards
 import { createInformationCommands } from './informationCommands.mjs';
 import { rankTechniqueOptions } from '../src/state/skillTechniqueModel.mjs';
 import { trainingRequirements, trainingRollStep } from '../src/state/skillTrainingModel.mjs';
-import { baseCharacteristicValue } from '../src/state/effectsEngine.mjs';
 import { isCampaignGM, readCampaignMember } from './characterPermissions.mjs';
 import { createCombatCommands } from './combatCommands.mjs';
 import { resolveOwnedSpell, ownedSpellCosts, combatRestriction } from '../src/state/combatRules.mjs';
@@ -635,7 +634,6 @@ const commands = {
         if(affinityCap!==null&&rank>=affinityCap)
           throw new Error('Skill Affinity prevents further advancement.');
         if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
-        let teacherScore=0,studentScore=0;
         if(mode==='teacher'){
           if(typeof teacherCharacterId!=='string'||teacherCharacterId===characterId||!teacherCharacterId)
             throw new Error('Choose another campaign character as the teacher.');
@@ -647,17 +645,13 @@ const commands = {
           const taughtSkill=teacherSkills.find(value=>liveSlug(value?.name||value?.title||value)===key);
           const teacherProgress=teacher.skillProgress?.[key]||{};
           const teacherRank=skillRankFromSaved(teacherProgress.rank||taughtSkill?.rank,teacherProgress.rankName||taughtSkill?.rankName||'');
-          if(!taughtSkill||teacherRank<=rank)throw new Error('Teacher must know this skill at a higher rank.');
-          teacherScore=baseCharacteristicValue(teacher,'charisma');
-          const primary=known.primaryStat||known.characteristic||known.stat||(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key)?.metadata?.primaryStat;
-          if(!primary)throw new Error('Skill has no governing characteristic for teacher training.');
-          studentScore=baseCharacteristicValue(character,primary);
+          if(!taughtSkill||teacherRank<rank+1)throw new Error('Teacher must know this skill at least at the target rank.');
         }
         const previous=progress.training?.mode===mode&&progress.training?.currentRank===rankName&&!progress.training?.exhausted?
           progress.training:{mode,currentRank:rankName,attempts:0,successes:0,streak:0};
         const studentD20=1+Math.floor(Math.random()*20);
         const teacherD20=mode==='teacher'?1+Math.floor(Math.random()*20):0;
-        const outcome=trainingRollStep(rankName,mode,previous,studentD20,teacherD20,studentScore,teacherScore);
+        const outcome=trainingRollStep(rankName,mode,previous,studentD20,teacherD20);
         progress.training={mode,currentRank:rankName,attempts:outcome.attempts,successes:outcome.successes,streak:outcome.streak,
           exhausted:outcome.exhausted,completed:outcome.completed};
         character.skillProgress[key]=progress;
