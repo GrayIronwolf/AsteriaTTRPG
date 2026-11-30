@@ -1,7 +1,6 @@
 import { spellPaymentProblem } from '../state/combatRules.mjs';
 import { CombatActionButton } from './CombatPanel.jsx';
 import { questType } from '../state/questWorkflowModel.mjs';
-import { universalSkillPreview } from '../state/universalCheckModel.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
 import { QuestDetails, QuestObjectives } from '../components/QuestDetails.jsx';
 import { QUEST_STATUSES, questIsClosed, questProgress } from '../state/questWorkflowModel.mjs';
