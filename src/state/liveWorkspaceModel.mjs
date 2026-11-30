@@ -134,8 +134,19 @@ export function skillRankNumber(value) {
   return index >= 0 ? index + 1 : 1;
 }
 
+// Seven-rank numeric records predate Expert. Keep historical Master (6)
+// and Grandmaster (7) meanings unless the record has an explicit rank name.
+export function skillRankFromSaved(value, namedRank='') {
+  if(namedRank && SKILL_RANKS.some(rank=>rank.toLowerCase()===String(namedRank).toLowerCase()))
+    return skillRankNumber(namedRank);
+  const n=Number(value);
+  if(n===6)return SKILL_RANKS.indexOf('Master')+1;
+  if(n===7)return SKILL_RANKS.indexOf('Grandmaster')+1;
+  return skillRankNumber(value);
+}
+
 export function nextSkillProgress(current = {}) {
-  let rank = skillRankNumber(current.rank || current.rankName);
+  let rank = current.rankName?skillRankNumber(current.rankName):skillRankFromSaved(current.rank);
   let successes = Math.max(0, Number(current.successes || 0)) + 1;
   const target = rank >= SKILL_RANKS.length ? 0 : rank * 5;
   let rankedUp = false;
