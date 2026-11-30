@@ -280,6 +280,7 @@ export function itemStackFingerprint(item = {}) {
     'material', 'materials', 'quality', 'condition', 'durability', 'maxDurability',
     'enchantment', 'enchantments', 'enchanted', 'effects', 'effect', 'properties',
     'modifiers', 'bonuses', 'spell', 'spellData', 'isSpellbook', 'identified',
+    'isSkillBook', 'skillId', 'skillName', 'skillRank', 'skillBookOrigin',
     'bound', 'locked', 'questItem', 'cursed', 'blessed', 'attuned', 'unique',
     'charges', 'maxCharges', 'uses', 'maxUses', 'marketValue', 'marketPrice',
     'weight', 'size', 'description', 'stackable', 'maxStack', 'raw', 'metadata',
@@ -358,7 +359,9 @@ export function normalizeLiveItem(item = {}, index = 0, character = {}) {
     identified,
     storageId:String(item.storageId || item.bagId || storages[0]?.id || ''),
     storageSlot:Number.isInteger(storedSlot) && storedSlot >= 0 ? storedSlot : null,
-    isSpellbook:Boolean(item.isSpellbook || /spellbook|grimoire|tome/i.test(`${item.type || ''} ${item.category || ''}`)),
+    isSkillBook:Boolean(item.isSkillBook === true || /skill[\\s-]*book/i.test(`${item.type || ''} ${item.category || ''} ${item.itemType || ''}`)),
+    isSpellbook:Boolean(!item.isSkillBook && !/skill[\\s-]*book/i.test(`${item.type || ''} ${item.category || ''} ${item.itemType || ''}`) &&
+      (item.isSpellbook || /spellbook|grimoire|tome/i.test(`${item.type || ''} ${item.category || ''}`))),
     spell:item.spell || item.spellData || null
   }, { legacy:true, removeLegacy:true, migratedRecord:true });
 }
