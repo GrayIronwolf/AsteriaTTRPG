@@ -1,0 +1,31 @@
+
+/* Skill mastery card and window: design-approved visual treatment. */
+.asteria-mastery-gallery {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));gap:14px;align-items:start}
+.asteria-mastery-card {box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;aspect-ratio:7/10;min-width:0;padding:15px 9px 13px;color:#e8e5dc;text-align:center;cursor:pointer;background:linear-gradient(150deg,color-mix(in srgb,var(--skill-rank-color) 18%,#101923),#101923 40%,#18242d);border:3px solid color-mix(in srgb,var(--skill-rank-color) 68%,#747c7b);clip-path:polygon(13% 0,87% 0,100% 10%,100% 90%,87% 100%,13% 100%,0 90%,0 10%);box-shadow:inset 0 0 0 4px #172029}
+.asteria-mastery-card:hover,.asteria-mastery-card:focus-visible {filter:brightness(1.15);outline:2px solid var(--skill-rank-color);outline-offset:3px}
+.asteria-mastery-card.is-selected {box-shadow:inset 0 0 0 4px var(--skill-rank-color)}
+.asteria-mastery-name {font-family:Georgia,serif;font-weight:700;font-size:clamp(12px,1.15vw,17px);line-height:1.15;overflow-wrap:anywhere;min-height:2.3em;display:flex;align-items:center;justify-content:center}
+.asteria-skill-emblem {position:relative;aspect-ratio:1;width:min(78%,110px);border:6px ridge #a8a69b;border-radius:50%;background:radial-gradient(circle,#34413e,#18242b 70%);display:flex;align-items:center;justify-content:center;color:#d5d1c4;box-shadow:inset 0 0 0 3px var(--skill-rank-color),inset 0 0 18px #090e15}
+.asteria-skill-rune-ring {position:absolute;inset:5px;border:1px solid #99968d;border-radius:50%;font-size:9px;display:flex;align-items:flex-start;justify-content:center;color:#a9a597;letter-spacing:1px}
+.asteria-skill-emblem>.asteria-icon {filter:drop-shadow(1px 2px 1px #050a10);max-width:55%;height:auto}
+.asteria-mastery-footer {display:flex;flex-direction:column;align-items:center;gap:2px;border-top:1px solid var(--skill-rank-color);padding-top:6px;width:90%;font-family:Georgia,serif}
+.asteria-mastery-footer>span {font-size:clamp(12px,1vw,16px)}
+.asteria-mastery-footer strong {font-size:clamp(20px,2vw,29px);color:var(--skill-rank-color);line-height:1}
+.react-modal:has(.asteria-mastery-window) {width:min(92vw,980px);max-height:calc(100dvh - 32px);overflow:auto;border:3px ridge #a8a69b;background:#101923}
+.asteria-mastery-window {display:grid;gap:13px}
+.asteria-mastery-ranks {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.asteria-mastery-ranks button {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;min-height:54px;padding:5px 2px;font-size:clamp(8px,.9vw,12px);overflow-wrap:anywhere;border:1px solid var(--tab-color);color:#e7e7e1;background:#202c35}
+.asteria-mastery-ranks button.active {background:color-mix(in srgb,var(--tab-color) 25%,#202c35);outline:2px solid var(--tab-color);outline-offset:-2px}
+.asteria-mastery-rank-body {position:relative;min-height:230px}
+.asteria-mastery-content {display:grid;gap:8px}
+.asteria-mastery-content h3 {font-size:1rem;margin:4px 0 0;color:#d8c39c}
+.asteria-mastery-resources {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.asteria-mastery-resources span {background:#263540;text-align:center;padding:8px;border:1px solid #52616a}
+.asteria-mastery-resources .resource-hp b {color:#d76e75}.asteria-mastery-resources .resource-sp b {color:#7ac18b}.asteria-mastery-resources .resource-mp b {color:#779fe1}
+.asteria-mastery-description,.asteria-mastery-technique {white-space:pre-wrap;overflow-wrap:anywhere;background:#1e2b35;padding:12px;border:1px solid #43545f}
+.asteria-mastery-rank-body.is-locked .asteria-mastery-content {filter:blur(9px);user-select:none;pointer-events:none}
+.asteria-mastery-lock {position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;color:#f2f1ec;background:#111a23a8;padding:18px}
+.asteria-mastery-lock span {max-width:330px;font-size:13px}
+.asteria-mastery-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.asteria-mastery-actions button {min-height:44px;border:1px solid #a8a69b;background:#2b4047;color:#eceae2}
+@media(max-width:600px){.asteria-mastery-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:8px}.asteria-mastery-ranks button{font-size:8px;min-height:47px;padding:3px 0}.asteria-mastery-window{gap:8px}}
