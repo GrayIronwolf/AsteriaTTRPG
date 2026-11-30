@@ -1,7 +1,7 @@
 // Shared, server-callable skill progression helpers.
 // The caller remains responsible for authentication, authoritative catalogue
 // loading and writing the character in one Firestore transaction.
-import { SKILL_RANKS, skillRankFromSaved, skillRankNumber, slug } from './liveWorkspaceModel.mjs';
+import { SKILL_RANKS, skillRankFromSaved, slug } from './liveWorkspaceModel.mjs';
 import { rankTechniqueOptions, randomTechniqueOffer } from './skillTechniqueModel.mjs';
 
 function skillRows(character) {
