@@ -1,7 +1,7 @@
 import { TalentGraph } from './TalentGraph.jsx';
 import { characterClasses } from '../state/characterClasses.mjs';
 import { chosenSpecialisation, classSpecialisationChoices, specialisationTalentAllowed } from '../state/classSpecialisations.mjs';
-import { unclaimedSpecialisationMilestones } from '../state/specialisationRewards.mjs';
+import { unclaimedSpecialisationMilestones, specialisationRewardTier } from '../state/specialisationRewards.mjs';
 import { CHARACTERISTICS, SKILL_RANKS, skillRankNumber } from '../state/liveWorkspaceModel.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
 import React, { useEffect, useState } from 'react';
@@ -104,7 +104,7 @@ function SpecialisationMilestoneRewards({campaignId,character,editable,catalog})
       const milestones=unclaimedSpecialisationMilestones(character,className);
       return <section key={className}><h3>{className} · {chosen.name}</h3>
         {milestones.length?milestones.map(level=>{
-          const id=`${className}:${level}`,value=choices[id]||{},tier=Math.floor(level/10)+1;
+          const id=`${className}:${level}`,value=choices[id]||{},tier=specialisationRewardTier(level);
           const talents=catalog.filter(talent=>talent.className===className && talent.tier===tier && specialisationTalentAllowed(character,talent) && !talentRank(character,talent));
           const bonuses=[...CHARACTERISTICS.map(row=>({value:`characteristic:${row.key}`,label:`Characteristic: ${row.label}`})),...skills.map(name=>({value:`skill:${name}`,label:`Skill: ${name}`}))];
           return <div className="react-specialisation-milestone" key={id}>
