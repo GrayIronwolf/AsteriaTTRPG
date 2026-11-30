@@ -185,6 +185,24 @@ async function talentAction(campaignId,characterId,operation){
     return {ok:true,...result};
   }catch(error){return {ok:false,error:error.message||String(error)};}
 }
+async function gmSkillAction(campaignId,characterId,operation){
+  if(!db||!currentUser||!campaignId||!characterId)return {ok:false,error:'Choose a linked campaign character.'};
+  const refs=liveCharacterRefs(campaignId,characterId);
+  try{
+    const result=await runTransaction(db,async transaction=>{
+      await requireCampaignGM(transaction,campaignId);
+      await requireLiveSession(transaction,campaignId);
+      const snapshot=await transaction.get(refs.campaign);
+      if(!snapshot.exists())throw new Error('Character not found.');
+      const character={id:characterId,...snapshot.data()};
+      await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs,true);
+      const result=await operation({character,transaction});
+      writeLiveCharacter(transaction,refs,character);
+      return result;
+    });
+    return {ok:true,...result};
+  }catch(error){return {ok:false,error:error.message||String(error)};}
+}
 function trustedCustomItem(source = {}) {
   const name=String(source.name || source.title || '').trim().slice(0,160);
   if(!name) throw new Error('Enter an item name.');
@@ -619,7 +637,7 @@ const commands = {
     appendActivity(character,{type:'skill-request',message:'Requested to learn '+request.skillName+'.'});
     return {request};
   }),
-  reviewNewSkill: (campaignId,characterId,skillRequestId,decision)=>talentAction(campaignId,characterId,async({character,transaction})=>{
+  reviewNewSkill: (campaignId,characterId,skillRequestId,decision)=>gmSkillAction(campaignId,characterId,async({character,transaction})=>{
     await requireCampaignGM(transaction,campaignId);
     const pending=(character.skillAcquisitionRequests||[]).find(row=>row.id===skillRequestId&&row.status==='pending');
     if(!pending)throw new Error('No pending skill request exists with that identifier.');
@@ -631,7 +649,7 @@ const commands = {
     appendActivity(character,{type:'skill-request-reviewed',message:'GM '+decision+' the request for '+request.skillName+'.'});
     return {request,learned:decision==='approved'?{skill:request.skillName,rankName:'Novice'}:null};
   }),
-  grantNewSkill: (campaignId,characterId,skillId)=>talentAction(campaignId,characterId,async({character,transaction})=>{
+  grantNewSkill: (campaignId,characterId,skillId)=>gmSkillAction(campaignId,characterId,async({character,transaction})=>{
     await requireCampaignGM(transaction,campaignId);
     const skill=resolveCanonicalSkill(context.catalog||[],skillId);
     if(!skill)throw new Error('Choose a skill from the trusted Asteria catalogue.');
