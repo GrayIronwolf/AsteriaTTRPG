@@ -27,7 +27,7 @@ test('selection is per class and cannot be replaced',()=>{
 });
 test('the existing catalog preserves tiers VI and X and gates them by class choice',()=>{
   const catalog=buildTalentCatalog(sheet,entries);
-  assert.deepEqual(catalog.map(x=>x.tier),[10,6]);
+  assert.deepEqual(catalog.map(x=>x.tier),[6,10]);
   const sun=catalog.find(x=>x.specialisationId==='sun-guardian');
   const oath=catalog.find(x=>x.specialisationId==='oath-keeper');
   assert.equal(specialisationTalentAllowed(sheet,sun),false);
