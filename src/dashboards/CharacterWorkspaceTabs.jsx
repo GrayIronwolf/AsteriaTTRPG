@@ -164,25 +164,37 @@ export function CharacterTab({ campaignId, character, editable }) {
 
 export { TalentsTab } from './ClassTalentTree.jsx';
 
-export function SkillsTab({ campaignId, character, editable, online=true, clock={} }) {
+export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[] }) {
   const skills=selectedSkills(character);
   const [details,setDetails]=useState(null);
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState('All');
   const [pending,setPending]=useState(null);
   const [highlighted,setHighlighted]=useState(null);
+  const [trainingMode,setTrainingMode]=useState('self');
+  const [teacherId,setTeacherId]=useState('');
+  const [trainingOutcome,setTrainingOutcome]=useState(null);
   const action=useAction();
   useEffect(()=>{setPending(null);setDetails(null);setHighlighted(null);},[campaignId,character.id]);
   const categories=['All',...new Set(skills.map(skill=>skill.category).filter(Boolean))];
   const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&
     `${skill.name} ${skill.rankName} ${skill.category} ${skill.description||''}`.toLowerCase().includes(query.toLowerCase()));
   const selected=skills.find(skill=>skill.id===pending);
+  const teachers=(Array.isArray(characters)?characters:Object.values(characters||{})).filter(row=>row?.id&&row.id!==character.id);
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
-    if(!selected||!editable||!online||action.busy||!selected.target)return;
-    const result=await action.run(()=>firebaseService.recordSkillSuccess(campaignId,character.id,selected),
-      `${selected.name} training success recorded.`);
-    if(result?.ok)setPending(null);
+    if(!selected||!editable||!online||action.busy)return;
+    if(trainingMode==='teacher'&&!teacherId)return;
+    const result=await action.run(
+      ()=>firebaseService.rollSkillTraining(campaignId,character.id,selected.name,trainingMode,trainingMode==='teacher'?teacherId:''),
+      'Training roll recorded.'
+    );
+    if(result?.ok){setTrainingOutcome(result.training);setPending(null);}
+  };
+  const chooseTechnique=async (skill,techniqueId)=>{
+    if(!editable||!online||action.busy)return;
+    await action.run(()=>firebaseService.chooseSkillTechnique(campaignId,character.id,skill.name,techniqueId),
+      'Skill technique saved.');
   };
   return <Panel title="Character Skills" action={<StatusPill>{visible.length} of {skills.length}</StatusPill>}>
     <div className="react-content-toolbar">
@@ -199,13 +211,28 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     <p role="status">{action.message}</p>
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
       canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
-      onTrain={type=>{if(type==='self')setPending(openedSkill.id)}}/>:null}
-    {selected?<Modal title={`Record ${selected.name} training success?`} eyebrow="Existing Training Progress"
-      busy={action.busy} onClose={()=>setPending(null)}
+      onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
+      canTeacher={teachers.length>0}
+      onTrain={type=>{setTrainingMode(type);setTeacherId('');setPending(openedSkill.id)}}/>:null}
+    {trainingOutcome?<div className="react-help" role="status">
+      Training roll: {trainingOutcome.studentD20}
+      {trainingOutcome.teacherD20!=null?' versus teacher '+trainingOutcome.teacherD20:''}.
+      {trainingOutcome.success?' Success.':' Failed.'}
+      {trainingOutcome.completed?' Advanced to '+trainingOutcome.nextRank+'.':''}
+      {!trainingOutcome.completed?' '+trainingOutcome.successes+'/3 successes.':''}
+    </div>:null}
+    {selected?<Modal title={`Train ${selected.name} — ${trainingMode==='self'?'Self Training':'Teacher Training'}`}
+      eyebrow="Skill Training Rolls" busy={action.busy} onClose={()=>setPending(null)}
       footer={<><button type="button" onClick={()=>setPending(null)} disabled={action.busy}>Cancel</button>
-      <button className="primary" type="button" disabled={!editable||!online||action.busy||!selected.target}
-        onClick={recordTraining}>Confirm training success</button></>}>
-      <p><strong>Record training success</strong> using the existing progression action. This records one confirmed success; it does not perform training rolls or provide the teacher-assisted training workflow.</p>
+      <button className="primary" type="button" disabled={!editable||!online||action.busy||(trainingMode==='teacher'&&!teacherId)}
+        onClick={recordTraining}>Roll D20 Training Check</button></>}>
+      <p>Training rolls are resolved on the server. Successes are applied automatically according to the selected training method.</p>
+      {trainingMode==='teacher'?<label>Teacher character
+        <select value={teacherId} onChange={event=>setTeacherId(event.target.value)}>
+          <option value="">Choose teacher</option>
+          {teachers.map(row=><option key={row.id} value={row.id}>{row.name||row.id}</option>)}
+        </select>
+      </label>:<p>Self Training uses a raw D20 and requires three consecutive successes.</p>}
     </Modal>:null}
   </Panel>;
 }
