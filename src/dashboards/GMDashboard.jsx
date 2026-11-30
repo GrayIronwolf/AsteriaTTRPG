@@ -400,7 +400,7 @@ function LootRewards({ campaignId, characters, events, customItems }) {
   const skillResults=canonicalSkillEntries.filter(row=>String(row.title||row.name||'').toLowerCase().includes(skillSearch.toLowerCase())).slice(0,20);
   const pricedCustom={...custom,marketValue:manualNumber(custom.marketValue),marketPrice:manualNumber(custom.marketPrice)};
   const customPricing=validateMarketPricing(pricedCustom);
-  const results = catalog.filter(entry => String(entry.title || entry.name || '').toLowerCase().includes(search.toLowerCase())).slice(0, 8);
+  const results = [...catalog,...skillCatalogue].filter(entry => String(entry.title || entry.name || '').toLowerCase().includes(search.toLowerCase())).slice(0, 8);
   useEffect(() => { if(!target && Object.keys(characters)[0]) setTarget(Object.keys(characters)[0]); }, [characters, target]);
   const send = async () => {
     if(!target || !item) return;
