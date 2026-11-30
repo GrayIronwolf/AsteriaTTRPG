@@ -1,3 +1,4 @@
+import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
 import { isCampaignGM, readCampaignMember } from './characterPermissions.mjs';
 import { createCombatCommands } from './combatCommands.mjs';
@@ -533,12 +534,20 @@ const commands = {
       return {ok:true,applied:result.applied,total:result.total};
     }catch(error){return {ok:false,error:error.message||String(error)};}
   },
+  chooseClassSpecialisation: (campaignId,characterId,input={})=>talentAction(campaignId,characterId,async({character})=>{
+    const choice=assertSpecialisationChoice(character,input.className,input.specialisationId,context.catalog);
+    const key=String(choice.className).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    character.classSpecialisations={...character.classSpecialisations,[key]:{id:choice.id,name:choice.name,className:choice.className,selectedAtLevel:Number(character.level)}};
+    appendActivity(character,{type:'class-specialisation',message:`Selected ${choice.name} for ${choice.className}.`});
+    return {choice};
+  }),
   purchaseTalentRank: (campaignId,characterId,input={})=>talentAction(campaignId,characterId,async({character,catalog,refs})=>{
     const matches=catalog.filter(row=>input.id?row.id===input.id:liveSlug(row.name)===liveSlug(input.name) && (!input.className || liveSlug(row.className)===liveSlug(input.className)));
     if(matches.length!==1) throw new Error('Choose a talent from this character’s class tree.');
     const talent=matches[0], rank=talentRank(character,talent,catalog);
     if(input.expectedRank!==undefined && input.expectedRank!==rank) throw new Error('Talent rank changed. Refresh before purchasing again.');
     if(rank>=talent.maxRank) throw new Error('Talent is already at maximum rank.');
+    if(!specialisationTalentAllowed(character,talent)) throw new Error('Choose the matching class specialisation before purchasing this talent.');
     if(!talentTierUnlocked(character.level,talent.tier)) throw new Error(`Tier ${talent.tier} is locked at this level.`);
     const prerequisite=prerequisiteProblem(character,talent,catalog);
     if(prerequisite) throw new Error(prerequisite);
