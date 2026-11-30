@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { talentDiskAppearance, talentDiskLayout, DISK_TIERS, diskClassOrder, diskTierKind } from '../state/talentDisk.mjs';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
+import { chosenSpecialisation, specialisationTalentAllowed } from '../state/classSpecialisations.mjs';
 import { talentRank, prerequisiteProblem, rankDefined } from '../state/talentModel.mjs';
 import { TALENT_TIER_LEVELS, talentTierUnlocked, talentRankCost } from '../state/liveWorkspaceModel.mjs';
 import '../styles/talent-disk.css';
@@ -15,7 +16,7 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
   const [art,setArt]=useState(null);
   useEffect(()=>{const controller=new AbortController();setArt(null);loadTalentAssetManifest(className,controller.signal).then(setArt).catch(()=>{});return()=>controller.abort();},[className]);
   const appearance=talentDiskAppearance(className,globalThis.window?.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
-  const unlocked=talentTierUnlocked(character.level,selectedTier);
+  const unlocked=talentTierUnlocked(character.level,selectedTier) && (selectedTier<=5 || Boolean(chosenSpecialisation(character,className)));
   const talents=useMemo(()=>catalog.filter(t=>t.className===className && t.tier===selectedTier),[catalog,className,selectedTier]);
   const layout=talentDiskLayout(talents,width,orientation,page);
   useEffect(()=>{
@@ -88,7 +89,7 @@ export function TalentDisk({className,catalog,character,selectedTier,onTierChang
         </g>)}
       </svg>}
       <div className="react-disk-fog" aria-hidden="true"/>
-      {!unlocked?<div className="react-disk-lock" role="status"><span className="react-disk-lock-seal"><AsteriaIcon name="lock" size={23}/></span><strong>{diskTierKind(selectedTier)} Tier {DISK_TIERS[selectedTier-1]} · Locked</strong><span>Unlocks at Level {TALENT_TIER_LEVELS[selectedTier]}</span></div>:null}
+      {!unlocked?<div className="react-disk-lock" role="status"><span className="react-disk-lock-seal"><AsteriaIcon name="lock" size={23}/></span><strong>{diskTierKind(selectedTier)} Tier {DISK_TIERS[selectedTier-1]} · Locked</strong><span>{selectedTier>5 && !chosenSpecialisation(character,className)?'Choose your class specialisation first':`Unlocks at Level ${TALENT_TIER_LEVELS[selectedTier]}`}</span></div>:null}
       <div className="react-disk-hub" data-node-id={`class:${className.toLowerCase().replace(/\s+/g,'-')}`}><small>{diskTierKind(selectedTier)} Tier {DISK_TIERS[selectedTier-1]}</small><span className="react-disk-sigil" aria-hidden="true">{appearance.symbol}</span><strong>{className}</strong></div>
     </div>
     {orientation==='bottom'?controls:null}
@@ -101,7 +102,7 @@ export function TalentGraph({catalog,character,query='',onSelect}) {
   const classes=diskClassOrder([...new Set(canonical.map(t=>t.className))],character);
   const [tiers,setTiers]=useState({}),[focus,setFocus]=useState({});
   const ordered=classes;
-  const matches=canonical.filter(t=>classes.includes(t.className) && talentTierUnlocked(character.level,t.tier) && `${t.name} ${t.className}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches=canonical.filter(t=>classes.includes(t.className) && specialisationTalentAllowed(character,t) && talentTierUnlocked(character.level,t.tier) && `${t.name} ${t.className}`.toLowerCase().includes(query.trim().toLowerCase()));
   const tierChange=(className,tier)=>{setTiers(old=>({...old,[className]:tier}));setFocus(old=>({...old,[className]:null}));};
   return <>
     {classes.length===2?<div className="react-disk-toolbar"><span>Primary (top): {ordered[0]} · Secondary (bottom): {ordered[1]}</span></div>:null}
