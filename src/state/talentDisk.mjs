@@ -1,4 +1,16 @@
-export const DISK_TIERS=['I','II','III','IV','V'];
+export const DISK_TIERS=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
+export const diskTierKind=tier=>Number(tier)>5?'Specialisation':'Class';
+
+// The character's declared primary class takes precedence over catalog ordering.
+export function diskClassOrder(classes,character={}) {
+  const read=value=>typeof value==='string'?value:(value?.name || value?.title || value?.className || value?.slug || '');
+  const main=read(character.primaryClass || character.primaryClassSlug || character.character?.primaryClass || character.character?.primaryClassSlug);
+  const identity=value=>String(value || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const ordered=[...new Set(classes)];
+  const index=ordered.findIndex(name=>identity(name)===identity(main));
+  if(index>0)ordered.unshift(...ordered.splice(index,1));
+  return ordered.slice(0,2);
+}
 
 // Presentation only: the class page remains the source of its colour and symbol.
 export function talentDiskAppearance(className,entries=[]) {
