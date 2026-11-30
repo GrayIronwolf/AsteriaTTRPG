@@ -1,5 +1,6 @@
 name: Build Advanced Dice 3D on test branch (no Firebase deploy)
 on:
+  workflow_dispatch:
   push:
     branches: [Website-Build-Test]
     paths:
@@ -42,7 +43,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify-and-build:
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && github.ref == 'refs/heads/Website-Build-Test'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
