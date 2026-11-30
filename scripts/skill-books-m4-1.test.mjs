@@ -85,3 +85,10 @@ test('Skill Books 4.1: GM Item Creator offers canonical skills and eight rank se
   assert.match(gm,/buildSkillBookItem\(selectedSkill,custom\.skillRank,pricedCustom\)/);
   assert.match(gm,/Search Skill Compendium/);
 });
+
+test('Skill Books 4.1: predefined catalogue books appear in GM reward search',()=>{
+  const gm=readFileSync(new URL('../src/dashboards/GMDashboard.jsx',import.meta.url),'utf8');
+  assert.match(gm,/\[\.\.\.catalog,\.\.\.skillCatalogue\]\.filter/);
+  assert.match(gm,/skillBookCatalogue\(canonicalSkillEntries\)/);
+  assert.match(gm,/createLootReward\(campaignId, target, snapshot/);
+});
