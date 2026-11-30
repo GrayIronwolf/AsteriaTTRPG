@@ -49,6 +49,7 @@ export function grantSpecialisationMilestone(character,input,catalog=[]) {
     progress[skillKey]=upgraded;
     result.skillProgress=progress;
     if(Array.isArray(result.skills))result.skills=result.skills.map(row=>slug(typeof row==='string'?row:row.name||row.title)===skillKey?{...(typeof row==='object'?row:{name:row}),rank:upgraded.rank,rankName:upgraded.rankName}:row);
+    if(Array.isArray(result.selectedSkills))result.selectedSkills=result.selectedSkills.map(row=>slug(typeof row==='string'?row:row.name||row.title)===skillKey?{...(typeof row==='object'?row:{name:row}),rank:upgraded.rank,rankName:upgraded.rankName}:row);
     else if(result.skills && typeof result.skills==='object')result.skills={...result.skills,[bonusKey]:{...(typeof result.skills[bonusKey]==='object'?result.skills[bonusKey]:{}),rank:upgraded.rank,rankName:upgraded.rankName}};
   } else throw new Error('Choose a skill or characteristic bonus.');
   result=saveTalentRank(result,talent,1,catalog);
