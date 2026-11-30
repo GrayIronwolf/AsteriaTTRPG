@@ -25,12 +25,18 @@ export function selectedSkills(character = {}) {
     const name=skill.name || skill.title || String(skill);
     const entry=universalEntries('skill').find(value=>slug(value.title||value.name)===slug(name));
     const progress=character.skillProgress?.[slug(name)] || {};
-    const rank=skillRankNumber(progress.rank || progress.rankName || skill.rank || skill.rankName || 1);
+    const rank=skillRankNumber(progress.rankName || progress.rank || skill.rankName || skill.rank || 1);
+    const affinitySources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills];
+    const affinityRecord=affinitySources.map(source=>source?.[slug(name)] || source?.[name]).find(Boolean);
+    const maximumRank=affinityRecord?.locked && affinityRecord?.value !== ''?
+      skillRankNumber(affinityRecord.rank):null;
     return {
       id:skill.id || entry?.id || slug(name) || `skill-${index}`, name, rank, rankName:SKILL_RANKS[rank-1],
       primaryStat:skill.primaryStat||skill.characteristic||skill.stat||entry?.metadata?.primaryStat||
         entry?.metadata?.characteristic||entry?.primaryStat||entry?.characteristic||'',
-      successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=7?0:rank*5)),
+      successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=SKILL_RANKS.length?0:rank*5)),
+      maximumRank, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
+      techniquesByRank:progress.techniquesByRank||skill.techniquesByRank||{},
       category:entry?.metadata?.category || entry?.category || skill.category || 'Skill',
       summary:entry?.summary || entry?.metadata?.summary || skill.summary || 'Skill information coming soon.',
       body:entry?.body || entry?.content || ''
