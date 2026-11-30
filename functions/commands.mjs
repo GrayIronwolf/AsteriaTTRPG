@@ -1,3 +1,4 @@
+import { advanceOwnedSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
 import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
@@ -630,8 +631,8 @@ const commands = {
         const rankName=SKILL_RANKS[rank-1];
         const rule=trainingRequirements(rankName,mode);
         if(!rule)throw new Error('Training rules for this rank and method are not defined.');
-        const affinity=character.affinityRolls?.skills?.[key]||character.character?.affinityRolls?.skills?.[key];
-        if(affinity?.locked&&affinity.value!==''&&affinity.value!=null&&rank>=skillRankNumber(affinity.rank))
+        const affinityCap=skillAffinityCap(character,skillName);
+        if(affinityCap!==null&&rank>=affinityCap)
           throw new Error('Skill Affinity prevents further advancement.');
         if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
         let teacherScore=0,studentScore=0;
@@ -659,22 +660,17 @@ const commands = {
         const outcome=trainingRollStep(rankName,mode,previous,studentD20,teacherD20,studentScore,teacherScore);
         progress.training={mode,currentRank:rankName,attempts:outcome.attempts,successes:outcome.successes,streak:outcome.streak,
           exhausted:outcome.exhausted,completed:outcome.completed};
-        if(outcome.completed){
-          const newRank=rank+1;
-          progress.rank=newRank;progress.rankName=outcome.nextRank;progress.successes=0;
-          progress.target=newRank>=8?0:3;progress.training=null;
-          const canonical=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
-          const options=rankTechniqueOptions(canonical?.body||'',outcome.nextRank);
-          if(options.length>=3)progress.pendingTechnique={rank:outcome.nextRank,options:randomTechniqueOffer(options)};
-          else progress.techniqueSelectionUnavailable=outcome.nextRank;
-          if(Array.isArray(character.skills))character.skills=character.skills.map(value=>liveSlug(value?.name||value?.title||value)===key?
-            {...(typeof value==='object'?value:{name:value}),rank:newRank,rankName:outcome.nextRank}:value);
-        }
         character.skillProgress[key]=progress;
+        if(outcome.completed){
+          const canonical=resolveCanonicalSkill(context.catalog||[],skillName);
+          if(!canonical)throw new Error('Skill is missing from the trusted Asteria catalogue.');
+          const advanced=advanceOwnedSkill(character,canonical);
+          if(advanced.rankName!==outcome.nextRank)throw new Error('Skill advancement state is inconsistent.');
+        }
         appendActivity(character,{type:'skill-training',message:skillName+': '+mode+' training '+(outcome.success?'success':'failure')+
           (outcome.completed?' - advanced to '+outcome.nextRank:'')+'.'});
         writeLiveCharacter(transaction,refs,character);
-        return {training:outcome,progress};
+        return {training:outcome,progress:character.skillProgress[key]};
       });
       return {ok:true,...result};
     }catch(error){return {ok:false,error:error.message||String(error)};}
