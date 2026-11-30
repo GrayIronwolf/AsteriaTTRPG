@@ -99,7 +99,7 @@ test('disks rotate and conceal tiers independently, retain rank selection, and s
   try {
     const {TalentGraph}=await server.ssrLoadModule('/src/dashboards/TalentGraph.jsx');
     let selected;
-    const props=classes=>({catalog:buildTalentCatalog({classes},entries),character:{id:classes.join('/'),classes,level:20,tp:100},onSelect:value=>{selected=value;}});
+    const props=classes=>({catalog:buildTalentCatalog({classes},entries),character:{id:classes.join('/'),classes,primaryClass:classes.includes('Paladin')?'Paladin':classes[0],level:20,tp:100},onSelect:value=>{selected=value;}});
     const click=label=>Renderer.act(async()=>{view.root.findByProps({'aria-label':label}).props.onClick();});
     const disk=name=>view.root.findByProps({'aria-label':`${name} talent disk`});
     const ranks=name=>disk(name).findAll(node=>node.type==='button' && node.props['data-node-id']?.startsWith('rank:'));
@@ -124,8 +124,8 @@ test('disks rotate and conceal tiers independently, retain rank selection, and s
     assert.match(view.root.findByProps({'data-node-id':'rank:bloodhunter:blood-rite:2'}).props['aria-label'],/purchased/);
     assert.match(view.root.findByProps({'data-node-id':'rank:bloodhunter:blood-rite:3'}).props['aria-label'],/available/);
     assert.equal(disk('Paladin').props['data-tier'],3);
-    await Renderer.act(async()=>{view.root.findAllByType('button').find(b=>b.children.includes('Swap Positions')).props.onClick();});
-    assert.match(disk('Paladin').props.className,/orientation-bottom/);assert.equal(disk('Paladin').props['data-tier'],3);
+    assert.match(disk('Paladin').props.className,/orientation-top/);assert.equal(disk('Paladin').props['data-tier'],3);
+    assert.equal(view.root.findAllByType('button').some(b=>b.children.includes('Swap Positions')),false);
     await Renderer.act(async()=>{view.update(React.createElement(TalentGraph,props(['Spellblade','Cleric'])));});
     assert.equal(view.root.findAllByProps({'data-node-id':'rank:bloodhunter:blood-rite:3'}).length,0);
     assert.equal(view.root.findAllByProps({'data-node-id':'class:spellblade'}).length,1);
