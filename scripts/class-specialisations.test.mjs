@@ -37,6 +37,6 @@ test('the existing catalog preserves tiers VI and X and gates them by class choi
 });
 test('reward milestones include level 100 without fabricating bonuses',()=>{
   assert.deepEqual(specialisationRewardMilestones(49),[]);
-  assert.deepEqual(specialisationRewardMilestones(60),[60]);
-  assert.deepEqual(specialisationRewardMilestones(100),[60,70,80,90,100]);
+  assert.deepEqual(specialisationRewardMilestones(60),[50,60]);
+  assert.deepEqual(specialisationRewardMilestones(100),[50,60,70,80,90,100]);
 });
