@@ -1,0 +1,54 @@
+name: Skill mastery redesign - regenerate verified test assets
+on:
+  push:
+    branches: [design/skill-cards-window-m1]
+    paths:
+      - 'src/dashboards/SkillMasteryUI.jsx'
+      - 'src/dashboards/CharacterWorkspaceTabs.jsx'
+      - 'src/styles/skill-mastery.css'
+      - 'src/state/skillTrainingModel.mjs'
+      - 'src/state/skillTechniqueModel.mjs'
+      - 'src/state/liveWorkspaceModel.mjs'
+      - 'src/state/universalCheckModel.mjs'
+      - 'src/dashboards/characterWorkspaceData.js'
+      - 'src/dashboards/CharacterDashboard.jsx'
+      - 'src/firebase/asteriaFirebaseService.js'
+      - 'js/firebase-auth.js'
+      - 'functions/commands.mjs'
+      - 'scripts/skill-mastery-progression.test.mjs'
+      - 'scripts/player-skills-checks-m5.test.mjs'
+      - '.github/workflows/rebuild-skill-mastery-pr417.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: skill-mastery-pr417-build
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    if: github.ref == 'refs/heads/design/skill-cards-window-m1' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:player-skills-checks-m5
+      - run: node --test scripts/skill-mastery-progression.test.mjs
+      - run: npm run build
+      - name: Commit rebuilt frontend assets to PR branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- react-dist
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: regenerate skill mastery frontend assets"
+          git push origin HEAD:design/skill-cards-window-m1

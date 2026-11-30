@@ -374,7 +374,7 @@ test('spell charges use saved costs, not client supplied costs',async()=>{
 });
 test('players cannot create arbitrary items or seed arbitrary skill ranks',async()=>{
   assert.equal((await action('alice','updateCharacterInventory',['c','a',{type:'add-item',item:{name:'Free gold'}}])).ok,false);
-  const result=await action('alice','recordSkillSuccess',['c','a',{name:'Perception',rank:6}]);assert.equal(result.ok,true,result.error);
+  const result=await action('alice','recordSkillSuccess',['c','a',{name:'Perception',rank:6}]);assert.equal(result.ok,false);
   assert.equal((await action('alice','recordSkillSuccess',['c','a',{name:'Invented',rank:6}])).ok,false);
 });
 test('give requests escrow once, require intended recipient and resolve once',async()=>{
