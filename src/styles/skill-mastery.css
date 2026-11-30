@@ -40,3 +40,25 @@
 .asteria-skill-offer-list button:hover,.asteria-skill-offer-list button:focus-visible {border-color:var(--skill-rank-color);outline:1px solid var(--skill-rank-color)}
 .asteria-skill-offer-list button span {font-size:.8rem;white-space:pre-wrap}
 .asteria-skill-training-progress {padding:9px;border-left:3px solid var(--skill-rank-color);background:#1e2d36}
+
+/* M5.2: respond to the available panel width, not the viewport alone. */
+.asteria-mastery-gallery {container-type:inline-size;min-width:0;grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));align-items:stretch}
+.asteria-mastery-card {width:100%;height:100%;min-height:0;container-type:inline-size}
+.asteria-mastery-name {font-size:clamp(12px,10cqi,17px);max-width:100%}
+.asteria-mastery-footer>span {font-size:clamp(12px,9cqi,16px)}
+.asteria-mastery-footer strong {font-size:clamp(20px,17cqi,29px)}
+.asteria-mastery-window {container-type:inline-size;min-width:0;grid-template-columns:minmax(0,1fr)}
+.asteria-mastery-rank-body,.asteria-mastery-content,.asteria-skill-offers,.asteria-skill-offer-list button {min-width:0;overflow-wrap:anywhere}
+.asteria-mastery-ranks button {font-size:clamp(11px,1.6cqi,14px)}
+.asteria-mastery-resources {grid-template-columns:repeat(3,minmax(0,1fr))}
+.asteria-mastery-actions button {white-space:normal;overflow-wrap:anywhere}
+@container (max-width:560px) {
+  .asteria-mastery-ranks {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .asteria-mastery-ranks button {min-height:44px;font-size:12px}
+  .asteria-mastery-description,.asteria-mastery-technique {padding:8px}
+}
+@container (max-width:300px) {
+  .asteria-mastery-actions {grid-template-columns:minmax(0,1fr)}
+  .asteria-mastery-resources {gap:3px}
+  .asteria-mastery-resources span {padding:4px}
+}
