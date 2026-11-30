@@ -1169,6 +1169,7 @@ const commands = {
             trustedBook=skillBookCatalogue([skill]).find(book=>book.id===bookId);
             if(!trustedBook)throw new Error('Skill Book is missing from the trusted catalogue.');
           }
+          character.inventory=inventory;
           const result=readSkillBookForCharacter(character,item,skill,trustedBook);
           appendActivity(character,{type:'skill-book-read',message:`Read ${item.trueName||item.name}: ${result.skillName} ${result.toRank}. Consumed one Skill Book.`});
           writeLiveCharacter(transaction,refs,character);
