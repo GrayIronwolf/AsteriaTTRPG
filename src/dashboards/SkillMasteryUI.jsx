@@ -52,7 +52,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,canTrain=false}) {
   const [active,setActive]=useState(currentIndex);
   const locked=active>currentIndex;
   const rank=MASTERY_RANKS[active];
-  const technique=active>0?selectedTechnique(skill,active):null;
+  const technique=!locked&&active>0?selectedTechnique(skill,active):null;
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
@@ -63,19 +63,19 @@ export function MasterySkillWindow({skill,onClose,onTrain,canTrain=false}) {
         </button>)}
       </div>
       <div className={'asteria-mastery-rank-body'+(locked?' is-locked':'')}>
-        <div className="asteria-mastery-content" aria-hidden={locked}>
+        {!locked?<div className="asteria-mastery-content">
           <h3>Resource Costs</h3>
           <div className="asteria-mastery-resources">{['hp','sp','mp'].map(key=><span key={key} className={'resource-'+key}><b>{key.toUpperCase()}</b> {resourceValue(skill,key)}</span>)}</div>
           <h3>Skill Description</h3>
           <div className="asteria-mastery-description">{skill.body||skill.summary||'Skill information has not yet been published.'}</div>
           <h3>Skill Technique</h3>
           <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{techniqueName}</b><p>{typeof techniqueText==='string'?techniqueText:''}</p></>:'No selected technique is recorded for this rank.'}</div>
-        </div>
+        </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>Rank information becomes available when this rank is achieved, subject to Skill Affinity restrictions.</span></div>:null}
       </div>
       {active===currentIndex&&currentIndex<7?<div className="asteria-mastery-actions">
-        <button type="button" disabled={!canTrain} onClick={()=>onTrain?.('self')}>Self Training</button>
-        <button type="button" disabled title="Teacher training requires integration with the existing teacher-assisted training rules.">Teacher Training</button>
+        <button type="button" disabled={!canTrain} onClick={()=>onTrain?.('self')}>Self Training (record progress)</button>
+        <button type="button" disabled title="Teacher-assisted training is not connected to the current training service.">Teacher Training</button>
       </div>:null}
     </div>
   </Modal>;
