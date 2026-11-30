@@ -139,6 +139,21 @@ test('Milestone 1.2: older records without rank labels recover the old seven-ran
   assert.equal(record.migrationReview.proposedRank,'Master');
 });
 
+test('Milestone 1.2: unlock/relock preserves legacy cap rather than opting into Option B',()=>{
+  const {window}=forgeRuntime(async()=>true);
+  const item={kind:'skills',key:'athletics',title:'Athletics',type:'Skill'};
+  const previous={value:85,locked:true,rank:'Master',affinityRange:'85-97',rankModifier:3};
+  const unlocked=window.forgeTest.normaliseAffinityRecord({...previous,locked:false},item);
+  assert.equal(unlocked.value,85);
+  assert.equal(unlocked.rank,'Master');
+  assert.equal(unlocked.affinityVersion,1);
+  const relocked=window.forgeTest.normaliseAffinityRecord({...unlocked,locked:true},item);
+  assert.equal(relocked.value,85);
+  assert.equal(relocked.rank,'Master');
+  assert.equal(relocked.rankModifier,3);
+  assert.equal(relocked.migrationReview.proposedRank,'Adept');
+});
+
 test('Milestone 1.2: matching legacy caps do not require review and modern caps stay modern',()=>{
   const {window}=forgeRuntime(async()=>true);
   const item={kind:'skills',key:'archery',title:'Archery',type:'Skill'};
