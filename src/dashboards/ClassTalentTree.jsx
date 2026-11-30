@@ -1,6 +1,8 @@
 import { TalentGraph } from './TalentGraph.jsx';
 import { characterClasses } from '../state/characterClasses.mjs';
 import { chosenSpecialisation, classSpecialisationChoices, specialisationTalentAllowed } from '../state/classSpecialisations.mjs';
+import { unclaimedSpecialisationMilestones } from '../state/specialisationRewards.mjs';
+import { CHARACTERISTICS, SKILL_RANKS, skillRankNumber } from '../state/liveWorkspaceModel.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
 import React, { useEffect, useState } from 'react';
 import { EmptyState, Modal, Panel, SearchField, StatusPill } from '../components/WorkspaceUI.jsx';
@@ -89,6 +91,40 @@ function SpecialisationChoices({campaignId,character,editable}) {
     </div>;
   })}<p role="status">{action.message}</p></Panel>;
 }
+function SpecialisationMilestoneRewards({campaignId,character,editable,catalog}) {
+  const action=useAction(),[choices,setChoices]=useState({});
+  const skillSource=character.skills || character.selectedSkills || [];
+  const skillRows=Array.isArray(skillSource)?skillSource:Object.entries(skillSource).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
+  const skills=skillRows.filter(row=>skillRankNumber(character.skillProgress?.[String(typeof row==='string'?row:row.name||row.title).toLowerCase().replace(/[^a-z0-9]+/g,'-')]?.rank || (typeof row==='string'?1:row.rank||row.rankName))<SKILL_RANKS.length).map(row=>typeof row==='string'?row:row.name||row.title);
+  const set=(id,field,value)=>setChoices(old=>({...old,[id]:{...old[id],[field]:value}}));
+  return <Panel title="Specialisation Milestone Rewards">
+    {characterClasses(character).map(className=>{
+      const chosen=chosenSpecialisation(character,className);
+      if(!chosen)return null;
+      const milestones=unclaimedSpecialisationMilestones(character,className);
+      return <section key={className}><h3>{className} · {chosen.name}</h3>
+        {milestones.length?milestones.map(level=>{
+          const id=`${className}:${level}`,value=choices[id]||{},tier=Math.floor(level/10)+1;
+          const talents=catalog.filter(talent=>talent.className===className && talent.tier===tier && specialisationTalentAllowed(character,talent) && !talentRank(character,talent));
+          const bonuses=[...CHARACTERISTICS.map(row=>({value:`characteristic:${row.key}`,label:`Characteristic: ${row.label}`})),...skills.map(name=>({value:`skill:${name}`,label:`Skill: ${name}`}))];
+          return <div className="react-specialisation-milestone" key={id}>
+            <strong>Level {level} · Tier {tier}</strong>
+            {talents.length?<><label>Specialisation talent
+              <select value={value.talentId||''} onChange={event=>set(id,'talentId',event.target.value)}>
+                <option value="">Choose a talent</option>{talents.map(talent=><option key={talent.id} value={talent.id}>{talent.name}</option>)}
+              </select></label>
+              <label>Skill or characteristic bonus
+              <select value={value.bonus||''} onChange={event=>set(id,'bonus',event.target.value)}>
+                <option value="">Choose a bonus</option>{bonuses.map(bonus=><option key={bonus.value} value={bonus.value}>{bonus.label}</option>)}
+              </select></label>
+              <button type="button" disabled={!editable||action.busy||!value.talentId||!value.bonus} onClick={()=>{const [bonusType,...parts]=value.bonus.split(':');action.run(()=>firebaseService.claimSpecialisationMilestone(campaignId,character.id,{className,milestone:level,talentId:value.talentId,bonusType,bonusKey:parts.join(':'),expectedCoreRevision:Number(character.coreRevision||0)}),'Milestone reward saved.');}}>Claim Level {level} Reward</button>
+            </>:<p>No authored Tier {tier} talents are available for this specialisation.</p>}
+          </div>;
+        }):<p>All currently unlocked milestone rewards have been claimed.</p>}
+      </section>;
+    })}<p role="status">{action.message}</p>
+  </Panel>;
+}
 export function TalentsTab({campaignId,character,editable,characters={},encounter,combat,clock={}}) {
   const catalog=talentCatalog(character);
   const [query,setQuery]=useState(''),[selected,setSelected]=useState(null);
@@ -97,7 +133,7 @@ export function TalentsTab({campaignId,character,editable,characters={},encounte
     <SearchField value={query} onChange={setQuery} placeholder="Find a talent in unlocked tiers…"/>
     <div className="react-talent-legend"><span>● ✓ Purchased</span><span>◉ Available</span><span>○ Locked rank</span><span>◎ Selected</span><span>Fog · Locked tier</span></div>
     {catalog.length?<TalentGraph key={character.id} catalog={catalog} character={character} query={query} onSelect={setSelected}/>:<EmptyState title="No class talents found">Check the character’s selected classes.</EmptyState>}
-    </Panel><SpecialisationChoices campaignId={campaignId} character={character} editable={editable}/><TalentEffects campaignId={campaignId} character={character} editable={editable} encounter={encounter}/>
+    </Panel><SpecialisationChoices campaignId={campaignId} character={character} editable={editable}/>{Number(character.level||0)>=50?<SpecialisationMilestoneRewards campaignId={campaignId} character={character} editable={editable} catalog={catalog}/>:null}<TalentEffects campaignId={campaignId} character={character} editable={editable} encounter={encounter}/>
     {selected && catalog.some(t=>t.id===selected.talent.id) && talentTierUnlocked(character.level,selected.talent.tier)?<TalentDetails key={`${selected.talent.id}-${selected.rank}`} campaignId={campaignId} character={character} characters={characters} talent={selected.talent} initialRank={selected.rank} editable={editable} combat={combat} clock={clock} onClose={()=>setSelected(null)}/>:null}
   </div>;
 }
