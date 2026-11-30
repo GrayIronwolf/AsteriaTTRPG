@@ -205,7 +205,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       footer={<><button type="button" onClick={()=>setPending(null)} disabled={action.busy}>Cancel</button>
       <button className="primary" type="button" disabled={!editable||!online||action.busy||!selected.target}
         onClick={recordTraining}>Confirm training success</button></>}>
-      <p>This existing action records one training success. It does not perform training rolls or provide the teacher-assisted training workflow.</p>
+      <p><strong>Record training success</strong> using the existing progression action. This records one confirmed success; it does not perform training rolls or provide the teacher-assisted training workflow.</p>
     </Modal>:null}
   </Panel>;
 }
