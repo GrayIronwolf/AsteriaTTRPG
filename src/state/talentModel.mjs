@@ -1,3 +1,4 @@
+import { specialisationTalentAllowed } from './classSpecialisations.mjs';
 import { characterClasses } from './characterClasses.mjs';
 export { characterClasses } from './characterClasses.mjs';
 import { resourcePair } from './resourceValues.mjs';
@@ -30,6 +31,7 @@ export function buildTalentCatalog(character={},entries=[]) {
     found.set(id,{id,sourceId:entry.id || entry.slug || '',name,className,body,ranks,
       tier:Number(String(talentMeta(entry,'talentTier') || talentMeta(entry,'tier') || entry.talentTier || entry.filters?.talentTier || 1).match(/(?:10|[1-9])/)?.[0] || 1),
       maxRank:Math.min(5,Math.max(1,Number(talentMeta(entry,'ranks') || 5))),
+      specialisationId:talentMeta(entry,'specialisationId') || talentMeta(entry,'specialisation') || talentMeta(entry,'specializationId') || talentMeta(entry,'specialization') || '',
       type:talentMeta(entry,'abilityType') || (/passive/i.test(talentMeta(entry,'cooldown'))?'Passive':'Active'),
       prerequisite:talentMeta(entry,'prerequisite') || 'None',summary:entry.summary || '',image:entry.imagePath || talentMeta(entry,'image') || '',metadata:entry.metadata || {},sourceOrder:Number(talentMeta(entry,'sourceOrder') || 99999)});
   }
