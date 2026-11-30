@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {grantSpecialisationMilestone,unclaimedSpecialisationMilestones} from '../src/state/specialisationRewards.mjs';
+import {grantSpecialisationMilestone,unclaimedSpecialisationMilestones,specialisationRewardTier} from '../src/state/specialisationRewards.mjs';
 const ranks={1:'## Rank I\n### Effects\nA specialisation talent.'};
 const talents=[
  {id:'paladin:sun-shield',sourceId:'talent-id-1',name:'Sun Shield',className:'Paladin',tier:6,maxRank:5,specialisationId:'sun-guardian',ranks,prerequisite:'None'},
@@ -8,6 +8,7 @@ const talents=[
  {id:'paladin:sun-flare',sourceId:'talent-id-3',name:'Sun Flare',className:'Paladin',tier:7,maxRank:5,specialisationId:'sun-guardian',ranks,prerequisite:'None'}
 ];
 const base={classes:['Paladin','Ranger'],level:60,characteristics:{strength:20},skills:[{name:'Athletics',rank:2}],specialisationRewards:{},classSpecialisations:{paladin:{id:'sun-guardian',name:'Sun Guardian'},ranger:{id:'beast-warden',name:'Beast Warden'}}};
+test('level 100 reward stays in Tier X',()=>{assert.equal(specialisationRewardTier(90),10);assert.equal(specialisationRewardTier(100),10);});
 test('specialisation milestone rewards are offered at level 50 through 100',()=>{
  assert.deepEqual(unclaimedSpecialisationMilestones({...base,level:49},'Paladin'),[]);
  assert.deepEqual(unclaimedSpecialisationMilestones(base,'Paladin'),[50,60]);
