@@ -1003,16 +1003,17 @@
     const current = affinityRankForValue(value,item.kind);
     // Retain historical locked rank labels until the explicit migration in 1.2.
     // The original D100 value is never changed by this normalization.
-    const legacyLocked = item.kind === 'skills' && raw?.locked && raw?.affinityVersion !== 2;
+    const historicalRecord = item.kind === 'skills' && raw?.affinityVersion !== 2 &&
+      (Boolean(raw?.rank) || raw?.locked || raw?.affinityVersion === 1);
     // Historical caps are preserved until reviewed. Records without a saved
     // rank use the previous seven-rank D100 chart, never the new chart.
     const historical = affinityRankForValue(value, 'magic');
-    const rank = legacyLocked ? {
+    const rank = historicalRecord ? {
       label:raw.rank || historical.label,
       range:raw.affinityRange || historical.range,
       modifier:raw.rankModifier ?? historical.modifier
     } : current;
-    const migrationReview = legacyLocked && value !== '' && rank.label !== current.label ? {
+    const migrationReview = historicalRecord && raw?.locked && value !== '' && rank.label !== current.label ? {
       status:'gm-review-required', historicalRank:rank.label, proposedRank:current.label,
       originalD100:value, proposedModifier:current.modifier
     } : null;
@@ -1023,7 +1024,8 @@
       type:item.type,
       value,
       locked:Boolean(raw?.locked && value !== ''),
-      ...(item.kind === 'skills' && raw?.affinityVersion === 2 ? {affinityVersion:2} : {}),
+      ...(item.kind === 'skills' && (raw?.affinityVersion === 2 || historicalRecord) ?
+        {affinityVersion:historicalRecord ? 1 : 2} : {}),
       ...(migrationReview ? {migrationReview} : {}),
       rank:rank.label,
       affinityRange:rank.range,
@@ -2738,7 +2740,7 @@
       return;
     }
     // Re-locking a historical character must not implicitly switch its cap.
-    // A legacy record remains legacy until the GM-approved migration step.
+    // Version 1 remains set across unlock/relock until GM-reviewed migration.
     const record = normaliseAffinityRecord({ ...existing, value, locked:!existing.locked,
       ...(kind === 'skills' && !existing.locked && !existing.rank ? {affinityVersion:2} : {}) }, item);
     d.affinityRolls = d.affinityRolls || { magic:{}, skills:{} };
