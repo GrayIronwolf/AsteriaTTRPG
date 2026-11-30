@@ -76,8 +76,9 @@ test('player, GM and contextual check controls remain connected to existing tran
   const character=read('src/dashboards/CharacterDashboard.jsx');
   const gm=read('src/dashboards/GMDashboard.jsx');
   assert.match(tabs,/universalSkillPreview\(character,skill,clock\)/);
-  assert.match(tabs,/Record training success/);
-  assert.match(tabs,/Confirm training success/);
+  assert.match(tabs,/rollSkillTraining\(campaignId,character.id,selected.name,trainingMode/);
+  assert.match(tabs,/chooseSkillTechnique\(campaignId,character.id,skill.name,techniqueId\)/);
+  assert.match(tabs,/Roll D20 Training Check/);
   assert.match(manager,/Pending GM check requests/);
   assert.match(manager,/disabled=\{!online\|\|busy\}/);
   assert.match(contextual,/Successes required \(blank = half rounded up\)/);
