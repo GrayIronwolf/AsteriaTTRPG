@@ -11,6 +11,8 @@ import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { questRewardClaimed, questRewardSummary } from '../state/questRewardModel.mjs';
 import { CHARACTERISTICS, characteristicCap, characteristicTier, characteristicValue, sessionRemainingMs } from '../state/liveWorkspaceModel.mjs';
 import { characterClasses, knownMagic, knownSpells, quests, raceTraits, selectedSkills } from './characterWorkspaceData.js';
+import { MasterySkillCard, MasterySkillWindow } from './SkillMasteryUI.jsx';
+import '../styles/skill-mastery.css';
 
 function formatDuration(milliseconds) {
   const seconds=Math.max(0,Math.floor(milliseconds/1000));
@@ -174,6 +176,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&
     `${skill.name} ${skill.rankName} ${skill.category} ${skill.description||''}`.toLowerCase().includes(query.toLowerCase()));
   const selected=skills.find(skill=>skill.id===pending);
+  const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
     if(!selected||!editable||!online||action.busy||!selected.target)return;
     const result=await action.run(()=>firebaseService.recordSkillSuccess(campaignId,character.id,selected),
@@ -187,30 +190,20 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
         {categories.map(value=><option key={value}>{value}</option>)}
       </FilterControl>
     </div>
-    <p className="react-help">GM-requested checks use the Universal Check popup and approved eight-rank modifiers.
-      Recording a training success is separate from submitting a GM check.</p>
-    <div className="react-card-gallery">{visible.map(skill=>{
-      const preview=universalSkillPreview(character,skill,clock);
-      return <article key={skill.id} className="react-skill-card" onDoubleClick={()=>setDetails(skill)}>
-        <b>{skill.name}</b><strong>{skill.rankName}</strong>
-        <small>{preview.available?
-          `GM check modifier ${preview.total>=0?'+':''}${preview.total}${preview.advantage?' · Advantage':preview.disadvantage?' · Disadvantage':''}`:
-          `GM check modifier unavailable: ${preview.reason}`}</small>
-        <small>{skill.category}</small>
-        <div className="react-skill-meter"><i style={{width:`${skill.target?Math.min(100,skill.successes/skill.target*100):100}%`}}/></div>
-        <small>{skill.target?`${skill.successes}/${skill.target} training successes`:'Maximum rank'}</small>
-        <button disabled={!editable||!online||action.busy||!skill.target} onClick={()=>setPending(skill.id)}>Record training success</button>
-        <button onClick={()=>setDetails(skill)}>Techniques</button>
-      </article>;
-    })}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
+    <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
+    <div className="asteria-mastery-gallery">{visible.map(skill=>
+      <MasterySkillCard key={skill.id} skill={skill} selected={details===skill.id} onSelect={()=>setDetails(skill.id)}/>
+    )}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
     <p role="status">{action.message}</p>
-    <InfoModal record={details} eyebrow={`${details?.rankName||''} Skill Techniques`} onClose={()=>setDetails(null)}/>
-    {selected?<Modal title={`Record ${selected.name} training success?`} eyebrow="Training Progress"
+    {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
+      canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
+      onTrain={type=>{if(type==='self')setPending(openedSkill.id)}}/>:null}
+    {selected?<Modal title={`Record ${selected.name} training success?`} eyebrow="Existing Training Progress"
       busy={action.busy} onClose={()=>setPending(null)}
       footer={<><button type="button" onClick={()=>setPending(null)} disabled={action.busy}>Cancel</button>
       <button className="primary" type="button" disabled={!editable||!online||action.busy||!selected.target}
         onClick={recordTraining}>Confirm training success</button></>}>
-      <p>This records training progress. It does not roll dice or submit a GM check result.</p>
+      <p>This existing action records one training success. It does not perform training rolls or provide the teacher-assisted training workflow.</p>
     </Modal>:null}
   </Panel>;
 }
