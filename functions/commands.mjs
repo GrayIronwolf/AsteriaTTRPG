@@ -2,6 +2,8 @@ import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/
 import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
 import { rankTechniqueOptions, randomTechniqueOffer } from '../src/state/skillTechniqueModel.mjs';
+import { trainingRequirements, trainingRollStep } from '../src/state/skillTrainingModel.mjs';
+import { baseCharacteristicValue } from '../src/state/effectsEngine.mjs';
 import { isCampaignGM, readCampaignMember } from './characterPermissions.mjs';
 import { createCombatCommands } from './combatCommands.mjs';
 import { resolveOwnedSpell, ownedSpellCosts, combatRestriction } from '../src/state/combatRules.mjs';
@@ -644,6 +646,76 @@ const commands = {
         return next;
       });
       return {ok:true,progress};
+    }catch(error){return {ok:false,error:error.message||String(error)};}
+  },
+  rollSkillTraining: async function(campaignId,characterId,skillName,mode,teacherCharacterId=''){
+    if(!db||!currentUser||!campaignId||!characterId||typeof skillName!=='string'||!['self','teacher'].includes(mode))
+      return {ok:false,error:'Invalid training request.'};
+    try{
+      const refs=liveCharacterRefs(campaignId,characterId);
+      const result=await runTransaction(db,async transaction=>{
+        await requireLiveSession(transaction,campaignId);
+        const snapshot=await transaction.get(refs.campaign);
+        if(!snapshot.exists())throw new Error('Character not found.');
+        const character=Object.assign({id:characterId},snapshot.data());
+        await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
+        const key=liveSlug(skillName);
+        const rows=Array.isArray(character.skills)?character.skills:Object.entries(character.skills||character.selectedSkills||{}).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
+        const known=rows.find(value=>liveSlug(value?.name||value?.title||value)===key);
+        if(!known)throw new Error('Skill is not owned by this character.');
+        character.skillProgress={...(character.skillProgress||{})};
+        const progress={...(character.skillProgress[key]||{})};
+        const rankName=progress.rankName||known.rankName||'Novice';
+        const rank=skillRankNumber(rankName);
+        const rule=trainingRequirements(rankName,mode);
+        if(!rule)throw new Error('Training rules for this rank and method are not defined.');
+        const affinity=character.affinityRolls?.skills?.[key]||character.character?.affinityRolls?.skills?.[key];
+        if(affinity?.locked&&affinity.value!==''&&affinity.value!=null&&rank>=skillRankNumber(affinity.rank))
+          throw new Error('Skill Affinity prevents further advancement.');
+        if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
+        let teacherScore=0,studentScore=0;
+        if(mode==='teacher'){
+          if(typeof teacherCharacterId!=='string'||teacherCharacterId===characterId||!teacherCharacterId)
+            throw new Error('Choose another campaign character as the teacher.');
+          const teacherRef=doc(db,'campaigns',campaignId,'characters',teacherCharacterId);
+          const teacherSnapshot=await transaction.get(teacherRef);
+          if(!teacherSnapshot.exists())throw new Error('Teacher character is unavailable.');
+          const teacher=teacherSnapshot.data();
+          const teacherSkills=Array.isArray(teacher.skills)?teacher.skills:Object.entries(teacher.skills||{}).map(([name,v])=>typeof v==='object'?{name,...v}:{name,rank:v});
+          const taughtSkill=teacherSkills.find(value=>liveSlug(value?.name||value?.title||value)===key);
+          const teacherProgress=teacher.skillProgress?.[key]||{};
+          const teacherRank=skillRankNumber(teacherProgress.rankName||taughtSkill?.rankName||'Novice');
+          if(!taughtSkill||teacherRank<=rank)throw new Error('Teacher must know this skill at a higher rank.');
+          teacherScore=baseCharacteristicValue(teacher,'charisma');
+          const primary=known.primaryStat||known.characteristic||known.stat||(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key)?.metadata?.primaryStat;
+          if(!primary)throw new Error('Skill has no governing characteristic for teacher training.');
+          studentScore=baseCharacteristicValue(character,primary);
+        }
+        const previous=progress.training?.mode===mode&&progress.training?.currentRank===rankName&&!progress.training?.exhausted?
+          progress.training:{mode,currentRank:rankName,attempts:0,successes:0,streak:0};
+        const studentD20=1+Math.floor(Math.random()*20);
+        const teacherD20=mode==='teacher'?1+Math.floor(Math.random()*20):0;
+        const outcome=trainingRollStep(rankName,mode,previous,studentD20,teacherD20,studentScore,teacherScore);
+        progress.training={mode,currentRank:rankName,attempts:outcome.attempts,successes:outcome.successes,streak:outcome.streak,
+          exhausted:outcome.exhausted,completed:outcome.completed};
+        if(outcome.completed){
+          const newRank=rank+1;
+          progress.rank=newRank;progress.rankName=outcome.nextRank;progress.successes=0;
+          progress.target=newRank>=8?0:3;progress.training=null;
+          const canonical=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
+          const options=rankTechniqueOptions(canonical?.body||'',outcome.nextRank);
+          if(options.length>=3)progress.pendingTechnique={rank:outcome.nextRank,options:randomTechniqueOffer(options)};
+          else progress.techniqueSelectionUnavailable=outcome.nextRank;
+          if(Array.isArray(character.skills))character.skills=character.skills.map(value=>liveSlug(value?.name||value?.title||value)===key?
+            {...(typeof value==='object'?value:{name:value}),rank:newRank,rankName:outcome.nextRank}:value);
+        }
+        character.skillProgress[key]=progress;
+        appendActivity(character,{type:'skill-training',message:skillName+': '+mode+' training '+(outcome.success?'success':'failure')+
+          (outcome.completed?' - advanced to '+outcome.nextRank:'')+'.'});
+        writeLiveCharacter(transaction,refs,character);
+        return {training:outcome,progress};
+      });
+      return {ok:true,...result};
     }catch(error){return {ok:false,error:error.message||String(error)};}
   },
   chooseSkillTechnique: async function(campaignId,characterId,skillName,techniqueId){
