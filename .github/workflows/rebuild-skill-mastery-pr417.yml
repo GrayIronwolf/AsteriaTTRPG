@@ -6,6 +6,17 @@ on:
       - 'src/dashboards/SkillMasteryUI.jsx'
       - 'src/dashboards/CharacterWorkspaceTabs.jsx'
       - 'src/styles/skill-mastery.css'
+      - 'src/state/skillTrainingModel.mjs'
+      - 'src/state/skillTechniqueModel.mjs'
+      - 'src/state/liveWorkspaceModel.mjs'
+      - 'src/state/universalCheckModel.mjs'
+      - 'src/dashboards/characterWorkspaceData.js'
+      - 'src/dashboards/CharacterDashboard.jsx'
+      - 'src/firebase/asteriaFirebaseService.js'
+      - 'js/firebase-auth.js'
+      - 'functions/commands.mjs'
+      - 'scripts/skill-mastery-progression.test.mjs'
+      - 'scripts/player-skills-checks-m5.test.mjs'
       - '.github/workflows/rebuild-skill-mastery-pr417.yml'
   workflow_dispatch:
 permissions:
@@ -29,6 +40,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:player-skills-checks-m5
+      - run: node --test scripts/skill-mastery-progression.test.mjs
       - run: npm run build
       - name: Commit rebuilt frontend assets to PR branch only
         shell: bash
