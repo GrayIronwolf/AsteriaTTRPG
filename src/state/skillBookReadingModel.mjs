@@ -1,7 +1,7 @@
 // Skill Book reading is a single operation over an authoritative character
 // snapshot. The authenticated inventory command commits its result atomically.
 import { SKILL_RANKS, skillRankFromSaved, slug } from './liveWorkspaceModel.mjs';
-import { grantNoviceSkill, advanceOwnedSkill, ownedSkillRecord } from './skillProgressionModel.mjs';
+import { grantNoviceSkill, advanceOwnedSkill, ownedSkillRecord, skillAffinityCap } from './skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition } from './skillBookModel.mjs';
 
 export function skillBookReadingPreview(character={},item={},canonicalSkill={}){
@@ -23,18 +23,27 @@ export function skillBookReadingPreview(character={},item={},canonicalSkill={}){
   if(rank>=SKILL_RANKS.length)return {eligible:false,reason:'This skill is already Grandmaster.'};
   if(SKILL_RANKS.indexOf(item.skillRank)+1<=rank)
     return {eligible:false,reason:'The book must be a higher rank than the character\'s current skill.'};
+  const affinityCap=skillAffinityCap(character,skillName);
+  if(affinityCap!==null&&rank>=affinityCap)
+    return {eligible:false,reason:'Skill Affinity prevents further advancement.'};
   if(progress.pendingTechnique?.options?.length)
     return {eligible:false,reason:'Choose your pending Skill Technique before reading another Skill Book.'};
   return {eligible:true,kind:'advance',skillName,fromRank:SKILL_RANKS[rank-1],toRank:SKILL_RANKS[rank],bookRank:item.skillRank};
 }
 
-export function readSkillBookForCharacter(character,inventoryItem,canonicalSkill,{random=Math.random}={}){
+export function readSkillBookForCharacter(character,inventoryItem,canonicalSkill,trustedBook,{random=Math.random}={}){
   if(!character||typeof character!=='object')throw new Error('Character is unavailable.');
   if(!inventoryItem||typeof inventoryItem!=='object')throw new Error('Skill Book not found.');
-  // The caller must resolve the book from a trusted catalogue/customItems record
-  // before invoking this function; supplied browser metadata is never sufficient.
-  const canonicalBook=validatedSkillBookDefinition(inventoryItem,[canonicalSkill],{authorized:true});
-  const preview=skillBookReadingPreview(character,canonicalBook,canonicalSkill);
+  // The trusted book comes from a server-verified catalogue entry or customItems
+  // document. An inventory item's own metadata never authorizes learning.
+  const canonicalBook=validatedSkillBookDefinition(trustedBook,[canonicalSkill],{authorized:true});
+  for(const key of ['skillId','skillName','skillRank']){
+    if(String(inventoryItem[key]||'')!==String(canonicalBook[key]||''))
+      throw new Error('Inventory Skill Book does not match its trusted definition.');
+  }
+  if(!inventoryItem.isSkillBook||inventoryItem.isSpellbook)
+    throw new Error('This inventory item is not a trusted Skill Book.');
+  const preview=skillBookReadingPreview(character,{...canonicalBook,identified:inventoryItem.identified,qty:inventoryItem.qty},canonicalSkill);
   if(!preview.eligible)throw new Error(preview.reason);
   const learned=preview.kind==='learn'
     ?grantNoviceSkill(character,canonicalSkill)
