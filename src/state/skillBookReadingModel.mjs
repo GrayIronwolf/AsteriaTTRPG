@@ -45,15 +45,15 @@ export function readSkillBookForCharacter(character,inventoryItem,canonicalSkill
     throw new Error('This inventory item is not a trusted Skill Book.');
   const preview=skillBookReadingPreview(character,{...canonicalBook,identified:inventoryItem.identified,qty:inventoryItem.qty},canonicalSkill);
   if(!preview.eligible)throw new Error(preview.reason);
-  const learned=preview.kind==='learn'
-    ?grantNoviceSkill(character,canonicalSkill)
-    :advanceOwnedSkill(character,canonicalSkill,{random});
   const inventory=Array.isArray(character.inventory)?character.inventory:[];
   const index=inventory.findIndex(row=>row===inventoryItem||(
     row?.instanceId&&row.instanceId===inventoryItem.instanceId));
   if(index<0)throw new Error('Skill Book is no longer in the inventory.');
   const count=Number(inventory[index].qty??1);
   if(!Number.isSafeInteger(count)||count<1)throw new Error('This Skill Book has already been consumed.');
+  const learned=preview.kind==='learn'
+    ?grantNoviceSkill(character,canonicalSkill)
+    :advanceOwnedSkill(character,canonicalSkill,{random});
   character.inventory=inventory.map((row,i)=>i===index?{...row,qty:count-1}:row)
     .filter(row=>Number(row.qty??1)>0);
   return {
