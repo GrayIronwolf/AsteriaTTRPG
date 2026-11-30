@@ -5,7 +5,7 @@ import { questType } from '../state/questWorkflowModel.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
 import { QuestDetails, QuestObjectives } from '../components/QuestDetails.jsx';
 import { QUEST_STATUSES, questIsClosed, questProgress } from '../state/questWorkflowModel.mjs';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EmptyState, FilterControl, Modal, Panel, ResourceBar, SearchField, StatusPill, Tabs } from '../components/WorkspaceUI.jsx';
 import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { questRewardClaimed, questRewardSummary } from '../state/questRewardModel.mjs';
@@ -174,6 +174,17 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [category,setCategory]=useState('All');
   const [pending,setPending]=useState(null);
   const [highlighted,setHighlighted]=useState(null);
+  const seenSkills=useRef(null);
+  const [newSkillIds,setNewSkillIds]=useState([]);
+  const skillScope=JSON.stringify([campaignId,character.id]);
+  useEffect(()=>{
+    const ids=new Set(skills.map(skill=>skill.id));
+    const previous=seenSkills.current;
+    seenSkills.current={scope:skillScope,ids};
+    if(!previous||previous.scope!==skillScope){setNewSkillIds([]);return;}
+    const added=[...ids].filter(id=>!previous.ids.has(id));
+    if(added.length)setNewSkillIds(current=>[...new Set([...current,...added])]);
+  },[skillScope,skills]);
   const [trainingMode,setTrainingMode]=useState('self');
   const [teacherId,setTeacherId]=useState('');
   const [npcTeachers,setNpcTeachers]=useState([]);
@@ -241,6 +252,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       </FilterControl>
     </div>
     <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
+    {skills.some(skill=>newSkillIds.includes(skill.id))?<div role="status" className="react-help"><b>New skills acquired:</b> {skills.filter(skill=>newSkillIds.includes(skill.id)).map(skill=><button type="button" key={skill.id} onClick={()=>{setQuery('');setCategory('All');setHighlighted(skill.id);setDetails(skill.id);setNewSkillIds(current=>current.filter(id=>id!==skill.id));}}>{skill.name}</button>)} <button type="button" onClick={()=>setNewSkillIds([])}>Dismiss</button></div>:null}
     <div className="asteria-mastery-gallery">{visible.map(skill=>{
       const preview=universalSkillPreview(character,skill,clock);
       return <MasterySkillCard key={skill.id} skill={skill} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>;
