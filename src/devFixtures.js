@@ -545,6 +545,18 @@ export function installDevFixtures() {
       if(Number(character.tp||0)<cost)return {ok:false,error:`Rank ${current+1} costs ${cost} TP.`};
       updateCharacter(characterId,next=>{next.tp=Number(next.tp||0)-cost;next.talents={...(next.talents||{}),[talent.name]:{...talent,rank:current+1,unlocked:true}};next.unlockedTalents=Object.values(next.talents);return next;});return {ok:true,rank:current+1,cost};
     },
+    chooseSkillTechnique: async (_campaignId,characterId,name,id)=>{
+      let chosen=null;
+      updateCharacter(characterId,next=>{
+        const key=slug(name),progress=next.skillProgress?.[key]||{},pending=progress.pendingTechnique;
+        chosen=pending?.options?.find(option=>option.id===id);
+        if(!chosen)return next;
+        next.skillProgress={...next.skillProgress,[key]:{...progress,techniquesByRank:{...progress.techniquesByRank,[pending.rank]:chosen},pendingTechnique:null}};
+        return next;
+      });
+      return chosen?{ok:true,technique:chosen}:{ok:false,error:'Invalid choice.'};
+    },
+    rollSkillTraining: async ()=>({ok:false,error:'Training rolls require the live server.'}),
     recordSkillSuccess: async (_campaignId,characterId,skill) => {
       let progress;updateCharacter(characterId,next=>{const key=slug(skill.name);progress=nextSkillProgress(next.skillProgress?.[key]||{name:skill.name,rank:skill.rank||skill.rankName,successes:skill.successes});next.skillProgress={...(next.skillProgress||{}),[key]:progress};return next;});return {ok:true,progress};
     },
