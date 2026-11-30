@@ -7,6 +7,7 @@ import { EmptyState, FilterControl, IconButton, Modal, Panel, SearchField, Statu
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { characterKnowsIdentify, normalizeCharacterStorages, storageSlotLayout } from '../state/liveWorkspaceModel.mjs';
+import { skillBookReadingPreview } from '../state/skillBookReadingModel.mjs';
 import { calculateArmourPieceAC, previewEquipmentChange, validateEquipmentChange } from '../systems/armour/armourSystem.mjs';
 import { inventoryItems } from './characterWorkspaceData.js';
 import { SendPlayerItemModal } from './PlayerItemExchange.jsx';
@@ -81,9 +82,15 @@ export function ItemDetailModal({ campaignId, character, item, editable, onClose
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [quantity,setQuantity]=useState('');
+  const [confirmSkillBook,setConfirmSkillBook]=useState(false);
   if (!item) return null;
   const detail = itemDetails(item);
   const pricing = item.identified === false ? null : marketPricingStatus(item);
+  // Preview is informational only. The Firebase command rechecks everything
+  // against a trusted book definition and current character state.
+  const skillBookPreview=item.isSkillBook ? skillBookReadingPreview(character,item,{
+    domain:'skill',id:item.skillId,title:item.skillName
+  }):null;
   const effects = Array.isArray(detail.effects) ? detail.effects : detail.effects ? [detail.effects] : [];
   const armourPiece = calculateArmourPieceAC(item);
   const armourPreview = armourPiece.piece ? previewEquipmentChange(character, item, armourPiece.piece.location) : null;
@@ -109,6 +116,19 @@ export function ItemDetailModal({ campaignId, character, item, editable, onClose
         title={characterKnowsIdentify(character) ? 'Cast Identify' : 'This character does not know Identify'}
         onClick={() => run(() => firebaseService.updateInventory(campaignId, character.id, { type: 'identify', itemId: item.id }), 'Item identified.')}
       >Identify</button> : null}
+      {!isGM && item.isSkillBook && item.identified !== false && !confirmSkillBook ? <button
+        className="primary" type="button" disabled={!editable||busy||!skillBookPreview?.eligible}
+        title={skillBookPreview?.reason||'Read Skill Book'}
+        onClick={()=>setConfirmSkillBook(true)}
+      >Read Skill Book</button> : null}
+      {!isGM && item.isSkillBook && confirmSkillBook ? <>
+        <button type="button" disabled={busy} onClick={()=>setConfirmSkillBook(false)}>Cancel Reading</button>
+        <button type="button" className="primary" disabled={!editable||busy||!skillBookPreview?.eligible}
+          onClick={()=>run(()=>firebaseService.updateInventory(campaignId,character.id,{
+            type:'read-skillbook',itemId:item.id,expectedCoreRevision:Number(character.coreRevision||0)
+          }),skillBookPreview?.kind==='learn'?'New skill learned at Novice.':'Skill advanced one rank. One Skill Book consumed.')}
+        >Confirm Reading &amp; Consume Book</button>
+      </> : null}
       {!isGM && item.isSpellbook && item.identified !== false ? <button
         className="primary"
         disabled={!editable}
@@ -124,6 +144,15 @@ export function ItemDetailModal({ campaignId, character, item, editable, onClose
       <button onClick={onClose}>Close</button>
     </div>}
   >
+    {item.isSkillBook && item.identified !== false ? <section className="react-item-skillbook-reading" aria-label="Skill Book Reading">
+      <h3>Skill Book</h3>
+      <p><strong>{item.skillName||'Unknown Skill'}</strong> · Book Rank: <strong>{item.skillRank||'Unspecified'}</strong></p>
+      {skillBookPreview?.eligible?<p role="status">{skillBookPreview.kind==='learn'?
+        'Reading this book will learn '+skillBookPreview.skillName+' at Novice.':
+        'Reading will advance '+skillBookPreview.skillName+' from '+skillBookPreview.fromRank+' to '+skillBookPreview.toRank+' (one rank only).'}
+      </p>:<p className="react-storage-warning" role="status">{skillBookPreview?.reason||'This book cannot be read.'}</p>}
+      {confirmSkillBook?<p className="react-storage-warning" role="alert">Confirm reading? Learning happens immediately. Exactly one Skill Book will be permanently consumed if successful. No additional GM approval or training roll is required.</p>:null}
+    </section>:null}
     <div className="react-item-detail">
       <ItemImage item={item} className="react-item-detail-image" />
       <div><StatusPill>{detail.rarity}</StatusPill><p>{detail.description}</p><dl>
