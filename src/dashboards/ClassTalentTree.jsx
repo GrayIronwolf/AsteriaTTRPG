@@ -1,4 +1,6 @@
 import { TalentGraph } from './TalentGraph.jsx';
+import { characterClasses } from '../state/characterClasses.mjs';
+import { chosenSpecialisation, classSpecialisationChoices, specialisationTalentAllowed } from '../state/classSpecialisations.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
 import React, { useEffect, useState } from 'react';
 import { EmptyState, Modal, Panel, SearchField, StatusPill } from '../components/WorkspaceUI.jsx';
@@ -29,7 +31,7 @@ export function TalentDetails({campaignId,character,talent,initialRank,editable,
   useEffect(()=>{setChoice('');setSpell('');setTargetId(character.id);setTrigger(false);},[character.id,talent.id,learned,combat?.active]);
   const nextCost=talentRankCost(learned+1,talent.tier),maximum=talent.maxRank || 5;
   const prerequisite=prerequisiteProblem(character,talent,talentCatalog(character));
-  const buyReason=!editable?'Gameplay actions require an active session and the character owner.':!talentTierUnlocked(character.level,talent.tier)?`Tier ${talent.tier} unlocks at Level ${TALENT_TIER_LEVELS[talent.tier]}.`:prerequisite || (!rankDefined(talent,learned+1)?'The next rank has not been written yet.':Number(character.tp || 0)<nextCost?`You need ${nextCost} TP for the next rank.`:'');
+  const buyReason=!specialisationTalentAllowed(character,talent)?'Choose the matching class specialisation before purchasing this talent.':!editable?'Gameplay actions require an active session and the character owner.':!talentTierUnlocked(character.level,talent.tier)?`Tier ${talent.tier} unlocks at Level ${TALENT_TIER_LEVELS[talent.tier]}.`:prerequisite || (!rankDefined(talent,learned+1)?'The next rank has not been written yet.':Number(character.tp || 0)<nextCost?`You need ${nextCost} TP for the next rank.`:'');
   const chosen=learnedRules.choices.find(row=>row.id===choice),usage=character.talentUsage?.[talent.id];
   const woven=learnedRules.needsSpell?knownSpells(character).find(row=>row.key===spell):null;
   const problem=combatRestriction(character,{encounter:clock.encounter})||(woven?.costProblem||'')||talentActivationProblem(character,talent,{choice,triggerConfirmed:trigger},{...clock,catalog:talentCatalog(character),spellCosts:woven?.costs});
@@ -68,6 +70,25 @@ export function TalentEffects({campaignId,character,editable,encounter}) {
     {character.talentRestBonus>0?<p><b>Mystic Recovery</b> +{Math.round(character.talentRestBonus*100)}% natural recovery while resting</p>:null}
     </div>{effects.length?effects.map(effect=><article key={effect.id}><div><b>{effect.name}</b><small>{effect.ac?`+${effect.ac} AC · `:''}{effect.untilRound?`Until round ${effect.untilRound}`:effect.expiresAt?`Ends ${new Date(effect.expiresAt).toLocaleTimeString()}`:'Active until dismissed'}</small></div><details><summary>Effect details</summary><TalentText text={effect.description}/></details><button type="button" disabled={!editable || action.busy} onClick={()=>action.run(()=>firebaseService.endTalentEffect(campaignId,character.id,effect.id),`Ended ${effect.name}.`)}>End effect</button></article>):<p className="react-help">No temporary talent effects are active.</p>}<p role="status">{action.message}</p></Panel>;
 }
+function SpecialisationChoices({campaignId,character,editable}) {
+  const action=useAction(),[selected,setSelected]=useState({});
+  if(Number(character.level||0)<50)return null;
+  const classes=characterClasses(character);
+  const entries=globalThis.window?.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || [];
+  return <Panel title="Class Specialisations">{classes.map(className=>{
+    const existing=chosenSpecialisation(character,className),choices=classSpecialisationChoices(className,entries);
+    return <div key={className} className="react-specialisation-choice"><strong>{className}</strong>
+      {existing?<p>Chosen: {existing.name}</p>:choices.length?
+        <div><label htmlFor={`specialisation-${className}`}>Choose one specialisation</label>
+          <select id={`specialisation-${className}`} value={selected[className]||''} onChange={event=>setSelected(old=>({...old,[className]:event.target.value}))}>
+            <option value="">Select a specialisation</option>
+            {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.name}</option>)}
+          </select>
+          <button type="button" disabled={!editable||action.busy||!selected[className]} onClick={()=>action.run(()=>firebaseService.chooseClassSpecialisation(campaignId,character.id,{className,specialisationId:selected[className],expectedCoreRevision:Number(character.coreRevision||0)}),'Class specialisation saved.')}>Confirm specialisation</button>
+        </div>:<p>Specialisation choices have not been published for this class yet.</p>}
+    </div>;
+  })}<p role="status">{action.message}</p></Panel>;
+}
 export function TalentsTab({campaignId,character,editable,characters={},encounter,combat,clock={}}) {
   const catalog=talentCatalog(character);
   const [query,setQuery]=useState(''),[selected,setSelected]=useState(null);
@@ -76,7 +97,7 @@ export function TalentsTab({campaignId,character,editable,characters={},encounte
     <SearchField value={query} onChange={setQuery} placeholder="Find a talent in unlocked tiers…"/>
     <div className="react-talent-legend"><span>● ✓ Purchased</span><span>◉ Available</span><span>○ Locked rank</span><span>◎ Selected</span><span>Fog · Locked tier</span></div>
     {catalog.length?<TalentGraph key={character.id} catalog={catalog} character={character} query={query} onSelect={setSelected}/>:<EmptyState title="No class talents found">Check the character’s selected classes.</EmptyState>}
-    </Panel><TalentEffects campaignId={campaignId} character={character} editable={editable} encounter={encounter}/>
+    </Panel><SpecialisationChoices campaignId={campaignId} character={character} editable={editable}/><TalentEffects campaignId={campaignId} character={character} editable={editable} encounter={encounter}/>
     {selected && catalog.some(t=>t.id===selected.talent.id) && talentTierUnlocked(character.level,selected.talent.tier)?<TalentDetails key={`${selected.talent.id}-${selected.rank}`} campaignId={campaignId} character={character} characters={characters} talent={selected.talent} initialRank={selected.rank} editable={editable} combat={combat} clock={clock} onClose={()=>setSelected(null)}/>:null}
   </div>;
 }
