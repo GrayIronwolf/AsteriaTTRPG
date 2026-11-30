@@ -178,6 +178,9 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [npcTeachers,setNpcTeachers]=useState([]);
   const [npcTeacherStatus,setNpcTeacherStatus]=useState('');
   const [trainingOutcome,setTrainingOutcome]=useState(null);
+  const [showAddSkill,setShowAddSkill]=useState(false);
+  const [skillSearch,setSkillSearch]=useState('');
+  const [requestedSkill,setRequestedSkill]=useState('');
   const action=useAction();
   useEffect(()=>{setPending(null);setDetails(null);setHighlighted(null);},[campaignId,character.id]);
   const categories=['All',...new Set(skills.map(skill=>skill.category).filter(Boolean))];
@@ -198,6 +201,15 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     }).catch(error=>{if(!cancelled)setNpcTeacherStatus(error?.message||'NPC teachers could not be loaded.');});
     return()=>{cancelled=true;};
   },[trainingMode,pending,campaignId,character.id,online]);
+  const skillCatalogue=(window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries||[]).filter(row=>
+    String(row.type||row.metadata?.type||row.domain||'').toLowerCase()==='skill');
+  const eligibleNewSkills=skillCatalogue.filter(row=>{
+    const name=String(row.title||row.name||'');
+    return !skills.some(skill=>skill.name.toLowerCase()===name.toLowerCase())&&
+      !(character.skillAcquisitionRequests||[]).some(req=>req.status==='pending'&&req.skillName?.toLowerCase()===name.toLowerCase())&&
+      name.toLowerCase().includes(skillSearch.toLowerCase());
+  }).slice(0,80);
+  const pendingRequests=(character.skillAcquisitionRequests||[]).filter(row=>row.status==='pending');
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
     if(!selected||!editable||!online||action.busy)return;
@@ -213,7 +225,12 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     await action.run(()=>firebaseService.chooseSkillTechnique(campaignId,character.id,skill.name,techniqueId),
       'Skill technique saved.');
   };
-  return <Panel title="Character Skills" action={<StatusPill>{visible.length} of {skills.length}</StatusPill>}>
+  const submitSkillRequest=async()=>{
+    if(!requestedSkill||!campaignId||!editable||!online||action.busy)return;
+    const result=await action.run(()=>firebaseService.requestNewSkill(campaignId,character.id,requestedSkill),'New skill request sent to the GM.');
+    if(result?.ok){setShowAddSkill(false);setRequestedSkill('');setSkillSearch('');}
+  };
+  return <Panel title="Character Skills" action={<><StatusPill>{visible.length} of {skills.length}</StatusPill> <button type="button" disabled={!campaignId||!editable||!online||action.busy} onClick={()=>setShowAddSkill(true)}>Add New Skill</button></>}>
     <div className="react-content-toolbar">
       <SearchField value={query} onChange={setQuery} placeholder="Search selected skills..."/>
       <FilterControl label="Category" value={category} onChange={setCategory}>
@@ -225,7 +242,18 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       const preview=universalSkillPreview(character,skill,clock);
       return <MasterySkillCard key={skill.id} skill={skill} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>;
     })}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
+    {pendingRequests.length?<p className="react-help" role="status">Pending GM approval: {pendingRequests.map(row=>row.skillName).join(', ')}</p>:null}
     <p role="status">{action.message}</p>
+    {showAddSkill?<Modal title="Add New Skill" eyebrow="Request GM approval" busy={action.busy} onClose={()=>setShowAddSkill(false)}
+      footer={<><button type="button" disabled={action.busy} onClick={()=>setShowAddSkill(false)}>Cancel</button>
+        <button className="primary" type="button" disabled={!requestedSkill||action.busy} onClick={submitSkillRequest}>Send Request to GM</button></>}>
+      <p>Select a new skill from the existing Asteria catalogue. On GM approval, it is automatically learned at Novice.</p>
+      <label>Search skills<input type="search" value={skillSearch} onChange={event=>{setSkillSearch(event.target.value);setRequestedSkill('');}} placeholder="Search available skills"/></label>
+      <label>Available skills<select value={requestedSkill} onChange={event=>setRequestedSkill(event.target.value)}>
+        <option value="">Choose a skill</option>{eligibleNewSkills.map(row=><option key={row.id||row.title} value={row.id||row.title}>{row.title||row.name}</option>)}
+      </select></label>
+      {!eligibleNewSkills.length?<p className="react-help">No eligible skills match your search.</p>:null}
+    </Modal>:null}
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
       canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
