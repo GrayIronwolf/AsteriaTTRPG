@@ -3,7 +3,7 @@
 import {CHARACTERISTIC_ALIASES,baseCharacteristicValue,effectiveCharacteristicValue,characterCheck} from './effectsEngine.mjs';
 
 export const UNIVERSAL_CHECK_RANKS=Object.freeze({
-  Untrained:-2,Novice:-1,Apprentice:0,Journeyman:1,
+  Novice:-2,Initiate:-1,Apprentice:0,Journeyman:1,
   Adept:2,Expert:3,Master:4,Grandmaster:5
 });
 export const UNIVERSAL_CHECK_TYPES=Object.freeze(['skill','characteristic','social','saving','opposed','crafting','group']);
@@ -73,7 +73,7 @@ export function universalAutomaticModifiers(character,{type='skill',skill='',cha
     const rank=record.rank||(record.legacy?conversion:null);
     if(!rank&&record.legacy)throw new Error('This skill has a legacy numeric rank. GM must select its approved rank.');
     // Never overwrite an approved named skill rank with a legacy conversion.
-    const selected=rank||'Untrained';
+    const selected=rank||'Novice';
     entries.push({label:'Skill rank ('+selected+')',value:universalSkillRankModifier(selected)});
   }
   const effect=characterCheck(character,skillName?'skills.'+slug(skillName):'checks',0,clock);
