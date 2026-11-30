@@ -202,6 +202,7 @@ export const firebaseService = {
   setACModifier: (campaignId, characterId, modifier) => requireMethod('setCharacterACModifier')(campaignId, characterId, modifier),
   spendCP: (campaignId, characterId, key, amount) => requireMethod('spendCharacteristicPoints')(campaignId, characterId, key, amount),
   spendCPBatch: (campaignId, characterId, allocations) => requireMethod('spendCharacteristicAllocations')(campaignId, characterId, allocations),
+  chooseClassSpecialisation: (campaignId, characterId, choice) => requireMethod('chooseClassSpecialisation')(campaignId, characterId, choice),
   purchaseTalent: (campaignId, characterId, talent) => requireMethod('purchaseTalentRank')(campaignId, characterId, talent),
   useTalent: (campaignId, characterId, talent, selection) => requireMethod('useCharacterTalent')(campaignId, characterId, talent, selection),
   endTalentEffect: (campaignId, characterId, effectId) => requireMethod('endCharacterTalentEffect')(campaignId, characterId, effectId),
