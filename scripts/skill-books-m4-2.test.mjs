@@ -109,6 +109,18 @@ test('Skill Books 4.2: different Skill Books use trusted predefined catalogue id
   assert.equal(c.inventory.length,0);
 });
 
+
+test('Skill Books 4.2: a consumed unique book cannot be read again',()=>{
+  const item=book('Expert');
+  const c=character(item);
+  const first=readSkillBookForCharacter(c,item,skill,item);
+  assert.equal(first.toRank,'Novice');
+  assert.equal(c.inventory.length,0);
+  assert.throws(()=>readSkillBookForCharacter(c,item,skill,item),/no longer in the inventory/);
+  assert.equal(c.skills[0].rankName,'Novice');
+  assert.equal(c.skillProgress.athletics.rank,1);
+});
+
 test('Skill Books 4.2: reading is wired to trusted inventory transaction and combat protection',()=>{
   const commands=readFileSync(new URL('../functions/commands.mjs',import.meta.url),'utf8');
   const handler=readFileSync(new URL('../functions/handler.mjs',import.meta.url),'utf8');
