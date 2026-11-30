@@ -86,3 +86,32 @@ test('player, GM and contextual check controls remain connected to existing tran
   assert.match(character,/online=\{live.online&&!live.error\}/);
   assert.match(gm,/GMUniversalCheckManager campaignId=\{campaignId\} characters=\{live.characters\} online=\{live.online&&!live.error\}/);
 });
+
+// M5.2 integration wiring checks; browser and emulator behavior are separate acceptance tests.
+test('training confirmation uses shared rank requirements and disables unavailable training',()=>{
+  const tabs=read('src/dashboards/CharacterWorkspaceTabs.jsx');
+  assert.match(tabs,/trainingRequirements\(/);
+  assert.match(tabs,/trainingRule/);
+  assert.match(tabs,/activeTraining/);
+});
+test('new skill visibility provides a way to clear filters and inspect the acquired card',()=>{
+  const tabs=read('src/dashboards/CharacterWorkspaceTabs.jsx');
+  assert.match(tabs,/seenSkills\.current/);
+  assert.match(tabs,/New skills acquired:/);
+  assert.match(tabs,/setQuery\(''\);setCategory\('All'\);setHighlighted\(skill.id\);setDetails\(skill.id\)/);
+});
+test('technique selection validates ownership and uses canonical content fallback',()=>{
+  const commands=read('functions/commands.mjs');
+  const selection=commands.slice(commands.indexOf('chooseSkillTechnique: async function'),commands.indexOf('castCharacterSpell: async function'));
+  assert.match(selection,/resolveCanonicalSkill\(context.catalog\|\|\[\],skillName\)/);
+  assert.match(selection,/ownedSkillRecord\(character,skillName\)/);
+  assert.match(selection,/catalogEntry.body\|\|catalogEntry.content/);
+  assert.match(selection,/pending.options.find/);
+  assert.match(selection,/already selected/);
+});
+test('skill layout responds to container width',()=>{
+  const css=read('src/styles/skill-mastery.css');
+  assert.match(css,/container-type:inline-size/);
+  assert.match(css,/@container \(max-width:560px\)/);
+  assert.match(css,/@container \(max-width:300px\)/);
+});
