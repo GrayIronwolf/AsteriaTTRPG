@@ -1,6 +1,7 @@
 import { assertSpecialisationChoice, specialisationTalentAllowed } from '../src/state/classSpecialisations.mjs';
 import { grantSpecialisationMilestone } from '../src/state/specialisationRewards.mjs';
 import { createInformationCommands } from './informationCommands.mjs';
+import { rankTechniqueOptions, randomTechniqueOffer } from '../src/state/skillTechniqueModel.mjs';
 import { isCampaignGM, readCampaignMember } from './characterPermissions.mjs';
 import { createCombatCommands } from './combatCommands.mjs';
 import { resolveOwnedSpell, ownedSpellCosts, combatRestriction } from '../src/state/combatRules.mjs';
@@ -628,7 +629,14 @@ const commands = {
           if(skillRankNumber(existing.rankName||existing.rank)>=maxRank)
             throw new Error('Skill Affinity prevents advancement beyond '+affinity.rank+'.');
         }
+        if(existing.pendingTechnique?.options?.length)
+          throw new Error('Choose your previously unlocked skill technique before further training.');
         const next=nextSkillProgress(existing);
+        if(next.rankedUp){
+          const canonical=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
+          const options=rankTechniqueOptions(canonical?.body||'',next.rankName);
+          if(options.length)next.pendingTechnique={rank:next.rankName,options:randomTechniqueOffer(options)};
+        }
         character.skillProgress[key]=next;
         if(Array.isArray(character.skills)) character.skills=character.skills.map(value=>liveSlug(value?.name||value?.title||value)===key ? Object.assign(typeof value==='object'?value:{name:value},{rank:next.rank,rankName:next.rankName}) : value);
         appendActivity(character,{type:'skill-success',message:`${skill.name}: successful check${next.rankedUp?` - advanced to ${next.rankName}`:''}.`});
@@ -636,6 +644,35 @@ const commands = {
         return next;
       });
       return {ok:true,progress};
+    }catch(error){return {ok:false,error:error.message||String(error)};}
+  },
+  chooseSkillTechnique: async function(campaignId,characterId,skillName,techniqueId){
+    if(!db||!currentUser||!campaignId||!characterId||typeof skillName!=='string'||typeof techniqueId!=='string')return {ok:false,error:'Invalid skill technique selection.'};
+    try{
+      const refs=liveCharacterRefs(campaignId,characterId);
+      const result=await runTransaction(db,async transaction=>{
+        await requireLiveSession(transaction,campaignId);
+        const snapshot=await transaction.get(refs.campaign);
+        if(!snapshot.exists())throw new Error('Character not found.');
+        const character=Object.assign({id:characterId},snapshot.data());
+        await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
+        const key=liveSlug(skillName),progress=character.skillProgress?.[key];
+        const pending=progress?.pendingTechnique;
+        if(!pending?.rank||!Array.isArray(pending.options))throw new Error('No pending technique selection exists.');
+        if(pending.rank!==progress.rankName)throw new Error('Pending technique rank no longer matches this character.');
+        const selected=pending.options.find(option=>option.id===techniqueId);
+        if(!selected)throw new Error('Technique is not one of the offered choices.');
+        const catalogEntry=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
+        const canonical=rankTechniqueOptions(catalogEntry?.body||'',pending.rank).find(option=>option.id===selected.id);
+        if(!canonical)throw new Error('Technique is no longer available in the canonical skill catalog.');
+        if(progress.techniquesByRank?.[pending.rank])throw new Error('A technique was already selected for this rank.');
+        progress.techniquesByRank={...(progress.techniquesByRank||{}),[pending.rank]:canonical};
+        delete progress.pendingTechnique;
+        appendActivity(character,{type:'skill-technique',message:skillName+': learned '+canonical.name+' at '+pending.rank+'.'});
+        writeLiveCharacter(transaction,refs,character);
+        return {rank:pending.rank,technique:canonical};
+      });
+      return {ok:true,...result};
     }catch(error){return {ok:false,error:error.message||String(error)};}
   },
   castCharacterSpell: async function(campaignId,characterId,spell={},costs={}){
