@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {inventoryItems} from '../src/dashboards/characterWorkspaceData.js';
 import {buildSkillBookItem,skillBookCatalogue} from '../src/state/skillBookModel.mjs';
 import {readSkillBookForCharacter,skillBookReadingPreview} from '../src/state/skillBookReadingModel.mjs';
 
@@ -131,4 +132,14 @@ test('Skill Books 4.2: reading is wired to trusted inventory transaction and com
   assert.match(handler,/read-skillbook/);
   assert.match(ui,/Confirm Reading &amp; Consume Book/);
   assert.match(ui,/expectedCoreRevision/);
+});
+
+test('inventory details retain the Skill Book fields used for the reading preview',()=>{
+  const c=character(book('Expert',{allowedSlots:[]}));
+  const [item]=inventoryItems(c);
+  assert.equal(item.isSkillBook,true);
+  assert.equal(item.skillId,skill.id);
+  assert.equal(item.skillName,'Athletics');
+  assert.equal(item.skillRank,'Expert');
+  assert.equal(skillBookReadingPreview(c,item,{domain:'skill',id:item.skillId,title:item.skillName}).kind,'learn');
 });

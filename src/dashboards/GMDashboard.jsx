@@ -489,7 +489,7 @@ function LootRewards({ campaignId, characters, events, customItems }) {
           <option value="">Choose Skill</option>{skillResults.map(row=><option key={row.id||row.title} value={row.id||row.asteriaIdIndexCode||row.title}>{row.title||row.name}</option>)}
         </select></label>
         <label>Skill Book Rank<select value={custom.skillRank} onChange={event=>{const rank=event.target.value;setCustom(value=>({...value,skillRank:rank,name:selectedSkill?String(selectedSkill.title||selectedSkill.name)+' — '+rank+' Skill Book':value.name}));}}>{SKILL_BOOK_RANKS.map(rank=><option key={rank} value={rank}>{rank}</option>)}</select></label>
-        <p className="react-help">Eight-rank Skill Books are single-use. Reading and consumption will be connected in Milestone 4.2.</p>
+        <p className="react-help">Each confirmed reading consumes one Skill Book.</p>
         <p className="react-help">{skillCatalogue.length} catalogue book definitions available across the eight ranks.</p>
       </section>:null}
       <div className="react-form-grid"><label>{custom.isSkillBook?'Skill Book Name':custom.isSpellbook?'Spellbook Name':'Name'}<input value={custom.name} placeholder={custom.isSpellbook?'Select a spell to create its book':''} onChange={event=>setCustom(value=>({...value,name:event.target.value}))}/></label><label>Type<input value={custom.type} readOnly={custom.isSpellbook||custom.isSkillBook} onChange={event=>setCustom(value=>({...value,type:event.target.value}))}/></label><label>Item Class<select value={custom.itemClass} onChange={event=>setCustom(value=>({...value,itemClass:event.target.value}))}>{['Common','Uncommon','Unusual','Rare','Epic','Mythic','Legendary','Relic'].map(value=><option key={value}>{value}</option>)}</select></label></div>
