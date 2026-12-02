@@ -887,14 +887,18 @@ attemptLogin=function(){
 const asteria13OldLogout=logout;
 logout=function(){ session={role:'guest',character:null,account:null,uid:null,email:null}; document.body.dataset.role='guest'; updateRoleLocks(); window.AsteriaAuthBridge?.updateTopButtons?.(); setView('home'); toast('Logged out.'); }
 window.AsteriaViewHooks?.afterView('player-home-render', 'playerHome', () => renderPlayerHome());
-function allCharacterIds(){return Object.keys(chars).sort((a,b)=>chars[a].name.localeCompare(chars[b].name));}
+function allCharacterIds(){
+  return Object.keys(chars).filter(id=>typeof chars[id]?.name==='string').sort((a,b)=>chars[a].name.localeCompare(chars[b].name));
+}
 function ownerOfCharacter(id){
   for(const [account,rec] of Object.entries(accountUsers)){ if((rec.characters||[]).includes(id)) return account; }
   return 'Unassigned';
 }
 const asteria13OldSelectCampaign=selectCampaign;
 selectCampaign=function(i,go=true){
-  activeCampaign=i; const c=campaigns[i];
+  const c=campaigns[i];
+  if(!c)return;
+  activeCampaign=i;
   ensureAppCampaignUCN(c);
   if($('campaignNameInput')) $('campaignNameInput').value=c.name;
   if($('partySizeInput')) $('partySizeInput').value=c.partySize;
