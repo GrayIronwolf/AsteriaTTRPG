@@ -2107,6 +2107,25 @@
     const raceEntry = entryBySlug('race', d.raceSlug);
     const finalCharacteristics = finalForgeCharacteristics(d);
     const affinityRolls = finalAffinityRolls(d);
+    // Preserve learned skills and authoritative progression when editing a sheet.
+    // Affinity records are caps, never a source of earned ranks.
+    const oldSkillSource = existingCharacter?.skills ?? existingCharacter?.selectedSkills ?? existingCharacter?.character?.skills ?? {};
+    const oldSkillRows = Array.isArray(oldSkillSource)
+      ? oldSkillSource.map(row => typeof row === 'string' ? [row, 1] : [row?.name || row?.title, row])
+      : Object.entries(oldSkillSource);
+    const savedSkills = Object.fromEntries(oldSkillRows.filter(([skill]) => typeof skill === 'string' && skill.trim()));
+    const savedSkillProgress = Object.assign({}, existingCharacter?.skillProgress || {});
+    const oldAffinitySkills = existingCharacter?.affinityRolls?.skills || existingCharacter?.character?.affinityRolls?.skills || existingCharacter?.skillAffinities || {};
+    affinityRolls.skills = Object.assign({}, affinityRolls.skills, oldAffinitySkills);
+    for(const skill of d.skills){
+      const key = slug(skill);
+      const existingName = Object.keys(savedSkills).find(name => slug(name) === key);
+      if(existingName) continue;
+      savedSkills[skill] = 1;
+      if(!Object.prototype.hasOwnProperty.call(savedSkillProgress,key)){
+        savedSkillProgress[key] = {rank:1,rankName:'Novice',successes:0,target:3,training:null,techniquesByRank:{},pendingTechnique:null};
+      }
+    }
     const magicRules = classMagicRulesForDraft(d);
     const classPatrons = classPatronRecordsForDraft(d);
     const patronSummary = classPatrons.map(record => `${record.className}: ${record.patronName}${record.patronDomain ? ` (${record.patronDomain})` : ''}`);
@@ -3043,7 +3062,8 @@
       racialTraitsMarkdown:racialInfo.traitsMarkdown,
       racialMovement:racialInfo.movementMarkdown || racialInfo.movement,
       racialBonuses:racialInfo.bonusesMarkdown,
-      skills:Object.fromEntries(d.skills.map(skill => [skill, Number(existingCharacter?.skills?.[skill] || 1)])),
+      skills:savedSkills,
+      skillProgress:savedSkillProgress,
       affinityRolls,
       magicAffinities:affinityRolls.magic,
       skillAffinities:affinityRolls.skills,
@@ -3349,7 +3369,13 @@
       .map(classSlugFromValue)
       .filter(Boolean);
     const secondaryClassSlugs = savedClassSlugs.filter(value => value !== primaryClassSlug).slice(0, MAX_CHARACTER_CLASSES - 1);
-    const skillKeys = Array.isArray(character.skills) ? character.skills : Object.keys(character.skills || {});
+    const skillSource = character.skills ?? character.selectedSkills ?? schema.skills ?? {};
+    const skillKeys = Array.isArray(skillSource)
+      ? skillSource.map(row => typeof row === 'string' ? row : row?.name || row?.title).filter(Boolean)
+      : Object.keys(skillSource);
+    const originalForgeSkills = Array.isArray(schema.skills)
+      ? schema.skills.map(row => typeof row === 'string' ? row : row?.name || row?.title).filter(Boolean)
+      : [];
     const equipmentItems = array(schema.equipment?.items || character.inventory).map(item => item?.id || item?.slug || slug(item?.name || item?.title || item)).filter(Boolean);
     const savedClassPatrons = classPatronMapFrom(character.classPatrons || character.religiousPatrons || schema.classPatrons || schema.religiousPatrons || schema.magic?.classPatrons || schema.magic?.patrons || schema.class?.patrons);
     state.drafts.characterCreator = Object.assign(defaultState().drafts.characterCreator, {
@@ -3369,7 +3395,7 @@
       patronMagicType:character.patronMagicType || schema.magic?.patronLinkedType || '',
       classPatrons:savedClassPatrons,
       mancerAdvantageMagicType:character.mancerAffinity?.advantage || schema.magic?.mancerAffinity?.advantage || '',
-      skills:skillKeys.slice(0, 4),
+      skills:(originalForgeSkills.length===4 ? originalForgeSkills : skillKeys).slice(0, 4),
       affinityRolls:Object.assign({ magic:{}, skills:{} }, character.affinityRolls || schema.affinityRolls || { magic:character.magicAffinities || schema.magicAffinities || schema.magic?.affinities || {}, skills:character.skillAffinities || schema.skillAffinities || {} }),
       equipment:equipmentItems,
       appearance:Object.assign({}, character.appearance || schema.appearance || {}),
