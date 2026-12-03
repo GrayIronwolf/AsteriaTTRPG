@@ -56,13 +56,17 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
   const locked=active>currentIndex;
   const restricted=skill.maximumRank!=null&&active>=skill.maximumRank;
   const rank=MASTERY_RANKS[active];
+  const atCurrentRank=active===currentIndex;
+  const atAffinityLimit=skill.maximumRank!=null&&currentIndex+1>=skill.maximumRank;
+  const canAdvance=currentIndex<MASTERY_RANKS.length-1&&!atAffinityLimit;
+  const trainingNotice=!atCurrentRank?'Select your current rank to train.':currentIndex===MASTERY_RANKS.length-1?'Grandmaster is the highest skill rank.':atAffinityLimit?`Your D100 Skill Affinity limits this skill to ${MASTERY_RANKS[skill.maximumRank-1]?.[0]||skill.rankName}.`:!canTrain?'Training is unavailable while the dashboard is read-only, offline, or processing an action.':'';
   const technique=!locked&&active>0?selectedTechnique(skill,active):null;
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
     <div className="asteria-mastery-window" style={{'--skill-rank-color':rank[1]}}>
       <div className="asteria-mastery-ranks" role="tablist" aria-label="Skill ranks">
-        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
+        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} data-current-rank={index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
           <span>{name}</span>{index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
         </button>)}
       </div>
@@ -71,7 +75,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
           <h3>Resource Costs</h3>
           <div className="asteria-mastery-resources">{['hp','sp','mp'].map(key=><span key={key} className={'resource-'+key}><b>{key.toUpperCase()}</b> {resourceValue(skill,key)}</span>)}</div>
           <h3>Skill Description</h3>
-          <div className="asteria-mastery-description">{skill.summary||'Skill information has not yet been published.'}</div>
+          <div className="asteria-mastery-description">{skill.description||skill.body||skill.summary||'Skill information has not yet been published.'}</div>
           <h3>Skill Technique</h3>
           <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{techniqueName}</b><p>{typeof techniqueText==='string'?techniqueText:''}</p></> :skill.techniqueSelectionUnavailable===rank[0]?'No techniques have been defined for this rank in the canonical skill catalog.':'No selected technique is recorded for this rank.'}</div>
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
@@ -91,10 +95,11 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,canT
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
         {skill.training.exhausted?' Start a new training cycle.':''}
       </p>:null}
-      {active===currentIndex&&currentIndex<7&&(skill.maximumRank==null||currentIndex+1<skill.maximumRank)?<div className="asteria-mastery-actions">
-        <button type="button" disabled={!canTrain||!trainingRequirements(skill.rankName,'self')} onClick={()=>onTrain?.('self')}>Self Training</button>
-        <button type="button" disabled={!canTrain||!canTeacher||!trainingRequirements(skill.rankName,'teacher')} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
+      {atCurrentRank?<div className="asteria-mastery-actions">
+        <button type="button" disabled={!canAdvance||!canTrain||!trainingRequirements(skill.rankName,'self')} onClick={()=>onTrain?.('self')}>Self Training</button>
+        <button type="button" disabled={!canAdvance||!canTrain||!canTeacher||!trainingRequirements(skill.rankName,'teacher')} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
       </div>:null}
+      {trainingNotice?<p className="asteria-mastery-training-notice" role="status">{trainingNotice}</p>:null}
     </div>
   </Modal>;
 }
