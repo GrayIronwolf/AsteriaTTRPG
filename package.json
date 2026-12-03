@@ -10,7 +10,7 @@
     "test:armour": "node scripts/test-armour-system.mjs",
     "test:market-pricing": "node scripts/test-market-pricing.mjs",
     "test:react": "node scripts/test-react-live-session.mjs",
-    "test:skills-progression-m1-3": "node --test scripts/skill-progression-m1-3.test.mjs scripts/skill-mastery-progression.test.mjs",
+    "test:skills-progression-m1-3": "node --test scripts/skill-affinity-reconciliation.test.mjs scripts/skill-progression-m1-3.test.mjs scripts/skill-mastery-progression.test.mjs",
     "test:skills-training-m2-1": "node --test scripts/skill-training-m2-1.test.mjs",
     "test:skills-teachers-m2-2": "node --test scripts/skill-teachers-m2-2.test.mjs",
     "test:skills-acquisition-m3": "node --test scripts/skill-acquisition-m3.test.mjs",
