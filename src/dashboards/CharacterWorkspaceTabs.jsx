@@ -270,9 +270,8 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       {!eligibleNewSkills.length?<p className="react-help">No eligible skills match your search.</p>:null}
     </Modal>:null}
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
-      canTrain={editable&&online&&!action.busy&&Boolean(openedSkill.target)}
+      trainingUnavailable={!online?'Reconnect to train.':!editable?'Training requires the character owner and an active campaign session.':action.busy?'Wait for the current action to finish.':''}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
-      canTeacher={Boolean(openedSkill.target)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
     {trainingOutcome?<div className="react-help" role="status">
       Training roll: {trainingOutcome.studentD20}

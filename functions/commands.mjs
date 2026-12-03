@@ -682,8 +682,7 @@ const commands = {
         const character={id:characterId,...snapshot.data()};
         await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
         const key=liveSlug(skillName);
-        const rows=Array.isArray(character.skills)?character.skills:Object.entries(character.skills||character.selectedSkills||{}).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
-        const owned=rows.find(row=>liveSlug(row?.name||row?.title||row)===key);
+        const owned=ownedSkillRecord(character,skillName);
         if(!owned)throw new Error('Skill is not owned by this character.');
         const progress=character.skillProgress?.[key]||{};
         const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
@@ -708,8 +707,7 @@ const commands = {
         const character=Object.assign({id:characterId},snapshot.data());
         await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
         const key=liveSlug(skillName);
-        const rows=Array.isArray(character.skills)?character.skills:Object.entries(character.skills||character.selectedSkills||{}).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
-        const known=rows.find(value=>liveSlug(value?.name||value?.title||value)===key);
+        const known=ownedSkillRecord(character,skillName);
         if(!known)throw new Error('Skill is not owned by this character.');
         character.skillProgress={...(character.skillProgress||{})};
         const progress={...(character.skillProgress[key]||{})};
@@ -737,8 +735,7 @@ const commands = {
             const teacherSnapshot=await transaction.get(teacherRef);
             if(!teacherSnapshot.exists())throw new Error('Teacher character is unavailable.');
             const teacher=teacherSnapshot.data();
-            const teacherSkills=Array.isArray(teacher.skills)?teacher.skills:Object.entries(teacher.skills||{}).map(([name,v])=>typeof v==='object'?{name,...v}:{name,rank:v});
-            const taughtSkill=teacherSkills.find(value=>liveSlug(value?.name||value?.title||value)===key);
+            const taughtSkill=ownedSkillRecord(teacher,skillName);
             const teacherProgress=teacher.skillProgress?.[key]||{};
             const teacherRank=skillRankFromSaved(teacherProgress.rank||taughtSkill?.rank,teacherProgress.rankName||taughtSkill?.rankName||'');
             if(!taughtSkill||teacherRank<rank+1)throw new Error('Teacher must know this skill at least at the target rank.');

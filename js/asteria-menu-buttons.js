@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const selector=[
-    '.crystal-button','[role="tab"]','button[data-view]','button[data-workspace-action]',
+    '.crystal-button','[role="tab"]:not(.asteria-mastery-ranks > button)','button[data-view]','button[data-workspace-action]',
     'button[data-workspace-mode]','button[data-workspace-section]','button[data-app-route]',
     '.hero-actions button',
     'nav:not(.react-storage-tabs):not(.library-breadcrumbs) > button',
