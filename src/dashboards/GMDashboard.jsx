@@ -565,8 +565,8 @@ function PlayerManagementTools({ campaignId, characters }) {
               onClick={async()=>{
                 const id=manageCharacterId;
                 if(!window.confirm('Confirm that '+row.name+' never legitimately advanced. Restore Novice while retaining its D100 affinity?'))return;
-                const result=await run(()=>firebaseService.correctLegacySkillRank(campaignId,id,{skillName:row.name,expectedRank:row.currentRank,reason:rankReview[row.key]}),'Skill restored to Novice; affinity preserved.');
-                if(result?.ok)setRankAudit(current=>current?.id===id?{...current,findings:current.findings.filter(item=>item.key!==row.key)}:current);
+                const result=await run(()=>firebaseService.correctLegacySkillRank(campaignId,id,{skillName:row.name,expectedRank:row.currentRank,expectedCoreRevision:row.expectedCoreRevision,reason:rankReview[row.key]}),'Skill restored to Novice; affinity preserved.');
+                if(result?.ok){setRankAudit(null);setRankReview({});}
               }}>Confirm Novice Correction</button>
           </>}
         </article>)}

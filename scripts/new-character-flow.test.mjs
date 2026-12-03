@@ -308,7 +308,7 @@ test('M6.7: Forge saves each new skill at Novice independently of its locked D10
 test('M6.7: Forge edit preserves acquired skills, named ranks, training, techniques and historical caps',async()=>{
   const h=forgeRuntime(async()=>false);
   await h.save();
-  const id=h.draft.editCharacterId;
+  const id=h.window.forgeTest.draft().editCharacterId;
   const existing=h.window.chars[id];
   const skillProgress={rank:6,rankName:'Expert',training:{successes:2,attempts:3},techniquesByRank:{Initiate:{id:'technique-1'}}};
   const historicalCap={value:85,locked:true,rank:'Master',affinityVersion:1};

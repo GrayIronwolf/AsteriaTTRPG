@@ -2107,25 +2107,6 @@
     const raceEntry = entryBySlug('race', d.raceSlug);
     const finalCharacteristics = finalForgeCharacteristics(d);
     const affinityRolls = finalAffinityRolls(d);
-    // Preserve learned skills and authoritative progression when editing a sheet.
-    // Affinity records are caps, never a source of earned ranks.
-    const oldSkillSource = existingCharacter?.skills ?? existingCharacter?.selectedSkills ?? existingCharacter?.character?.skills ?? {};
-    const oldSkillRows = Array.isArray(oldSkillSource)
-      ? oldSkillSource.map(row => typeof row === 'string' ? [row, 1] : [row?.name || row?.title, row])
-      : Object.entries(oldSkillSource);
-    const savedSkills = Object.fromEntries(oldSkillRows.filter(([skill]) => typeof skill === 'string' && skill.trim()));
-    const savedSkillProgress = Object.assign({}, existingCharacter?.skillProgress || {});
-    const oldAffinitySkills = existingCharacter?.affinityRolls?.skills || existingCharacter?.character?.affinityRolls?.skills || existingCharacter?.skillAffinities || {};
-    affinityRolls.skills = Object.assign({}, affinityRolls.skills, oldAffinitySkills);
-    for(const skill of d.skills){
-      const key = slug(skill);
-      const existingName = Object.keys(savedSkills).find(name => slug(name) === key);
-      if(existingName) continue;
-      savedSkills[skill] = 1;
-      if(!Object.prototype.hasOwnProperty.call(savedSkillProgress,key)){
-        savedSkillProgress[key] = {rank:1,rankName:'Novice',successes:0,target:3,training:null,techniquesByRank:{},pendingTechnique:null};
-      }
-    }
     const magicRules = classMagicRulesForDraft(d);
     const classPatrons = classPatronRecordsForDraft(d);
     const patronSummary = classPatrons.map(record => `${record.className}: ${record.patronName}${record.patronDomain ? ` (${record.patronDomain})` : ''}`);
@@ -2921,6 +2902,28 @@
     const racialInfo = raceInfoPayloadForEntry(raceEntry);
     const characteristics = finalForgeCharacteristics(d);
     const affinityRolls = finalAffinityRolls(d);
+    // Preserve learned skills and authoritative progression when editing a sheet.
+    // Affinity records are caps, never a source of earned ranks.
+    const oldSkillSource = existingCharacter?.skills ?? existingCharacter?.selectedSkills ?? existingCharacter?.character?.skills ?? {};
+    const oldSkillRows = Array.isArray(oldSkillSource)
+      ? oldSkillSource.map(row => typeof row === 'string' ? [row, 1] : [row?.name || row?.title, row])
+      : Object.entries(oldSkillSource);
+    const savedSkills = Object.fromEntries(oldSkillRows.filter(([skill]) => typeof skill === 'string' && skill.trim()));
+    const savedSkillProgress = Object.assign({}, existingCharacter?.skillProgress || {});
+    const historicalRolls = Object.assign({}, existingCharacter?.skillAffinities, existingCharacter?.character?.affinityRolls?.skills, existingCharacter?.affinityRolls?.skills);
+    for(const [name, record] of Object.entries(historicalRolls)){
+      const key = slug(name);
+      if(record?.locked || !affinityRolls.skills[key]) affinityRolls.skills[key] = record;
+    }
+    for(const skill of d.skills){
+      const key = slug(skill);
+      const existingName = Object.keys(savedSkills).find(name => slug(name) === key);
+      if(existingName) continue;
+      savedSkills[skill] = 1;
+      if(!Object.prototype.hasOwnProperty.call(savedSkillProgress,key)){
+        savedSkillProgress[key] = {rank:1,rankName:'Novice',successes:0,target:3,training:null,techniquesByRank:{},pendingTechnique:null};
+      }
+    }
     const magicRules = classMagicRulesForDraft(d);
     const classPatrons = classPatronRecordsForDraft(d);
     const existingGmGrantedMagic = array(existingCharacter?.gmGrantedMagicTypes || existingCharacter?.character?.magic?.gmGrantedTypes);
@@ -3117,7 +3120,7 @@
         window.toast?.('Account changed during save. Your character is retained locally. Sign in to the original account.');
         return false;
       }
-      if(firebase && !await firebase.saveCharacter(id, window.chars[id], { throwOnError:true })) {
+      if(firebase && !await firebase.saveCharacter(id, window.chars[id], { throwOnError:true, expectedCoreRevision:existingCharacter ? Number(existingCharacter.coreRevision || 0) : undefined })) {
         window.toast?.('Character kept locally, but Firebase could not save it. Check the connection and retry Save.');
         return false;
       }

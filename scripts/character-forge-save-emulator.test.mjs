@@ -2,7 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,deleteDoc,writeBatch,arrayUnion,serverTimestamp} from 'firebase/firestore';
+import {doc,getDoc,setDoc,deleteDoc,runTransaction,writeBatch,arrayUnion,serverTimestamp} from 'firebase/firestore';
 
 let env,db;
 const user=uid=>env.authenticatedContext(uid).firestore();
@@ -32,7 +32,7 @@ function forgeSaveApi(client,uid='alice') {
   const end=source.indexOf('\n  },',start)+4;
   const dependencies={
     db:client,currentUser:uid?{uid}:null,currentProfile:{characters:[]},
-    writeBatch,doc,arrayUnion,serverTimestamp,
+    runTransaction,writeBatch,doc,arrayUnion,serverTimestamp,
     saveLocalProfile(){},syncCharacterToCampaigns:async()=>{},reportSyncError(){},console:{warn(){}}
   };
   return Function(...Object.keys(dependencies),'return ({'+source.slice(start,end)+'});')(...Object.values(dependencies));
@@ -70,3 +70,13 @@ test('a rejected Forge batch leaves no profile entry and can retry the same ID',
   assert.deepEqual((await getDoc(doc(client,'users/alice'))).data().characters,['retry']);
 });
 
+
+test('stale Forge edits cannot overwrite a newer skill rank, training or GM correction',async()=>{
+  const api=forgeSaveApi(user('alice'));
+  const progress={alchemy:{rankName:'Initiate',training:{successes:1}}};
+  await db.doc('users/alice/characters/a').set({ownerUid:'alice',coreRevision:2,skillProgress:progress});
+  const edit={ownerUid:'alice',name:'Edited',skillProgress:{alchemy:{rankName:'Novice'}}};
+  await assert.rejects(api.saveCharacter('a',edit,{throwOnError:true,expectedCoreRevision:1}),/progression changed/);
+  assert.deepEqual((await db.doc('users/alice/characters/a').get()).data().skillProgress,progress);
+  assert.equal(await api.saveCharacter('a',{...edit,skillProgress:progress},{expectedCoreRevision:2}),true);
+});

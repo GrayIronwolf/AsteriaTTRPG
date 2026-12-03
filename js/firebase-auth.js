@@ -2478,15 +2478,25 @@ const firebasePublicApi = {
     const uid=currentUser.uid;
     try{
       const clean = JSON.parse(JSON.stringify(character));
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', uid, 'characters', id),
-        Object.assign({}, clean, { id, ownerUid:uid, updatedAt:serverTimestamp() }), { merge:true });
-      // Atomic personal character and profile index persistence. arrayUnion
-      // prevents concurrent saves from replacing other character IDs.
-      batch.set(doc(db, 'users', uid),
-        { characters:arrayUnion(id), updatedAt:serverTimestamp() }, { merge:true });
+      const privateRef = doc(db, 'users', uid, 'characters', id);
+      const profileRef = doc(db, 'users', uid);
+      const writeCharacter = writer => {
+        writer.set(privateRef, {...clean, id, ownerUid:uid, updatedAt:serverTimestamp()}, {merge:true});
+        writer.set(profileRef, {characters:arrayUnion(id), updatedAt:serverTimestamp()}, {merge:true});
+      };
       if(currentUser?.uid!==uid) return fail('Account changed during character save.');
-      await batch.commit();
+      if(options.expectedCoreRevision !== undefined){
+        await runTransaction(db, async transaction => {
+          const saved = await transaction.get(privateRef);
+          if(saved.exists() && Number(saved.data().coreRevision || 0) !== options.expectedCoreRevision)
+            throw new Error('Character progression changed. Reload the character before saving this edit.');
+          writeCharacter(transaction);
+        });
+      } else {
+        const batch = writeBatch(db);
+        writeCharacter(batch);
+        await batch.commit();
+      }
       // The write belongs to the captured account even if sign-in changed
       // while Firestore was acknowledging it. Do not touch the new session.
       if(currentUser?.uid!==uid) return true;

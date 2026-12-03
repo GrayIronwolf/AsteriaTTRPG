@@ -5,6 +5,21 @@ import { SKILL_RANKS, skillRankFromSaved, slug } from './liveWorkspaceModel.mjs'
 import { ownedSkillRecord, skillAffinityCap } from './skillProgressionModel.mjs';
 
 const legacyFields=new Set(['name','rank','rankName','successes','target','updatedAt']);
+const legacyRanks = SKILL_RANKS.filter(rank => rank !== 'Expert');
+
+function isUnadvancedRecord(record) {
+  if(typeof record==='string')return true;
+  // Only the plain Forge ownership record has no independent progression evidence.
+  const fields=['name','title','id','rank','rankName','level'];
+  return Object.keys(record).every(field=>fields.includes(field)) &&
+    [record.rank,record.rankName,record.level].every(value=>[undefined,1,'1','Novice'].includes(value));
+}
+
+function hasRecordedActivity(character, key) {
+  return (character.actionLog || []).some(row => /skill|book/i.test(row?.type || '') &&
+    slug(String(row?.message || '')).includes(key));
+}
+
 export function auditLegacySkillPromotion(character={}){
   const initial=character.character?.skills;
   if(!Array.isArray(initial))return [];
@@ -20,11 +35,15 @@ export function auditLegacySkillPromotion(character={}){
     let cap;
     try{cap=skillAffinityCap(character,name);}catch{continue;}
     if(cap!==current)continue;
-    const legacyShape=Object.keys(progress).every(field=>legacyFields.has(field))&&
+    const ownedNovice = isUnadvancedRecord(owned) && isUnadvancedRecord(item) &&
+      !character.skillAffinityCorrections?.some(row=>slug(row.skill)===key);
+    const legacyShape=ownedNovice && Number.isInteger(progress.rank) &&
+      legacyRanks[progress.rank-1]===progress.rankName &&
+      !hasRecordedActivity(character,key) && Object.keys(progress).every(field=>legacyFields.has(field))&&
       progress.name===name&&progress.successes===0&&progress.updatedAt===''&&
       progress.target===(progress.rank>=7?0:progress.rank*5);
     findings.push({key,name,currentRank:SKILL_RANKS[current-1],recordedOwnedRank:SKILL_RANKS[earned-1],
-      maximumRank:SKILL_RANKS[cap-1],legacyShape,status:'gm-review-required',
+      maximumRank:SKILL_RANKS[cap-1],legacyShape,status:legacyShape?'gm-review-required':'investigate',
       reason:legacyShape?'Matches legacy renderer signature; independent rank history required.':'Conflicting earned-rank records; preserve until reviewed.'});
   }
   return findings;
@@ -39,9 +58,6 @@ export function correctReviewedLegacySkill(character,{skillName,expectedRank,rea
   if(!finding?.legacyShape||finding.currentRank!==expectedRank)
     throw new Error('Skill is not an unchanged legacy promotion candidate. Review its history.');
   const progress=character.skillProgress[key];
-  const history=Array.isArray(character.actionLog)?character.actionLog:[];
-  if(history.some(row=>/skill|book/i.test(String(row?.type||''))&&slug(String(row?.message||'')).includes(key)))
-    throw new Error('Recorded skill activity requires separate GM investigation.');
   const corrected={...progress,rank:1,rankName:'Novice',successes:0,target:3,
     training:null,techniquesByRank:{},pendingTechnique:null};
   character.skillProgress={...character.skillProgress,[key]:corrected};

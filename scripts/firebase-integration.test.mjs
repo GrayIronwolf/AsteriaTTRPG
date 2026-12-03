@@ -3676,3 +3676,41 @@ test('replaying a Skill Book read consumes one copy and mirrors the same rank an
     assert.equal(character.coreRevision,1);
   }
 });
+
+test('GM legacy rank review is read-only and corrections are atomic, authorised and replay-safe',async()=>{
+  const shared=db.doc('campaigns/c/characters/a'), personal=db.doc('users/alice/characters/a');
+  const refs=[shared,personal];
+  const affinityRolls={skills:{alchemy:{value:70,rank:'Journeyman',locked:true}}};
+  const progress={name:'Alchemy',rank:4,rankName:'Journeyman',successes:0,target:20,updatedAt:''};
+  const fields={character:{skills:['Alchemy']},skills:{Alchemy:1},affinityRolls,skillProgress:{alchemy:progress}};
+  await Promise.all(refs.map(ref=>ref.update(fields)));
+  const audit=()=>action('gm','auditLegacySkillRanks',['c','a']);
+  const result=await audit();assert.equal(result.ok,true,result.error);
+  const [finding]=result.findings;
+  assert.equal(finding.legacyShape,true);
+  assert.equal((await db.collection('campaigns/c/actionReceipts').get()).size,0);
+  const args=['c','a',{skillName:'Alchemy',expectedRank:finding.currentRank,expectedCoreRevision:finding.expectedCoreRevision,
+    reason:'GM verified the original sheet and session records.'}];
+  for(const uid of ['alice','bob','outsider']){
+    assert.equal((await action(uid,'auditLegacySkillRanks',['c','a'])).ok,false);
+    assert.equal((await action(uid,'correctLegacySkillRank',args)).ok,false);
+  }
+  await personal.update({'skillProgress.alchemy.successes':1});
+  assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
+  assert.deepEqual((await shared.get()).data().skillProgress,{alchemy:progress});
+  await personal.update({skillProgress:{alchemy:progress}});
+  const requestId=crypto.randomUUID();
+  const results=await Promise.all([requestId,requestId].map(id=>action('gm','correctLegacySkillRank',args,id)));
+  for(const row of results)assert.equal(row.ok,true,row.error);
+  assert.deepEqual(results[0],results[1]);
+  assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
+  for(const ref of refs){
+    const saved=(await ref.get()).data();
+    assert.equal(saved.skillProgress.alchemy.rankName,'Novice');
+    assert.deepEqual(saved.affinityRolls,affinityRolls);
+    assert.equal(saved.coreRevision,1);
+    assert.deepEqual(saved.skillAffinityCorrections,[results[0].correction]);
+    assert.equal(saved.skillAffinityCorrections[0].reviewedBy,'gm');
+  }
+  assert.deepEqual((await audit()).findings,[]);
+});

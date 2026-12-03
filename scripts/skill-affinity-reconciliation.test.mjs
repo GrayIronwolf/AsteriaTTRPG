@@ -36,3 +36,17 @@ test('stale review, training, techniques, activity or acquired rank block correc
   assert.throws(()=>correctReviewedLegacySkill(c,{...review,expectedRank:'Initiate'}));
   assert.throws(()=>correctReviewedLegacySkill(c,{...review,reason:''}));
 });
+test('ambiguous rank names, numeric encodings and recorded activity need investigation',()=>{
+  for(const change of [
+    c=>{c.skillProgress.alchemy.rank=2;c.skillProgress.alchemy.target=10;},
+    c=>{c.skills.Alchemy={rank:'unknown'};},
+    c=>{c.skills.Alchemy={level:4};},
+    c=>{c.character.skills=[{name:'Alchemy',rank:4}];},
+    c=>{c.skills.Alchemy={rank:1,techniquesByRank:{Initiate:{name:'Distil'}}};},
+    c=>{c.actionLog=[{type:'skill-book-read',message:'Read Alchemy.'}];}
+  ]){
+    const c=fixture();change(c);
+    assert.equal(auditLegacySkillPromotion(c)[0].status,'investigate');
+    assert.throws(()=>correctReviewedLegacySkill(c,review));
+  }
+});

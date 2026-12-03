@@ -669,7 +669,9 @@ const commands = {
         await requireCampaignGM(transaction,campaignId);
         const snapshot=await transaction.get(liveCharacterRefs(campaignId,characterId).campaign);
         if(!snapshot.exists())throw new Error('Character not found.');
-        return auditLegacySkillPromotion(snapshot.data());
+        const sheet=snapshot.data();
+        if(sheet.status && sheet.status!=='linked')throw new Error('Character is no longer linked.');
+        return auditLegacySkillPromotion(sheet).map(row=>({...row,expectedCoreRevision:Number(sheet.coreRevision||0)}));
       });
       return {ok:true,findings};
     }catch(error){return {ok:false,error:error.message||String(error)};}
@@ -683,13 +685,21 @@ const commands = {
         const snapshot=await transaction.get(refs.campaign);
         if(!snapshot.exists())throw new Error('Character not found.');
         const character={id:characterId,...snapshot.data()};
+        if(character.status && character.status!=='linked')throw new Error('Character is no longer linked.');
+        if(!Number.isSafeInteger(review?.expectedCoreRevision))throw new Error('Audit the character before confirming a correction.');
         if(!character.ownerUid)throw new Error('Character owner is missing.');
         const privateRef=doc(db,'users',character.ownerUid,'characters',ownedCharacterSourceId(characterId,character));
         const privateSnapshot=await transaction.get(privateRef);
         if(!privateSnapshot.exists()||privateSnapshot.data().ownerUid!==character.ownerUid)
           throw new Error('Verified private character is unavailable.');
         const privateCharacter=privateSnapshot.data();
-        if(!isDeepStrictEqual(character.skillProgress,privateCharacter.skillProgress)||
+        const mappedId=privateCharacter.campaignCharacterIds?.[campaignId];
+        if((mappedId && mappedId!==characterId) || (privateCharacter.id && privateCharacter.id!==privateRef.id))
+          throw new Error('Private character linkage disagrees. Investigate before correcting.');
+        if(!isDeepStrictEqual(character.character?.skills,privateCharacter.character?.skills)||
+           !isDeepStrictEqual(character.selectedSkills,privateCharacter.selectedSkills)||
+           !isDeepStrictEqual(character.skillAffinityCorrections,privateCharacter.skillAffinityCorrections)||
+           !isDeepStrictEqual(character.skillProgress,privateCharacter.skillProgress)||
            !isDeepStrictEqual(character.skills,privateCharacter.skills)||
            !isDeepStrictEqual(character.affinityRolls,privateCharacter.affinityRolls)||
            !isDeepStrictEqual(character.skillAffinities,privateCharacter.skillAffinities)||
