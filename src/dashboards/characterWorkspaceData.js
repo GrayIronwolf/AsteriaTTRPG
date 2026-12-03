@@ -3,6 +3,7 @@ import { buildTalentCatalog, characterClasses, ownedTalents, talentRank as saved
 import { SKILL_RANKS, normalizeInventoryItems, skillRankNumber, skillRankFromSaved, slug } from '../state/liveWorkspaceModel.mjs';
 import { getMarketPrice, getMarketValue } from '../systems/items/marketPricing.mjs';
 import { magicElementImage } from '../data/magicElementSymbols.mjs';
+import { skillAffinityCap } from '../state/skillProgressionModel.mjs';
 import { knownMagicElements } from '../state/characterIntegrityModel.mjs';
 
 export function list(value) {
@@ -29,20 +30,27 @@ export function selectedSkills(character = {}) {
     const rank=rawRank?skillRankNumber(rawRank):skillRankFromSaved(progress.rank||skill.rank||1);
     const affinitySources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills];
     const affinityRecord=affinitySources.map(source=>source?.[slug(name)] || source?.[name]).find(Boolean);
-    const maximumRank=affinityRecord?.locked && affinityRecord?.value !== ''?
-      skillRankNumber(affinityRecord.rank):null;
+    let maximumRank=null, affinityNotice='';
+    try { maximumRank=skillAffinityCap(character,name); }
+    catch(error) { affinityNotice=error.message; }
     return {
       id:skill.id || entry?.id || slug(name) || `skill-${index}`, name, rank, rankName:SKILL_RANKS[rank-1],
       primaryStat:skill.primaryStat||skill.characteristic||skill.stat||entry?.metadata?.primaryStat||
         entry?.metadata?.characteristic||entry?.primaryStat||entry?.characteristic||'',
       successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=SKILL_RANKS.length?0:rank*5)),
-      maximumRank, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
-      techniquesByRank:progress.techniquesByRank||skill.techniquesByRank||{},
+      maximumRank, affinityNotice, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
+      techniquesByRank:progress.techniquesByRank||skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{},
       pendingTechnique:progress.pendingTechnique||null,
       techniqueSelectionUnavailable:progress.techniqueSelectionUnavailable||null,
       training:progress.training||null,
       category:entry?.metadata?.category || entry?.category || skill.category || 'Skill',
       summary:entry?.summary || entry?.metadata?.summary || skill.summary || 'Skill information coming soon.',
+      catalogId:entry?.id,
+      description:skill.description || '',
+      costs:skill.costs||skill.resourceCosts||skill.resources||entry?.metadata?.costs,
+      hpCost:skill.hpCost??entry?.metadata?.hpCost,
+      spCost:skill.spCost??entry?.metadata?.spCost,
+      mpCost:skill.mpCost??entry?.metadata?.mpCost,
       body:entry?.body || entry?.content || ''
     };
   }).filter(skill=>skill.name);
