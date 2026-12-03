@@ -73,6 +73,7 @@ export function inventoryItems(character = {}) {
     return {
       id:item.id,
       name:item.name || `Item ${index+1}`, trueName:item.trueName, basicName:item.basicName, identified:item.identified, storageId:item.storageId, storageSlot:item.storageSlot,
+      isSkillBook:item.isSkillBook, skillId:item.skillId, skillName:item.skillName, skillRank:item.skillRank,
       isSpellbook:item.isSpellbook, spell:item.spell, qty:Number(item.qty ?? item.quantity ?? 1), image:item.image || '',
       type:item.type || item.itemType || item.category || 'Item', rarity:item.rarity || item.itemClass || 'Common',
       marketValue:getMarketValue(item), marketPrice:getMarketPrice(item), pricingNeedsCompletion:Boolean(item.pricingNeedsCompletion),

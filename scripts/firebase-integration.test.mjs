@@ -3655,3 +3655,24 @@ test('Phase 11.2: GM reject, changed target and insufficient Mana never consume 
   assert.equal(ownerQuery.size,3);
   await assertFails(getDocs(collection(user('bob'),'campaigns/c/enhancementRequests')));
 });
+
+test('replaying a Skill Book read consumes one copy and mirrors the same rank and affinity',async()=>{
+  const skillId='skill:content-skills-non-combat-skills-physical-and-movement-athletics-index';
+  const book={id:'athletics-copy',instanceId:'athletics-copy',catalogId:'skill-book:athletics:expert',
+    name:'Athletics — Expert Skill Book',type:'Skill Book',isSkillBook:true,
+    skillBookOrigin:'catalogue',skillId,skillName:'Athletics',skillRank:'Expert',identified:true,qty:2};
+  const affinityRolls={skills:{athletics:{value:85,rank:'Master',locked:true}}};
+  const refs=[db.doc('campaigns/c/characters/a'),db.doc('users/alice/characters/a')];
+  await Promise.all(refs.map(ref=>ref.update({inventory:[book],affinityRolls})));
+  const args=['c','a',{type:'read-skillbook',itemId:book.id,expectedCoreRevision:0}];
+  assert.equal((await action('bob','updateCharacterInventory',args)).ok,false);
+  const read=()=>action('alice','updateCharacterInventory',args,'same-book-read');
+  for(const result of await Promise.all([read(),read()]))assert.equal(result.ok,true,result.error);
+  for(const ref of refs){
+    const character=(await ref.get()).data();
+    assert.equal(character.inventory.find(row=>row.id===book.id).qty,1);
+    assert.equal(character.skillProgress.athletics.rankName,'Novice');
+    assert.deepEqual(character.affinityRolls,affinityRolls);
+    assert.equal(character.coreRevision,1);
+  }
+});

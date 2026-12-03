@@ -22,7 +22,8 @@ test('techniques use canonical rank headings and never invent missing Expert ent
   assert.equal(new Set(offer.map(x=>x.id)).size,offer.length);
 });
 test('self-training requires three consecutive raw d20 successes',()=>{
-  assert.equal(trainingRequirements('Novice','self'),null);
+  assert.deepEqual(trainingRequirements('Novice','self'),{mode:'self',next:'Initiate',attempts:6,required:3,dc:9});
+  assert.equal(trainingRequirements('Grandmaster','self'),null);
   let progress={};
   for(const roll of [10,11,9,10,12,14]){
     progress=trainingRollStep('Initiate','self',progress,roll);

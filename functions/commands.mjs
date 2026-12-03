@@ -1,4 +1,4 @@
-import { advanceOwnedSkill, grantNoviceSkill, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
+import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition, skillBookCatalogue } from '../src/state/skillBookModel.mjs';
 import { readSkillBookForCharacter } from '../src/state/skillBookReadingModel.mjs';
 import { requestNewSkill, reviewNewSkill, closePendingSkillRequests } from '../src/state/skillAcquisitionModel.mjs';
@@ -782,8 +782,10 @@ const commands = {
         if(pending.rank!==progress.rankName)throw new Error('Pending technique rank no longer matches this character.');
         const selected=pending.options.find(option=>option.id===techniqueId);
         if(!selected)throw new Error('Technique is not one of the offered choices.');
-        const catalogEntry=(context.catalog||[]).find(entry=>entry.domain==='skill'&&liveSlug(entry.title||entry.name)===key);
-        const canonical=rankTechniqueOptions(catalogEntry?.body||'',pending.rank).find(option=>option.id===selected.id);
+        const catalogEntry=resolveCanonicalSkill(context.catalog||[],skillName);
+        if(!catalogEntry||liveSlug(catalogEntry.title||catalogEntry.name)!==key)throw new Error('Skill is no longer available in the canonical skill catalog.');
+        if(!ownedSkillRecord(character,skillName))throw new Error('Skill is not owned by this character.');
+        const canonical=rankTechniqueOptions(catalogEntry.body||catalogEntry.content||'',pending.rank).find(option=>option.id===selected.id);
         if(!canonical)throw new Error('Technique is no longer available in the canonical skill catalog.');
         if(progress.techniquesByRank?.[pending.rank])throw new Error('A technique was already selected for this rank.');
         progress.techniquesByRank={...(progress.techniquesByRank||{}),[pending.rank]:canonical};

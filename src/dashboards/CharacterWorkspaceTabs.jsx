@@ -5,13 +5,14 @@ import { questType } from '../state/questWorkflowModel.mjs';
 import { useAsyncAction as useAction } from '../components/useAsyncAction.js';
 import { QuestDetails, QuestObjectives } from '../components/QuestDetails.jsx';
 import { QUEST_STATUSES, questIsClosed, questProgress } from '../state/questWorkflowModel.mjs';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EmptyState, FilterControl, Modal, Panel, ResourceBar, SearchField, StatusPill, Tabs } from '../components/WorkspaceUI.jsx';
 import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { questRewardClaimed, questRewardSummary } from '../state/questRewardModel.mjs';
 import { CHARACTERISTICS, characteristicCap, characteristicTier, characteristicValue, sessionRemainingMs } from '../state/liveWorkspaceModel.mjs';
 import { characterClasses, knownMagic, knownSpells, quests, raceTraits, selectedSkills } from './characterWorkspaceData.js';
 import { MasterySkillCard, MasterySkillWindow } from './SkillMasteryUI.jsx';
+import { trainingRequirements } from '../state/skillTrainingModel.mjs';
 import { qualifiedPlayerTeachers } from '../state/skillTeacherModel.mjs';
 import { SKILL_RANKS } from '../state/liveWorkspaceModel.mjs';
 import '../styles/skill-mastery.css';
@@ -173,6 +174,17 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [category,setCategory]=useState('All');
   const [pending,setPending]=useState(null);
   const [highlighted,setHighlighted]=useState(null);
+  const seenSkills=useRef(null);
+  const [newSkillIds,setNewSkillIds]=useState([]);
+  const skillScope=JSON.stringify([campaignId,character.id]);
+  useEffect(()=>{
+    const ids=new Set(skills.map(skill=>skill.id));
+    const previous=seenSkills.current;
+    seenSkills.current={scope:skillScope,ids};
+    if(!previous||previous.scope!==skillScope){setNewSkillIds([]);return;}
+    const added=[...ids].filter(id=>!previous.ids.has(id));
+    if(added.length)setNewSkillIds(current=>[...new Set([...current,...added])]);
+  },[skillScope,skills]);
   const [trainingMode,setTrainingMode]=useState('self');
   const [teacherId,setTeacherId]=useState('');
   const [npcTeachers,setNpcTeachers]=useState([]);
@@ -187,6 +199,8 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&
     `${skill.name} ${skill.rankName} ${skill.category} ${skill.description||''}`.toLowerCase().includes(query.toLowerCase()));
   const selected=skills.find(skill=>skill.id===pending);
+  const trainingRule=selected?trainingRequirements(selected.rankName,trainingMode):null;
+  const activeTraining=selected?.training?.mode===trainingMode&&selected.training.currentRank===selected.rankName&&!selected.training.exhausted?selected.training:null;
   const qualifiedTeachers=skill=>qualifiedPlayerTeachers(characters,skill?.name,SKILL_RANKS[skill?.rank],character.id);
   useEffect(()=>{
     if(trainingMode!=='teacher'||!pending||!campaignId||!online){setNpcTeachers([]);setNpcTeacherStatus('');return;}
@@ -212,7 +226,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const pendingRequests=(character.skillAcquisitionRequests||[]).filter(row=>row.status==='pending');
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
-    if(!selected||!editable||!online||action.busy)return;
+    if(!selected||!trainingRule||!editable||!online||action.busy)return;
     if(trainingMode==='teacher'&&!teacherId)return;
     const result=await action.run(
       ()=>firebaseService.rollSkillTraining(campaignId,character.id,selected.name,trainingMode,trainingMode==='teacher'?teacherId:''),
@@ -238,6 +252,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       </FilterControl>
     </div>
     <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
+    {skills.some(skill=>newSkillIds.includes(skill.id))?<div role="status" className="react-help"><b>New skills acquired:</b> {skills.filter(skill=>newSkillIds.includes(skill.id)).map(skill=><button type="button" key={skill.id} onClick={()=>{setQuery('');setCategory('All');setHighlighted(skill.id);setDetails(skill.id);setNewSkillIds(current=>current.filter(id=>id!==skill.id));}}>{skill.name}</button>)} <button type="button" onClick={()=>setNewSkillIds([])}>Dismiss</button></div>:null}
     <div className="asteria-mastery-gallery">{visible.map(skill=>{
       const preview=universalSkillPreview(character,skill,clock);
       return <MasterySkillCard key={skill.id} skill={skill} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>;
@@ -269,8 +284,9 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     {selected?<Modal title={`Train ${selected.name} — ${trainingMode==='self'?'Self Training':'Teacher Training'}`}
       eyebrow="Skill Training Rolls" busy={action.busy} onClose={()=>setPending(null)}
       footer={<><button type="button" onClick={()=>setPending(null)} disabled={action.busy}>Cancel</button>
-      <button className="primary" type="button" disabled={!editable||!online||action.busy||(trainingMode==='teacher'&&!teacherId)}
+      <button className="primary" type="button" disabled={!trainingRule||!editable||!online||action.busy||(trainingMode==='teacher'&&!teacherId)}
         onClick={recordTraining}>Roll D20 Training Check</button></>}>
+      {trainingRule?<dl className="react-detail-list"><div><dt>Current rank</dt><dd>{selected.rankName}</dd></div><div><dt>Target rank</dt><dd>{trainingRule.next}</dd></div><div><dt>{trainingMode==='self'?'Required DC':'Maximum roll difference'}</dt><dd>{trainingRule.dc??trainingRule.gap}</dd></div><div><dt>Successes</dt><dd>{activeTraining?.successes||0}/{trainingRule.required}</dd></div><div><dt>Remaining attempts</dt><dd>{Math.max(0,trainingRule.attempts-(activeTraining?.attempts||0))}</dd></div></dl>:<p>Training is unavailable for this rank.</p>}
       <p>Training rolls are resolved on the server. Successes are applied automatically according to the selected training method.</p>
       {trainingMode==='teacher'?<><label>Teacher character or GM-approved NPC
         <select value={teacherId} onChange={event=>setTeacherId(event.target.value)}>

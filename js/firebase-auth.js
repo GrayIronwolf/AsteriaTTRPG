@@ -278,13 +278,17 @@ async function loadSharedCampaignDetails(id, accountCampaign={}, knownShared=nul
     }
   }
   if(!shared||currentUser?.uid!==uid)return null;
+  let member=null;
   if(shared.membershipSchemaVersion===2&&shared.ownerUid!==uid){
     const row=await getDocFromServer(doc(db,'campaigns',id,'members',uid));
-    if(currentUser?.uid!==uid||!campaignMembershipRole(shared,uid,row.exists()?row.data():null,id))return null;
+    member=row.exists()?row.data():null;
+    if(currentUser?.uid!==uid||!campaignMembershipRole(shared,uid,member,id))return null;
   }
-  let campaign = mergeSharedCampaign(accountCampaign, shared);
+  const gm=isGameMasterRole(campaignMembershipRole(shared,uid,member,id));
+  const campaign = mergeSharedCampaign(accountCampaign, shared);
+  if(!gm)delete campaign.itemEcosystem;
   try{
-    const ecosystemSnap = await getDoc(doc(db, 'campaigns', id, 'systems', 'itemEcosystem'));
+    const ecosystemSnap = await getDoc(doc(db, 'campaigns', id, 'systems', gm?'itemEcosystem':'itemPublic'));
     if(ecosystemSnap.exists()) campaign.itemEcosystem = ecosystemSnap.data();
   }catch(error){
     reportSyncError('item-ecosystem-read', error, { campaignId:id });
@@ -3376,7 +3380,9 @@ const firebasePublicApi = {
   loadCampaignItemEcosystem: async function(campaignId){
     if(!db || !currentUser || !campaignId) return null;
     try{
-      const snapshot = await getDoc(doc(db, 'campaigns', campaignId, 'systems', 'itemEcosystem'));
+      const campaign = await getDocFromServer(doc(db, 'campaigns', campaignId));
+      const gm = await currentUserIsCampaignGM(campaign);
+      const snapshot = await getDoc(doc(db, 'campaigns', campaignId, 'systems', gm?'itemEcosystem':'itemPublic'));
       return snapshot.exists() ? snapshot.data() : null;
     }catch(err){
       console.warn(`Could not load the shared item ecosystem for campaign ${campaignId}.`, err);
