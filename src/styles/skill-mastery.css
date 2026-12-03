@@ -62,3 +62,36 @@
   .asteria-mastery-resources {gap:3px}
   .asteria-mastery-resources span {padding:4px}
 }
+
+
+/* M6: isolate compact skill controls from global crystal menu button styling. */
+.react-modal .asteria-mastery-window .asteria-mastery-ranks {
+  display:grid;grid-template-columns:repeat(8,minmax(78px,1fr));gap:4px;
+  overflow-x:auto;min-width:0;padding:3px 2px 7px;overscroll-behavior-x:contain;
+}
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button,
+.react-modal .asteria-mastery-window .asteria-mastery-actions > button {
+  appearance:none;background-image:none!important;border-image:none!important;
+  clip-path:none!important;mask:none!important;aspect-ratio:auto!important;
+  width:100%!important;min-width:0!important;height:auto!important;
+  max-height:none!important;padding:6px 4px!important;box-sizing:border-box;
+  font-family:Georgia,serif;font-size:12px!important;line-height:1.2!important;
+  text-transform:none;letter-spacing:normal;white-space:nowrap;overflow-wrap:normal;
+  word-break:normal;transform:none;position:relative;
+}
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button {
+  min-height:48px!important;background:#202c35!important;border:1px solid var(--tab-color)!important;
+}
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button::before,
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button::after,
+.react-modal .asteria-mastery-window .asteria-mastery-actions > button::before,
+.react-modal .asteria-mastery-window .asteria-mastery-actions > button::after {content:none!important;display:none!important}
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button.active {background:color-mix(in srgb,var(--tab-color) 25%,#202c35)!important}
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button[data-current-rank="true"] {border-bottom-width:3px!important}
+.react-modal .asteria-mastery-window .asteria-mastery-ranks > button span {white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+.react-modal .asteria-mastery-window .asteria-mastery-actions > button {
+  min-height:44px!important;background:#2b4047!important;border:1px solid #a8a69b!important;white-space:normal!important;
+}
+.react-modal .asteria-mastery-window .asteria-mastery-actions > button:disabled {opacity:.55;cursor:not-allowed}
+.asteria-mastery-training-notice {margin:0;padding:8px 10px;color:#e8e5dc;background:#1e2d36;border-left:3px solid var(--skill-rank-color);font-size:.9rem}
+.react-modal .asteria-mastery-description {max-height:none;overflow:visible;overflow-wrap:break-word;word-break:normal}
