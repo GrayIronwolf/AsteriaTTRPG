@@ -4,6 +4,20 @@ const {chromium}=require('playwright');
 require('./local-static-server.js');
 const base='http://127.0.0.1:8123/?reactFixture=1';
 const geometry=locator=>locator.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};});
+// Page load, font swaps and dashboard mounting can move the canvas after its first paint.
+const stableGeometry=locator=>locator.evaluate(async el=>{
+ await document.fonts.ready;
+ const read=()=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+ let prior=read(),since=performance.now();
+ const deadline=since+5000;
+ while(performance.now()<deadline){
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  const rect=read(),now=performance.now();
+  if(Object.keys(rect).some(key=>rect[key]!==prior[key])){prior=rect;since=now;}
+  else if(now-since>=250)return rect;
+ }
+ throw Error('Canvas window did not reach stable geometry before the drag.');
+});
 const painted=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 (async()=>{
  const {zoomCombatCamera,fitCombatCamera}=await import('../src/dashboards/combat/combatWorkspaceLayoutModel.mjs');
@@ -44,20 +58,22 @@ const painted=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame
    return {scale,x:width/2-(x+w/2)*scale,y:(viewport.clientHeight-60)/2-(y+h/2)*scale};
   },scale);
   await page.addInitScript(({scope,camera})=>localStorage.setItem(scope+':camera',JSON.stringify(camera)),{scope,camera});
-  await open();await painted(page);console.log('CENTRED',role,scale);
+  await open();await page.waitForLoadState('load');await stableGeometry(panel);console.log('CENTRED',role,scale);
   assert.equal((await root.locator('output[aria-label="Canvas zoom"]').textContent()).trim(),Math.round(scale*100)+'%');
   const resize=async(edge,dx,dy)=>{
    // Select the window first when adjacent windows' outer grips overlap.
    const header=panel.locator('header').first(),h=await geometry(header);
    await page.mouse.click(h.x+Math.min(35,h.w/4),h.y+h.h/2);await painted(page);
+   const before=await stableGeometry(panel);
    const handle=panel.locator('[data-resize-edge="'+edge+'"]'),r=await geometry(handle);
    assert.ok(r.w>=18&&r.h>=18,'corner grips remain usable at '+scale);
    await page.mouse.move(r.x+r.w/2,r.y+r.h/2);await page.mouse.down();
    await page.mouse.move(r.x+r.w/2+dx,r.y+r.h/2+dy,{steps:12});await page.mouse.up();
    await painted(page);
+   return before;
   };
-  const original=await geometry(panel);console.log('RESIZE',role,scale);
-  await resize('se',40,30);let rect=await geometry(panel);
+  console.log('RESIZE',role,scale);
+  const original=await resize('se',40,30);let rect=await geometry(panel);
   assert.ok(Math.abs(rect.w-original.w-40)<3&&Math.abs(rect.h-original.h-30)<3,'SE resize tracks the pointer at '+scale+' '+JSON.stringify({original,rect}));
   assert.ok(Math.abs(rect.x-original.x)<2&&Math.abs(rect.y-original.y)<2);
   await root.getByRole('button',{name:'Undo canvas change',exact:true}).click();await painted(page);
@@ -292,7 +308,7 @@ const painted=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame
    }
   }
   if(role==='combat'){
-   await open();await painted(page);console.log('CENTRED',role,scale);
+   await open();await page.waitForLoadState('load');await stableGeometry(panel);console.log('CENTRED',role,scale);
    assert.deepEqual(await panel.evaluate(el=>['--combat-x','--combat-y','--combat-w','--combat-h'].map(key=>el.style.getPropertyValue(key))),saved,'Combat layout reload');
    assert.equal(await panel.getAttribute('data-content-sizing'),'responsive');
   }
