@@ -197,3 +197,14 @@ test('different owners with same source ID remain separate during approval',asyn
   assert.equal(db.store.get('campaigns/c/characters/'+a.campaignCharacterId).ownerUid,'alice');
   assert.equal(db.store.get('campaigns/c/characters/'+b.campaignCharacterId).ownerUid,'bob');
 });
+
+test('campaign approval preserves Forge skills, historical caps and earned progression',async()=>{
+  const db=fixture(),sheet=db.store.get('users/alice/characters/hero');
+  const rolls={alchemy:{value:85,rank:'Master',locked:true}};
+  Object.assign(sheet,{skills:{Alchemy:1},skillProgress:{alchemy:{rank:1,training:{successes:2},techniquesByRank:{}}},
+    affinityRolls:{skills:rolls},skillAffinities:rolls,character:{skills:['Alchemy'],affinityRolls:{skills:rolls},privateNotes:'private'}});
+  const row=await pending(db),approved=await review(db,row);
+  const shared=db.store.get('campaigns/c/characters/'+approved.campaignCharacterId);
+  for(const field of ['skills','skillProgress','affinityRolls','skillAffinities'])assert.deepEqual(shared[field],sheet[field]);
+  assert.deepEqual(shared.character,{skills:['Alchemy'],affinityRolls:{skills:rolls}});
+});

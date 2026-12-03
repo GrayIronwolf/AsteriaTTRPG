@@ -3666,6 +3666,13 @@ test('replaying a Skill Book read consumes one copy and mirrors the same rank an
   await Promise.all(refs.map(ref=>ref.update({inventory:[book],affinityRolls})));
   const args=['c','a',{type:'read-skillbook',itemId:book.id,expectedCoreRevision:0}];
   assert.equal((await action('bob','updateCharacterInventory',args)).ok,false);
+  // Check an older projection with only the private historical cap before exercising the normal read.
+  await refs[0].update({affinityRolls:FieldValue.delete(),skills:{Athletics:1}});
+  await refs[1].update({affinityRolls:{skills:{athletics:{value:2,rank:'Novice',locked:true}}},skills:{Athletics:1}});
+  const blocked=await action('alice','updateCharacterInventory',args);
+  assert.equal(blocked.ok,false);assert.match(blocked.error,/Affinity/);
+  assert.equal((await refs[0].get()).data().inventory[0].qty,2);
+  await Promise.all(refs.map(ref=>ref.update({affinityRolls,skills:[]})));
   const read=()=>action('alice','updateCharacterInventory',args,'same-book-read');
   for(const result of await Promise.all([read(),read()]))assert.equal(result.ok,true,result.error);
   for(const ref of refs){
@@ -3695,6 +3702,15 @@ test('GM legacy rank review is read-only and corrections are atomic, authorised 
     assert.equal((await action(uid,'auditLegacySkillRanks',['c','a'])).ok,false);
     assert.equal((await action(uid,'correctLegacySkillRank',args)).ok,false);
   }
+  // Original v2 links could omit both the Forge selection and the historical affinity.
+  await shared.update({character:FieldValue.delete(),affinityRolls:FieldValue.delete()});
+  assert.equal((await audit()).findings[0].status,'investigate');
+  assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
+  for(const mode of ['self','teacher']){
+    const training=await action('alice','rollSkillTraining',['c','a','Alchemy',mode,'b']);
+    assert.equal(training.ok,false);assert.match(training.error,/Affinity/);
+  }
+  await shared.update(fields);
   await personal.update({'skillProgress.alchemy.successes':1});
   assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
   assert.deepEqual((await shared.get()).data().skillProgress,{alchemy:progress});
