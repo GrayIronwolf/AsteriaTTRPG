@@ -3666,6 +3666,13 @@ test('replaying a Skill Book read consumes one copy and mirrors the same rank an
   await Promise.all(refs.map(ref=>ref.update({inventory:[book],affinityRolls})));
   const args=['c','a',{type:'read-skillbook',itemId:book.id,expectedCoreRevision:0}];
   assert.equal((await action('bob','updateCharacterInventory',args)).ok,false);
+  // Check an older projection with only the private historical cap before exercising the normal read.
+  await refs[0].update({affinityRolls:FieldValue.delete(),skills:{Athletics:1}});
+  await refs[1].update({affinityRolls:{skills:{athletics:{value:2,rank:'Novice',locked:true}}},skills:{Athletics:1}});
+  const blocked=await action('alice','updateCharacterInventory',args);
+  assert.equal(blocked.ok,false);assert.match(blocked.error,/Affinity/);
+  assert.equal((await refs[0].get()).data().inventory[0].qty,2);
+  await Promise.all(refs.map(ref=>ref.update({affinityRolls,skills:[]})));
   const read=()=>action('alice','updateCharacterInventory',args,'same-book-read');
   for(const result of await Promise.all([read(),read()]))assert.equal(result.ok,true,result.error);
   for(const ref of refs){
@@ -3675,4 +3682,51 @@ test('replaying a Skill Book read consumes one copy and mirrors the same rank an
     assert.deepEqual(character.affinityRolls,affinityRolls);
     assert.equal(character.coreRevision,1);
   }
+});
+
+test('GM legacy rank review is read-only and corrections are atomic, authorised and replay-safe',async()=>{
+  const shared=db.doc('campaigns/c/characters/a'), personal=db.doc('users/alice/characters/a');
+  const refs=[shared,personal];
+  const affinityRolls={skills:{alchemy:{value:70,rank:'Journeyman',locked:true}}};
+  const progress={name:'Alchemy',rank:4,rankName:'Journeyman',successes:0,target:20,updatedAt:''};
+  const fields={character:{skills:['Alchemy']},skills:{Alchemy:1},affinityRolls,skillProgress:{alchemy:progress}};
+  await Promise.all(refs.map(ref=>ref.update(fields)));
+  const audit=()=>action('gm','auditLegacySkillRanks',['c','a']);
+  const result=await audit();assert.equal(result.ok,true,result.error);
+  const [finding]=result.findings;
+  assert.equal(finding.legacyShape,true);
+  assert.equal((await db.collection('campaigns/c/actionReceipts').get()).size,0);
+  const args=['c','a',{skillName:'Alchemy',expectedRank:finding.currentRank,expectedCoreRevision:finding.expectedCoreRevision,
+    reason:'GM verified the original sheet and session records.'}];
+  for(const uid of ['alice','bob','outsider']){
+    assert.equal((await action(uid,'auditLegacySkillRanks',['c','a'])).ok,false);
+    assert.equal((await action(uid,'correctLegacySkillRank',args)).ok,false);
+  }
+  // Original v2 links could omit both the Forge selection and the historical affinity.
+  await shared.update({character:FieldValue.delete(),affinityRolls:FieldValue.delete()});
+  assert.equal((await audit()).findings[0].status,'investigate');
+  assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
+  for(const mode of ['self','teacher']){
+    const training=await action('alice','rollSkillTraining',['c','a','Alchemy',mode,'b']);
+    assert.equal(training.ok,false);assert.match(training.error,/Affinity/);
+  }
+  await shared.update(fields);
+  await personal.update({'skillProgress.alchemy.successes':1});
+  assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
+  assert.deepEqual((await shared.get()).data().skillProgress,{alchemy:progress});
+  await personal.update({skillProgress:{alchemy:progress}});
+  const requestId=crypto.randomUUID();
+  const results=await Promise.all([requestId,requestId].map(id=>action('gm','correctLegacySkillRank',args,id)));
+  for(const row of results)assert.equal(row.ok,true,row.error);
+  assert.deepEqual(results[0],results[1]);
+  assert.equal((await action('gm','correctLegacySkillRank',args)).ok,false);
+  for(const ref of refs){
+    const saved=(await ref.get()).data();
+    assert.equal(saved.skillProgress.alchemy.rankName,'Novice');
+    assert.deepEqual(saved.affinityRolls,affinityRolls);
+    assert.equal(saved.coreRevision,1);
+    assert.deepEqual(saved.skillAffinityCorrections,[results[0].correction]);
+    assert.equal(saved.skillAffinityCorrections[0].reviewedBy,'gm');
+  }
+  assert.deepEqual((await audit()).findings,[]);
 });

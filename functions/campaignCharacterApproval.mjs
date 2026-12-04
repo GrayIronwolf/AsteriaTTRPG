@@ -10,7 +10,7 @@ const sharedFields=Object.freeze([
   'name','initial','pronouns','age','appearance','origin','backstory','family_tree',
   'biography','description','race','klass','class','classes','level','xp','xpMax','cp','tp',
   'hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState',
-  'characteristics','skills','selectedSkills','skillProgress','spells',
+  'characteristics','skills','selectedSkills','skillProgress','skillAffinities','skillAffinityCorrections','spells',
   'inventory','equipment','coins','coinPouch','quickSlots','bags','storages','storageLimit',
   'talents','unlockedTalents','talentStateVersion','talentResourceState',
   'conditions','activeEffects','effects','restState','coreRevision','coreStateVersion',
@@ -45,6 +45,12 @@ function projectSharedCharacter(sheet,id,cid,uid,sourceId,now){
     if(Object.prototype.hasOwnProperty.call(sheet,field)&&sheet[field]!==undefined)
       value[field]=sheet[field];
   }
+  // Share the original skill selection and D100 records without copying the entire private Forge sheet.
+  if(record(sheet.affinityRolls?.skills))value.affinityRolls={skills:sheet.affinityRolls.skills};
+  const forge={};
+  if(Array.isArray(sheet.character?.skills))forge.skills=sheet.character.skills;
+  if(record(sheet.character?.affinityRolls?.skills))forge.affinityRolls={skills:sheet.character.affinityRolls.skills};
+  if(Object.keys(forge).length)value.character=forge;
   return {...value,id,ownerUid:uid,sourceCharacterId:sourceId,
     sharedCampaignId:cid,status:'linked',linkedAt:now,updatedAt:now,
     linkedCampaignIds:[...new Set([...(Array.isArray(sheet.linkedCampaignIds)?sheet.linkedCampaignIds:[]),cid])]};

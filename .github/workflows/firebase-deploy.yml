@@ -188,12 +188,13 @@ jobs:
 
 
   asteria_action_test_branch_deploy:
-    name: Approved asteriaAction-only deploy from Website-Build-Test
+    name: Approved gameplay callable deployment from Website-Build-Test
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/Website-Build-Test' &&
       inputs.operation == 'deploy' &&
-      inputs.production_confirmation == 'DEPLOY-ASTERIA-ACTION-TEST-BRANCH'
+      (inputs.production_confirmation == 'DEPLOY-ASTERIA-ACTION-TEST-BRANCH' ||
+       inputs.production_confirmation == 'DEPLOY-ASTERIA-SKILLS-6-7')
     environment: firebase-production
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -248,17 +249,23 @@ jobs:
           if(typeof minimatch!=='function'||!/^3\./.test(version)||!minimatch('functions/index.mjs','**/*.mjs'))
             throw Error('Isolated Firebase CLI minimatch API mismatch.');
           NODE
-      - name: Deploy only asteriaAction to the existing Firebase project
+      - name: Deploy the explicitly approved gameplay callables
         shell: bash
+        env:
+          SKILLS_RELEASE: ${{ inputs.production_confirmation == 'DEPLOY-ASTERIA-SKILLS-6-7' }}
         run: |
           set -euo pipefail
+          targets='functions:asteria:asteriaAction'
+          if [[ "$SKILLS_RELEASE" == 'true' ]]; then
+            # Preserve existing runtime flags using the pinned CLI's no-dotenv update path.
+            test ! -e .env
+            test ! -e .env.production
+            test ! -e .env.asteria-ttrpg
+            targets='functions:asteria:asteriaAction,functions:asteria:asteriaCampaignJoinReview'
+          fi
           node "$RUNNER_TEMP/asteria-action-cli/node_modules/firebase-tools/lib/bin/firebase.js" deploy \
-            --project asteria-ttrpg --only functions:asteria:asteriaAction --non-interactive
-      - name: Record targeted deployment provenance
-        run: |
-          echo "Deployed only asteriaAction from Website-Build-Test at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "Firestore and Storage rules not deployed." >> "$GITHUB_STEP_SUMMARY"
-
+            --project asteria-ttrpg --only "$targets" --non-interactive
+          echo "Deployed $targets from Website-Build-Test at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   universal_check_test_branch_deploy:
     name: Approved Universal Check callable-only deploy from Website-Build-Test

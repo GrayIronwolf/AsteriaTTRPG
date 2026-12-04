@@ -115,6 +115,43 @@ async function verify() {
     assert.equal((await call('rollSkillTraining',['demo-campaign','kael','Archery','self',''])).ok,false);
     await close(); assert.deepEqual(errors,[]);
     console.log('PASS self, player and NPC training, Firestore refresh, historical caps and paused session');
+    const legacyProgress={name:'Alchemy',rank:4,rankName:'Journeyman',successes:0,target:20,updatedAt:''};
+    const affinity={skills:{alchemy:{value:50,rank:'Journeyman',locked:true}}};
+    const legacy={...sheet,skills:{Alchemy:1},character:{skills:['Alchemy']},skillProgress:{alchemy:legacyProgress},affinityRolls:affinity};
+    await page.exposeFunction('callGMReview',(action,args)=>executeAction(db,'gm-demo',{action,args,requestId:randomUUID()},()=>FieldValue.serverTimestamp()));
+    for(const width of [390,1440]){
+      await Promise.all([student.set(legacy),privateCopy.set(legacy)]);
+      await page.setViewportSize({width,height:900});
+      await page.goto(base+'/?reactFixture=1');
+      await page.waitForFunction(()=>window.AsteriaReactMigration?.available && window.AsteriaFirebase?.getUser()?.uid==='player-demo');
+      await page.evaluate(()=>{
+        for(const action of ['auditLegacySkillRanks','correctLegacySkillRank'])
+          window.AsteriaFirebase[action]=(...args)=>window.callGMReview(action,args);
+        window.AsteriaReactMigration.openGM('demo-campaign');
+      });
+      await page.getByRole('button',{name:'Find dashboard page'}).click();
+      await page.getByRole('button',{name:'Open GM Character Tools',exact:true}).click();
+      const audit=page.getByRole('button',{name:'Audit Selected Character'});
+      await audit.click();
+      const correct=page.getByRole('button',{name:'Confirm Novice Correction'});
+      await correct.waitFor();
+      assert.equal(await correct.isDisabled(),true);
+      await page.getByRole('textbox',{name:'GM evidence'}).fill('Checked original sheet and session history.');
+      page.once('dialog',d=>d.dismiss());await correct.click();
+      assert.equal((await student.get()).data().skillProgress.alchemy.rank,4);
+      page.once('dialog',d=>d.accept());await correct.click();
+      await page.getByText('Skill restored to Novice; affinity preserved.',{exact:true}).waitFor();
+      await audit.click();
+      await page.getByText('No matching legacy promotion records found.').waitFor();
+      for(const ref of [student,privateCopy]){
+        const row=(await ref.get()).data();
+        assert.equal(row.skillProgress.alchemy.rankName,'Novice');
+        assert.deepEqual(row.affinityRolls,affinity);
+        assert.equal(row.skillAffinityCorrections.length,1);
+      }
+      console.log('PASS GM audit, cancel, confirm and re-audit at '+width+'px');
+    }
+    assert.deepEqual(errors,[]);
   } finally { await browser.close(); await deleteApp(app); }
 }
 verify().then(()=>process.exit(0)).catch(error=>{console.error(error);process.exit(1);});

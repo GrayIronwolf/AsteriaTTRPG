@@ -173,6 +173,9 @@ export function attachDiceTray(engine,config){
   const originalApply=engine._applyDiePhysics;
   engine._applyDiePhysics=function(die,seed){
     originalApply.call(this,die,seed);
+    // Open Dice uses this body flag in both prediction and live physics to
+    // require ten quiet steps before choosing a face, including on classic dice.
+    die.body.modelDie=true;
     const p=trayThrowOrigin(seed,visuals.outline);
     die.body.position.set(p.x,p.y,p.z);
     die.body.velocity.x*=.48;

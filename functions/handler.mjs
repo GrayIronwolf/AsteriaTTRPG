@@ -83,7 +83,7 @@ export async function executeAction(db,uid,data,serverTimestamp) {
     }
     const adapter={get:async ref=>wrapSnapshot(await transaction.get(ref)),set:(...values)=>transaction.set(...values),update:(...values)=>transaction.update(...values),delete:ref=>transaction.delete(ref)};
     const result=await callback(adapter);
-    transaction.set(receiptRef,{action,input:JSON.stringify(args),result:result===undefined?null:JSON.parse(JSON.stringify(result)),createdAt:serverTimestamp()});
+    if(action!=='auditLegacySkillRanks') transaction.set(receiptRef,{action,input:JSON.stringify(args),result:result===undefined?null:JSON.parse(JSON.stringify(result)),createdAt:serverTimestamp()});
     return result;
   });
   const commands=createCommands({db,currentUser:{uid},requestId,doc,collection,runTransaction,serverTimestamp,

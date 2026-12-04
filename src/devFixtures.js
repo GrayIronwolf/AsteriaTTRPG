@@ -407,6 +407,7 @@ export function installDevFixtures() {
       Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII='),byte=>byte.charCodeAt(0))
     ],{type:'image/png'})}),
 
+    subscribeGMRewardBundles: (_campaignId, callback) => subscribe('gmWorkspace', workspace => callback(workspace?.gameplay?.rewardBundles || [])),
     subscribeGMWorkspace: (_campaignId, callback) => subscribe('gmWorkspace', callback),
     subscribePartyWorkspace: (_campaignId, callback) => subscribe('partyWorkspace', callback),
     subscribePartyChat: (_campaignId, callback) => subscribe('partyChat', callback),

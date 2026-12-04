@@ -506,6 +506,8 @@ function PlayerManagementTools({ campaignId, characters }) {
   const [selected,setSelected]=useState([]);const [title,setTitle]=useState('');const [slots,setSlots]=useState('');const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');
   const [manageCharacterId,setManageCharacterId]=useState('');const [titleEdits,setTitleEdits]=useState({});
   const [grantSkillSearch,setGrantSkillSearch]=useState('');const [grantSkillId,setGrantSkillId]=useState('');
+  const [rankAudit,setRankAudit]=useState(null);
+  const [rankReview,setRankReview]=useState({});
   useEffect(()=>setSelected(current=>current.filter(id=>characters[id])),[characters]);
   useEffect(()=>{if(!manageCharacterId||!characters[manageCharacterId])setManageCharacterId(Object.keys(characters)[0]||'');},[characters,manageCharacterId]);
   useEffect(()=>setTitleEdits({}),[manageCharacterId]);
@@ -543,6 +545,32 @@ function PlayerManagementTools({ campaignId, characters }) {
       </select></label>
       <button className="primary" type="button" disabled={busy||!manageCharacterId||!grantSkillId}
         onClick={async()=>{const result=await run(()=>firebaseService.grantNewSkill(campaignId,manageCharacterId,grantSkillId),'Skill granted at Novice.');if(result?.ok)setGrantSkillId('');}}>Grant Skill</button>
+    </section>
+    <section className="react-title-manager"><h3>Legacy Skill Rank Review</h3>
+      <p className="react-help">Audit the character selected above. Restore Novice only after confirming that no advancement was earned. Affinity remains unchanged.</p>
+      <button type="button" disabled={busy||!manageCharacterId} onClick={async()=>{
+        const id=manageCharacterId;
+        setRankAudit(null);setRankReview({});
+        const result=await run(()=>firebaseService.auditLegacySkillRanks(campaignId,id),'Skill rank audit completed.');
+        if(result?.ok)setRankAudit({campaignId,id,findings:result.findings||[]});
+      }}>Audit Selected Character</button>
+      {rankAudit?.campaignId===campaignId&&rankAudit?.id===manageCharacterId&&<div>
+        {!rankAudit.findings.length&&<p>No matching legacy promotion records found.</p>}
+        {rankAudit.findings.map(row=><article key={row.key}>
+          <div><b>{row.name}</b>: {row.currentRank} (affinity cap: {row.maximumRank})</div>
+          <p>{row.reason}</p>
+          {row.legacyShape&&<>
+            <label>GM evidence<textarea maxLength={500} value={rankReview[row.key]||''} onChange={event=>setRankReview(current=>({...current,[row.key]:event.target.value}))}/></label>
+            <button type="button" disabled={busy||(rankReview[row.key]||'').trim().length<10}
+              onClick={async()=>{
+                const id=manageCharacterId;
+                if(!window.confirm('Confirm that '+row.name+' never legitimately advanced. Restore Novice while retaining its D100 affinity?'))return;
+                const result=await run(()=>firebaseService.correctLegacySkillRank(campaignId,id,{skillName:row.name,expectedRank:row.currentRank,expectedCoreRevision:row.expectedCoreRevision,reason:rankReview[row.key]}),'Skill restored to Novice; affinity preserved.');
+                if(result?.ok){setRankAudit(null);setRankReview({});}
+              }}>Confirm Novice Correction</button>
+          </>}
+        </article>)}
+      </div>}
     </section>
     <section className="react-title-manager"><h3>Manage Existing Titles</h3><label>Character<select value={manageCharacterId} onChange={event=>setManageCharacterId(event.target.value)}>{Object.values(characters).map(character=><option key={character.id} value={character.id}>{character.name}</option>)}</select></label><div>{managedTitles.map(record=><article key={record.id}><input aria-label={`Edit ${record.text}`} value={titleEdits[record.id]??record.text} onChange={event=>setTitleEdits(current=>({...current,[record.id]:event.target.value}))}/><button disabled={busy||!(titleEdits[record.id]??record.text).trim()} onClick={()=>run(()=>firebaseService.manageTitle(campaignId,manageCharacterId,record.id,{text:titleEdits[record.id]??record.text}),'Player title updated.')}>Save</button><button className="danger" disabled={busy} onClick={()=>run(()=>firebaseService.manageTitle(campaignId,manageCharacterId,record.id,{revoke:true}),'Player title revoked.')}>Revoke</button></article>)}{!managedTitles.length?<p className="react-help">This character has no granted titles.</p>:null}</div></section>
     <p className="react-action-message" role="status">{message}</p>

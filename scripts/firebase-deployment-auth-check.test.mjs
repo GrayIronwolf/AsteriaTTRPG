@@ -61,3 +61,14 @@ test('backup-audit is a separate manual metadata-only job with main-branch and e
   assert.doesNotMatch(auditBlock,/firebase deploy|gcloud .* (deploy|delete|update|create|set-iam-policy)|firestore export|firestore import|storage cp/);
   assert.match(workflow,/default: auth-check/);
 });
+
+test('Skills 6.7 release requires separate confirmation and targets both gameplay callables',()=>{
+  const job=workflow.split('  asteria_action_test_branch_deploy:')[1].split('  universal_check_test_branch_deploy:')[0];
+  assert.match(job,/github\.ref == 'refs\/heads\/Website-Build-Test'/);
+  assert.match(job,/inputs\.operation == 'deploy'/);
+  assert.match(job,/inputs\.production_confirmation == 'DEPLOY-ASTERIA-SKILLS-6-7'/);
+  assert.match(job,/if \[\[ "\$SKILLS_RELEASE" == 'true' \]\]/);
+  assert.deepEqual([...job.matchAll(/targets='([^']+)'/g)].map(match=>match[1]),[
+    'functions:asteria:asteriaAction','functions:asteria:asteriaAction,functions:asteria:asteriaCampaignJoinReview']);
+  assert.match(job,/--project asteria-ttrpg --only "\$targets" --non-interactive/);
+});

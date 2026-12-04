@@ -285,3 +285,41 @@ test('a pending campaign join exception cannot hide a successful personal save',
   assert.match(h.messages.at(-1),/Character saved: Ty.*campaign link.*retry/i);
   assert.equal(Object.keys(h.window.chars).length,1);
 });
+
+
+test('M6.7: Forge saves each new skill at Novice independently of its locked D100 affinity',async()=>{
+  let submitted;
+  const h=forgeRuntime(async(_id,character)=>{submitted=character;return true;});
+  const rolls=[15,50,90,100];
+  h.draft.affinityRolls={magic:{},skills:Object.fromEntries(h.draft.skills.map((name,index)=>[name.toLowerCase(),{value:rolls[index],locked:true,affinityVersion:2}]))};
+  await h.save();
+  assert.ok(submitted);
+  const caps=['Initiate','Journeyman','Expert','Grandmaster'];
+  for(const [index,name] of ['Perception','Athletics','Stealth','Alchemy'].entries()){
+    const key=name.toLowerCase();
+    assert.equal(submitted.skills[name],1);
+    assert.equal(submitted.skillProgress[key].rankName,'Novice');
+    assert.equal(submitted.skillProgress[key].rank,1);
+    assert.equal(submitted.affinityRolls.skills[key].value,rolls[index]);
+    assert.equal(submitted.affinityRolls.skills[key].rank,caps[index]);
+  }
+});
+
+test('M6.7: Forge edit preserves acquired skills, named ranks, training, techniques and historical caps',async()=>{
+  const h=forgeRuntime(async()=>false);
+  await h.save();
+  const id=h.window.forgeTest.draft().editCharacterId;
+  const existing=h.window.chars[id];
+  const skillProgress={rank:6,rankName:'Expert',training:{successes:2,attempts:3},techniquesByRank:{Initiate:{id:'technique-1'}}};
+  const historicalCap={value:85,locked:true,rank:'Master',affinityVersion:1};
+  existing.skills=[{name:'Athletics',rank:6,rankName:'Expert'},{name:'Archery',rank:2,rankName:'Initiate'},...['Perception','Stealth','Alchemy'].map(name=>({name,rank:1,rankName:'Novice'}))];
+  existing.skillProgress.athletics=skillProgress;
+  existing.affinityRolls.skills.athletics=historicalCap;
+  let submitted;
+  h.window.AsteriaFirebase.saveCharacter=async(_id,character)=>{submitted=character;return true;};
+  await h.save();
+  assert.equal(submitted.skills.Athletics.rankName,'Expert');
+  assert.equal(submitted.skills.Archery.rankName,'Initiate');
+  assert.equal(JSON.stringify(submitted.skillProgress.athletics),JSON.stringify(skillProgress));
+  assert.equal(JSON.stringify(submitted.affinityRolls.skills.athletics),JSON.stringify(historicalCap));
+});

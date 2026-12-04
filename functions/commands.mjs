@@ -1,3 +1,4 @@
+import { auditLegacySkillPromotion, correctReviewedLegacySkill } from '../src/state/skillAffinityReconciliation.mjs';
 import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition, skillBookCatalogue } from '../src/state/skillBookModel.mjs';
 import { readSkillBookForCharacter } from '../src/state/skillBookReadingModel.mjs';
@@ -89,6 +90,24 @@ async function requireMerchantStanding(transaction,campaignId,shopId,characterId
   if(!merchantCanAccessStock(stock,standing))
     throw Error('This item requires higher merchant standing. Ask the GM about this special opportunity.');
 }
+function matchingSkillMirrors(shared,personal){
+  return ['skills','selectedSkills','skillProgress','skillAffinities','skillAffinityCorrections'].every(
+    key=>isDeepStrictEqual(shared[key],personal[key])) &&
+    isDeepStrictEqual(shared.character?.skills,personal.character?.skills) &&
+    isDeepStrictEqual(shared.affinityRolls?.skills,personal.affinityRolls?.skills) &&
+    isDeepStrictEqual(shared.character?.affinityRolls?.skills,personal.character?.affinityRolls?.skills);
+}
+
+// Earlier campaign approvals could omit a locked cap that still exists on the owner's sheet.
+function assertSkillAdvancementAllowed(character,personal,skillName,rank){
+  const sharedCap=skillAffinityCap(character,skillName);
+  const privateCap=personal?skillAffinityCap(personal,skillName):null;
+  if(sharedCap!==null && privateCap!==null && sharedCap!==privateCap)
+    throw new Error('Skill Affinity records disagree. Ask the GM to investigate.');
+  const cap=sharedCap??privateCap;
+  if(cap!==null && rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
+}
+
 function liveCharacterRefs(campaignId,characterId){
   return {
     campaign:doc(db,'campaigns',campaignId,'characters',characterId),
@@ -661,6 +680,71 @@ const commands = {
     appendActivity(character,{type:'skill-request-reviewed',message:'GM '+decision+' the request for '+request.skillName+'.'});
     return {request,learned:decision==='approved'?{skill:request.skillName,rankName:'Novice'}:null};
   }),
+  auditLegacySkillRanks: async function(campaignId,characterId){
+    if(!db||!currentUser||!campaignId||!characterId)return {ok:false,error:'Choose a linked character.'};
+    try{
+      const findings=await runTransaction(db,async transaction=>{
+        await requireCampaignGM(transaction,campaignId);
+        const snapshot=await transaction.get(liveCharacterRefs(campaignId,characterId).campaign);
+        if(!snapshot.exists())throw new Error('Character not found.');
+        const sheet=snapshot.data();
+        if(sheet.status && sheet.status!=='linked')throw new Error('Character is no longer linked.');
+        const privateRef=doc(db,'users',sheet.ownerUid,'characters',ownedCharacterSourceId(characterId,sheet));
+        const privateSnapshot=await transaction.get(privateRef);
+        const personal=privateSnapshot.exists()?privateSnapshot.data():null;
+        const verified=personal?.ownerUid===sheet.ownerUid &&
+          (!personal.id||personal.id===privateRef.id) &&
+          (!personal.campaignCharacterIds?.[campaignId]||personal.campaignCharacterIds[campaignId]===characterId);
+        const sharedRows=auditLegacySkillPromotion(sheet),privateRows=verified?auditLegacySkillPromotion(personal):[];
+        const matches=verified && matchingSkillMirrors(sheet,personal);
+        const rows=new Map(privateRows.map(row=>[row.key,row]));
+        for(const row of sharedRows)rows.set(row.key,row);
+        return [...rows.values()].map(row=>{
+          const consistent=matches && privateRows.some(other=>other.key===row.key && other.legacyShape) &&
+            sharedRows.some(other=>other.key===row.key && other.legacyShape);
+          return consistent?{...row,expectedCoreRevision:Number(sheet.coreRevision||0)}:
+            {...row,legacyShape:false,status:'investigate',reason:'Conflicting or incomplete character history. Investigate before correcting.'};
+        });
+      });
+      return {ok:true,findings};
+    }catch(error){return {ok:false,error:error.message||String(error)};}
+  },
+  correctLegacySkillRank: async function(campaignId,characterId,review){
+    if(!db||!currentUser||!campaignId||!characterId)return {ok:false,error:'Choose a linked character.'};
+    try{
+      const result=await runTransaction(db,async transaction=>{
+        await requireCampaignGM(transaction,campaignId);
+        const refs=liveCharacterRefs(campaignId,characterId);
+        const snapshot=await transaction.get(refs.campaign);
+        if(!snapshot.exists())throw new Error('Character not found.');
+        const character={id:characterId,...snapshot.data()};
+        if(character.status && character.status!=='linked')throw new Error('Character is no longer linked.');
+        if(!Number.isSafeInteger(review?.expectedCoreRevision))throw new Error('Audit the character before confirming a correction.');
+        if(!character.ownerUid)throw new Error('Character owner is missing.');
+        const privateRef=doc(db,'users',character.ownerUid,'characters',ownedCharacterSourceId(characterId,character));
+        const privateSnapshot=await transaction.get(privateRef);
+        if(!privateSnapshot.exists()||privateSnapshot.data().ownerUid!==character.ownerUid)
+          throw new Error('Verified private character is unavailable.');
+        const privateCharacter=privateSnapshot.data();
+        const mappedId=privateCharacter.campaignCharacterIds?.[campaignId];
+        if((mappedId && mappedId!==characterId) || (privateCharacter.id && privateCharacter.id!==privateRef.id))
+          throw new Error('Private character linkage disagrees. Investigate before correcting.');
+        if(!matchingSkillMirrors(character,privateCharacter))
+          throw new Error('Character skill mirrors disagree; investigate before correcting.');
+        const correction=correctReviewedLegacySkill(character,review);
+        correctReviewedLegacySkill(privateCharacter,review);
+        const receipt={...correction,reviewedBy:currentUser.uid,reviewedAt:new Date().toISOString()};
+        const revision=Math.max(Number(character.coreRevision||0),Number(privateCharacter.coreRevision||0))+1;
+        for(const [ref,row] of [[refs.campaign,character],[privateRef,privateCharacter]]){
+          transaction.update(ref,{skillProgress:row.skillProgress,
+            skillAffinityCorrections:[...(row.skillAffinityCorrections||[]),receipt],
+            coreRevision:revision,updatedAt:serverTimestamp()});
+        }
+        return receipt;
+      });
+      return {ok:true,correction:result};
+    }catch(error){return {ok:false,error:error.message||String(error)};}
+  },
   grantNewSkill: (campaignId,characterId,skillId)=>gmSkillAction(campaignId,characterId,async({character,transaction})=>{
     await requireCampaignGM(transaction,campaignId);
     const skill=resolveCanonicalSkill(context.catalog||[],skillId);
@@ -715,9 +799,7 @@ const commands = {
         const rankName=SKILL_RANKS[rank-1];
         const rule=trainingRequirements(rankName,mode);
         if(!rule)throw new Error('Training rules for this rank and method are not defined.');
-        const affinityCap=skillAffinityCap(character,skillName);
-        if(affinityCap!==null&&rank>=affinityCap)
-          throw new Error('Skill Affinity prevents further advancement.');
+        assertSkillAdvancementAllowed(character,refs.privateData,skillName,rank);
         if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
         if(mode==='teacher'){
           if(typeof teacherCharacterId!=='string'||teacherCharacterId===characterId||!teacherCharacterId)
@@ -1167,6 +1249,13 @@ const commands = {
           }else{
             trustedBook=skillBookCatalogue([skill]).find(book=>book.id===bookId);
             if(!trustedBook)throw new Error('Skill Book is missing from the trusted catalogue.');
+          }
+          const skillName=skill.title||skill.name;
+          const owned=ownedSkillRecord(character,skillName);
+          if(owned){
+            const progress=character.skillProgress?.[liveSlug(skillName)]||{};
+            const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
+            assertSkillAdvancementAllowed(character,refs.privateData,skillName,rank);
           }
           character.inventory=inventory;
           const result=readSkillBookForCharacter(character,item,skill,trustedBook);

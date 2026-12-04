@@ -2541,7 +2541,7 @@ function v1722RenderDashboardEquipment(){
     weapons.innerHTML=slots.map(card).join('');
   }
 }
-const ASTERIA_SKILL_RANK_NAMES=['Novice','Initiate','Apprentice','Journeyman','Adept','Master','Grandmaster'];
+const ASTERIA_SKILL_RANK_NAMES=['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster'];
 function skillRankName(rank){
   const n=Math.max(1,Math.min(ASTERIA_SKILL_RANK_NAMES.length,Number(rank)||1));
   return ASTERIA_SKILL_RANK_NAMES[n-1];
@@ -2566,9 +2566,17 @@ function skillCompendiumEntry(name){
   })||null;
 }
 function skillRankNumber(value){
-  if(Number.isFinite(Number(value))) return Math.max(1,Math.min(7,Number(value)));
+  if(Number.isFinite(Number(value))) return Math.max(1,Math.min(ASTERIA_SKILL_RANK_NAMES.length,Number(value)));
   const index=ASTERIA_SKILL_RANK_NAMES.findIndex(rank=>rank.toLowerCase()===String(value||'').toLowerCase());
   return index>=0?index+1:1;
+}
+function savedLegacySkillRank(value,namedRank){
+  const named=ASTERIA_SKILL_RANK_NAMES.findIndex(rank=>rank.toLowerCase()===String(namedRank||'').toLowerCase());
+  if(named>=0)return named+1;
+  const n=Number(value);
+  if(n===6)return 7;
+  if(n===7)return 8;
+  return skillRankNumber(value);
 }
 function skillAffinityRecord(character,name){
   const key=skillSlug(name);
@@ -2583,14 +2591,16 @@ function selectedCharacterSkills(character){
   return rows.filter(skill=>skill.name).map(skill=>{
     const entry=skillCompendiumEntry(skill.name);
     const affinity=skillAffinityRecord(character,skill.name);
-    const affinityRank=skillRankNumber(affinity?.rank);
-    const savedRank=skillRankNumber(skill.rank||skill.level||skill.rankName);
-    const rank=Math.max(savedRank,affinityRank);
+    const progress=character?.skillProgress?.[skillSlug(skill.name)]||{};
+    const rank=savedLegacySkillRank(progress.rank??skill.rank??skill.level??1,progress.rankName||skill.rankName);
+    const capIndex=ASTERIA_SKILL_RANK_NAMES.findIndex(value=>value.toLowerCase()===String(affinity?.rank||'').toLowerCase());
+    const maximumRank=affinity?.locked&&affinity.value!==''&&affinity.value!=null&&capIndex>=0?capIndex+1:null;
     return {
       ...skill,
       name:skill.name,
       rank,
       rankName:skillRankName(rank),
+      maximumRank,
       category:entry?.metadata?.category||entry?.category||entry?.filters?.category||skill.category||'Skill',
       summary:entry?.metadata?.summary||entry?.summary||skill.summary||'Open the Skill Compendium entry for full rules.',
       entry
@@ -2605,20 +2615,13 @@ function skillTechniqueMarkdown(entry,rankName){
   return match?.[1]?.trim()||'Detailed techniques for this rank are coming soon.';
 }
 function ensureSkillProgress(character,skill){
-  character.skillProgress=character.skillProgress||{};
-  const key=skillSlug(skill.name);
-  const existing=character.skillProgress[key]||{};
-  const rank=Math.max(skill.rank||1,skillRankNumber(existing.rank||existing.rankName));
-  const target=rank>=7?0:rank*5;
-  character.skillProgress[key]={
-    name:skill.name,
-    rank,
-    rankName:skillRankName(rank),
-    successes:Math.max(0,Number(existing.successes||0)),
-    target,
-    updatedAt:existing.updatedAt||''
-  };
-  return character.skillProgress[key];
+  // Legacy views are read-only projections. Rendering must never initialise,
+  // promote or replace authoritative skill progress.
+  const existing=character?.skillProgress?.[skillSlug(skill.name)]||{};
+  const rank=savedLegacySkillRank(existing.rank??skill.rank??1,existing.rankName||skill.rankName);
+  const target=rank>=ASTERIA_SKILL_RANK_NAMES.length||skill.maximumRank!=null&&rank>=skill.maximumRank?0:3;
+  return {...existing,name:skill.name,rank,rankName:skillRankName(rank),
+    successes:Math.max(0,Number(existing.training?.successes??existing.successes??0)),target};
 }
 function skillCardMarkup(skill,character,compact=false){
   const progress=ensureSkillProgress(character,skill);
@@ -2631,7 +2634,7 @@ function skillCardMarkup(skill,character,compact=false){
     <div class="skill-card-copy"><b>${escapeHtml(skill.name)}</b><span>${escapeHtml(rankName)}</span><small>${escapeHtml(skill.category)}</small></div>
     <div class="skill-success-meter" title="${progress.target?`${progress.successes} of ${progress.target} successful checks`:'Maximum rank'}"><i style="width:${meter}%"></i></div>
     <div class="skill-card-actions">
-      <button type="button" onclick="recordSkillSuccess(decodeURIComponent('${encoded}'))" ${progress.rank>=7?'disabled':''}>Successful</button>
+      <button type="button" onclick="recordSkillSuccess(decodeURIComponent('${encoded}'))">Open Training</button>
       <button type="button" onclick="openDashboardSkillTechniques(decodeURIComponent('${encoded}'))">Techniques</button>
     </div>
   </article>`;
@@ -2644,45 +2647,16 @@ function renderDashboardSkills(id=currentPlayerId?.()){
   if(host) host.innerHTML=`<h3>Skills</h3><div class="dashboard-skill-card-list">${skills.length?skills.map(skill=>skillCardMarkup(skill,c,true)).join(''):'<p class="muted">No starting skills were selected for this character.</p>'}</div>`;
   const tab=document.getElementById('skillsTabDock');
   if(tab) tab.innerHTML=`<section class="card character-skills-workspace">
-    <div class="section-head"><div><h3>Character Skills</h3><p class="muted">Record successful checks to advance each selected skill. Techniques shown are read from the Skill Compendium.</p></div><span class="pill">${skills.length} Selected</span></div>
+    <div class="section-head"><div><h3>Character Skills</h3><p class="muted">Open the live character dashboard for server-authoritative skill training.</p></div><span class="pill">${skills.length} Selected</span></div>
     <div class="character-skill-gallery">${skills.length?skills.map(skill=>skillCardMarkup(skill,c)).join(''):'<p class="muted">No selected skills are linked to this character yet.</p>'}</div>
   </section>`;
 }
-window.recordSkillSuccess=function(name){
+window.recordSkillSuccess=function(){
   const id=currentPlayerId?.();
-  const character=chars?.[id];
-  const skill=selectedCharacterSkills(character).find(item=>skillSlug(item.name)===skillSlug(name));
-  if(!character||!skill)return toast?.('This skill is not linked to the active character.');
-  const progress=ensureSkillProgress(character,skill);
-  if(progress.rank>=7)return toast?.(`${skill.name} is already Grandmaster rank.`);
-  progress.successes+=1;
-  progress.updatedAt=new Date().toISOString();
-  let rankedUp=false;
-  if(progress.successes>=progress.target){
-    progress.rank=Math.min(7,progress.rank+1);
-    progress.rankName=skillRankName(progress.rank);
-    progress.successes=0;
-    progress.target=progress.rank>=7?0:progress.rank*5;
-    rankedUp=true;
-    if(Array.isArray(character.skills)){
-      const stored=character.skills.find(item=>typeof item==='object'&&skillSlug(item.name||item.title)===skillSlug(name));
-      if(stored){stored.rank=progress.rank;stored.rankName=progress.rankName;}
-    }else{
-      character.skills=character.skills||{};
-      character.skills[skill.name]=progress.rank;
-    }
+  if(window.AsteriaReactMigration?.openCurrentCharacter){
+    return window.AsteriaReactMigration.openCurrentCharacter(id);
   }
-  saveAsteriaState?.();
-  saveAccountState?.();
-  syncAfterResourceChange?.(id);
-  const user=window.AsteriaFirebase?.getUser?.();
-  if(!character.ownerUid||character.ownerUid===user?.uid) window.AsteriaFirebase?.saveCharacter?.(id,character);
-  window.AsteriaDataSync?.scheduleSave?.('skill-success');
-  renderDashboardSkills(id);
-  if(rankedUp){
-    asteriaNotify?.({level:'medium',title:`${skill.name} Ranked Up`,message:`${character.name} reached ${progress.rankName}.`,type:'level',sound:'level',targetPlayer:id});
-    toast?.(`${skill.name} advanced to ${progress.rankName}.`);
-  }else toast?.(`${skill.name}: successful check ${progress.successes}/${progress.target}.`);
+  toast?.('Open the live character dashboard to use skill training.');
 };
 window.openDashboardSkillTechniques=function(name){
   const id=currentPlayerId?.();
