@@ -90,7 +90,11 @@ test('Phase 5.2 Chromium acceptance', { timeout: 180000 }, async t => {
       assert.equal(await page.locator('.asteria-dice-window-history-list li').count(), 0);
       await page.getByRole('button', { name: 'Close roll history' }).click();
       await requireSettled(page, 20);
-      assert.deepEqual((await state(page)).completions.map(row => row.resultVisible), [false]);
+      const firstRoll = await state(page);
+      assert.deepEqual(firstRoll.completions.map(row => row.resultVisible), [false]);
+      // The recording stores each body's consecutive rest steps at offset 13.
+      assert.ok(firstRoll.recordings.at(-1).last.every(body => body[13] >= 10),
+        'predict the visible faces only after both dice have stayed at rest');
       await hideResult(page);
 
       const initial = await state(page);

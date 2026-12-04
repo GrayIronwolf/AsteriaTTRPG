@@ -83,6 +83,7 @@ test('throw starts at the hand with directional velocity and spin and collides w
   const launch = { position: { x: -3, y: .8, z: 0 }, quaternion: new CANNON.Quaternion(),
     vx: 16, vz: 0, grabbedIsFirst: true };
   applyHandLaunch(thrown, launch, outline);
+  assert.equal(thrown.body.modelDie, true);
   assert.equal(thrown.body.position.x, -3);
   assert.equal(thrown.body.velocity.x, 16);
   assert.ok(thrown.body.angularVelocity.z < 0);

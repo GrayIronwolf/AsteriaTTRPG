@@ -69,6 +69,8 @@ export function handRollGroup(dice, grabbed) {
 
 export function applyHandLaunch(die, launch, outline) {
   const { body, mesh } = die;
+  // Hand launches replace the tray launch hook. Use the same sustained-rest rule.
+  body.modelDie = true;
   const { position, quaternion, vx, vz, grabbedIsFirst } = launch;
   const speed = Math.hypot(vx, vz);
   const margin = body.boundingRadius + outline.thickness / 2 + .015;
