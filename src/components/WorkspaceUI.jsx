@@ -161,12 +161,14 @@ export function LoadingSkeleton({ label = 'Loading content', lines = 3 }) {
   return <div className="react-loading-state" role="status" aria-label={label}>{Array.from({ length:Math.max(1, lines) }, (_, index) => <span key={index} />)}</div>;
 }
 
-export function Modal({ title, eyebrow, onClose, children, busy = false, footer }) {
+export function Modal({ title, eyebrow, onClose, children, busy = false, footer, queuedWindows = [], dismissible = true }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const returnFocusRef = useRef(null);
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
+  const dismissibleRef = useRef(dismissible);
+  dismissibleRef.current = dismissible;
   closeRef.current = onClose;
   busyRef.current = busy;
   useEffect(() => {
@@ -174,15 +176,16 @@ export function Modal({ title, eyebrow, onClose, children, busy = false, footer 
     const dialog = dialogRef.current;
     dialog?.focus();
     const keydown = event => {
-      if(event.key === 'Escape' && !busyRef.current) closeRef.current?.();
+      if(event.key === 'Escape' && !busyRef.current && dismissibleRef.current) closeRef.current?.();
       trapDialogTab(event, dialog, document.activeElement);
     };
     document.addEventListener('keydown', keydown);
     return () => { document.removeEventListener('keydown', keydown); returnFocusRef.current?.focus?.(); };
   }, []);
-  const modal = <div className="react-modal-backdrop" role="presentation" onMouseDown={event => { if(event.target === event.currentTarget && !busy) onClose?.(); }}>
-    <section ref={dialogRef} tabIndex="-1" className="react-modal asteria-react-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy}>
-      <header><div>{eyebrow ? <p className="react-eyebrow">{eyebrow}</p> : null}<h2 id={titleId}>{title}</h2></div><button type="button" className="react-icon-button" onClick={onClose} disabled={busy} aria-label="Close dialog"><AsteriaIcon name="close" /></button></header>
+  const modal = <div className="react-modal-backdrop" role="presentation" onMouseDown={event => { if(event.target === event.currentTarget && !busy && dismissible) onClose?.(); }}>
+    {queuedWindows.length?<div className="asteria-notification-backstack" aria-hidden="true" inert="">{queuedWindows.slice(0,3).map((entry,index)=><div className="react-modal asteria-react-panel asteria-notification-backcard" key={entry.id} style={{'--notification-depth':index+1,zIndex:3-index}}><header><div><p className="react-eyebrow">Queued notification</p><h2>{entry.title}</h2></div></header><div className="react-modal-body"><p>{entry.summary}</p></div></div>)}</div>:null}
+    <section ref={dialogRef} tabIndex="-1" className={"react-modal asteria-react-panel"+(queuedWindows.length?" asteria-notification-foreground":"")} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy}>
+      <header><div>{eyebrow ? <p className="react-eyebrow">{eyebrow}</p> : null}<h2 id={titleId}>{title}</h2></div><button type="button" className="react-icon-button" onClick={onClose} disabled={busy||!dismissible} aria-label="Close dialog"><AsteriaIcon name="close" /></button></header>
       <div className="react-modal-body">{children}</div>
       {footer ? <footer>{footer}</footer> : null}
     </section>
