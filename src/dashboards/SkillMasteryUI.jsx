@@ -1,3 +1,4 @@
+import {techniqueUsageRules,techniqueUsageDisplay} from '../state/skillTechniqueModel.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { Modal } from '../components/WorkspaceUI.jsx';
@@ -131,6 +132,10 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
   const techniqueKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const techniqueOption=techniqueCombat?.options?.find(option=>option.kind==='technique'&&option.id.startsWith('technique:'+techniqueKey(skill.name)+':')&&option.rank===rank[0]&&techniqueKey(option.name)===techniqueKey(techniqueName));
+  const usageId=techniqueOption?.id||'technique:'+techniqueKey(skill.name)+':'+(technique?.id||techniqueKey(techniqueName));
+  const usage=skill.techniqueUsage?.[usageId];
+  let usageDisplay=null;
+  try{if(techniqueOption)usageDisplay=techniqueUsageDisplay(usage,techniqueUsageRules(techniqueOption.fields),{encounter:techniqueCombat?.encounter,sessionId:techniqueCombat?.sessionId});}catch{}
   const techniqueProblem=techniqueCombat?.unavailable||techniqueOption?.blocked||(!techniqueCombat?.active?'Non-combat technique activation is not yet available.':!techniqueOption?'Technique requires GM adjudication; no executable combat action is defined.':'');
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
@@ -152,6 +157,10 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
           <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{skillText(techniqueName)}</b><p>{skillText(techniqueText)}</p></> :skill.techniqueSelectionUnavailable===rank[0]?'No techniques have been defined for this rank in the canonical skill catalog.':'No selected technique is recorded for this rank.'}</div>
           {techniqueName&&techniqueCombat?<div className="asteria-mastery-actions">
             <button type="button" className="primary" disabled={Boolean(techniqueProblem)||!techniqueOption} onClick={()=>techniqueCombat.review(techniqueOption)}>Use Technique</button>
+            {usage?<p>Recorded uses: {usage.count||0}{usage.reset?' · '+usage.reset.replaceAll('-',' '):''}</p>:null}
+            {usageDisplay?.remaining!=null?<p>Remaining uses: {usageDisplay.remaining}</p>:null}
+            {Number(usage?.readyAt||0)>Date.now()?<p>Time cooldown active until {new Date(usage.readyAt).toLocaleTimeString()}</p>:null}
+            {usageDisplay?.readyRound!=null?<p>Available in round {usageDisplay.readyRound}</p>:null}
             {techniqueProblem?<p role="status">{techniqueProblem}</p>:null}
           </div>:null}
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
