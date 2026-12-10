@@ -146,10 +146,21 @@ test('membership, linkage and GM authorisation cannot be bypassed',async()=>{
   db.store.get('campaigns/campaign/characters/a').ownerUid='eve';
   await assert.rejects(create(db),/not linked/);
 });
-test('legacy numeric skill ranks require a GM-approved named conversion',async()=>{
+test('recognized historical skill ranks use shared conversion and cannot be overridden',async()=>{
   const db=fixture();
-  db.store.get('campaigns/campaign/characters/a').skills=[{name:'Stealth',rank:4,primaryStat:'dexterity'}];
-  await assert.rejects(create(db),/legacy numeric rank/);
+  const character=db.store.get('campaigns/campaign/characters/a');
+  character.skills=[{name:'Stealth',rank:4,primaryStat:'dexterity'}];
+  const before=structuredClone(character.skills);
+  const converted=await create(db);
+  assert.equal(row(db,converted.id).modifierTotal,4);
+  const attempted=await create(db,{rankOverride:'Expert'});
+  assert.equal(row(db,attempted.id).modifierTotal,4);
+  assert.deepEqual(character.skills,before);
+});
+test('unresolved historical skill ranks require a GM-approved named conversion',async()=>{
+  const db=fixture();
+  db.store.get('campaigns/campaign/characters/a').skills=[{name:'Stealth',rank:'Unknown',primaryStat:'dexterity'}];
+  await assert.rejects(create(db),/GM review/);
   const approved=await create(db,{rankOverride:'Expert'});
   assert.equal(row(db,approved.id).modifierTotal,6);
 });
