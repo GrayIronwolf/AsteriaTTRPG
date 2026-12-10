@@ -24,7 +24,10 @@ import { normalizeDashboardPreferences } from '../state/liveWorkspaceModel.mjs';
 import { resourcePair, soulDamageValue, soulHealingCap } from '../state/specialDamageModel.mjs';
 import { useArmourClass } from '../systems/armour/useArmourClass.js';
 import { equipmentSlotIdentity, liveQuickSlots, inventoryRecoveryProblem } from '../state/inventoryQuickActions.mjs';
-import { characterClasses, inventoryItems, knownSpells, quests as selectQuests, unlockedClassTalents } from './characterWorkspaceData.js';
+import { characterClasses, inventoryItems, knownSpells, selectedSkills, quests as selectQuests, unlockedClassTalents } from './characterWorkspaceData.js';
+import { MasterySkillCard, MasterySkillWindow } from './SkillMasteryUI.jsx';
+import { universalSkillPreview } from '../state/universalCheckModel.mjs';
+import '../styles/skill-mastery.css';
 import { openDashboardQuests } from '../state/gameplayIntegrationView.mjs';
 
 function values(value) {
@@ -264,11 +267,20 @@ function SpellSummary({ campaignId, character, spells, editable, busy, onNavigat
 }
 
 function SelectorHeading({combat}) {return <div className="combat-selector-close"><p>Select an action to review, or double-click to spend its AP.</p><button autoFocus onClick={()=>combat.setSelector('')}>Close · Esc</button></div>;}
-function SkillsSummary({ skills, onNavigate, style, combat }) {
+function SkillsSummary({ skills, character, campaignId, clock, onNavigate, style, combat }) {
+  const [selected,setSelected]=useState(null);
+  const [opened,setOpened]=useState(null);
+  const [query,setQuery]=useState('');
+  const [category,setCategory]=useState('All');
+  useEffect(()=>{setSelected(null);setOpened(null);setQuery('');setCategory('All');},[campaignId,character.id]);
+  const categories=['All',...new Set(skills.map(skill=>skill.category).filter(Boolean))];
+  const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&[skill.name,skill.rankName,skill.category].join(' ').toLowerCase().includes(query.toLowerCase()));
+  const openedSkill=skills.find(skill=>skill.id===opened);
   const expanded=['skill','technique'].includes(combat?.selector);
   return <DashboardPanel icon="skills" title={combat?.selector==='technique'?'Skill Techniques':'Skills'} compact className={`react-overview-skills ${expanded?'combat-selector-open':''}`} style={style}>
     {expanded?<><SelectorHeading combat={combat}/><div className="react-dashboard-skill-grid">{combat.options.filter(option=>option.kind===combat.selector).map(option=><CombatActionButton className="combat-selection-card" key={option.id} combat={combat} option={option}><b>{option.name}</b><small>{option.ap} AP · {costText(option.costs)}</small></CombatActionButton>)}{!combat.options.some(option=>option.kind===combat.selector)?<p>No learned techniques with defined rules are recorded.</p>:null}</div></>:null}
-    {skills.length ? <div className="react-dashboard-skill-grid">{skills.slice(0, 8).map((skill, index) => { const entry = record(skill); return <button key={entry.id || entry.name || index} type="button" onClick={() => onNavigate('skills')}><AsteriaIcon name="skills" /><span><b>{entry.name || entry.title}</b><small>{entry.rankName || entry.rank || 'Novice'}</small></span></button>; })}</div> : <DashboardEmpty title="No Selected Skills" description="Starting skills selected in the Character Forge will appear here." actionLabel="Open Skills" onAction={() => onNavigate('skills')} />}
+    {!expanded&&skills.length?<><div className="asteria-dashboard-skill-filters"><input type="search" aria-label="Search skills" placeholder="Search skills" value={query} onChange={event=>setQuery(event.target.value)}/><select aria-label="Filter skills by category" value={category} onChange={event=>setCategory(event.target.value)}>{categories.map(value=><option key={value}>{value}</option>)}</select><button type="button" onClick={()=>onNavigate('skills')}>Open Skills</button></div><div className="asteria-mastery-gallery asteria-dashboard-mastery-gallery">{visible.map(skill=><MasterySkillCard key={skill.id} skill={skill} selected={selected===skill.id} checkPreview={universalSkillPreview(character,skill,clock)} onSelect={()=>setSelected(skill.id)} onOpen={()=>{setSelected(skill.id);setOpened(skill.id);}}/>)}</div>{!visible.length?<p role="status">No matching skills.</p>:null}</>:!expanded?<DashboardEmpty title="No Selected Skills" description="Starting skills selected in the Character Forge will appear here." actionLabel="Open Skills" onAction={()=>onNavigate('skills')}/>:null}
+    {openedSkill&&!expanded?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setOpened(null)} trainingUnavailable="Open the Skills tab to train or choose techniques."/>:null}
   </DashboardPanel>;
 }
 
@@ -332,7 +344,7 @@ export function PlayerDashboardOverview({ campaignId, campaign, character, chara
   const {message,busy,run}=useAsyncAction();
   const talents = unlockedClassTalents(character);
   const spells = knownSpells(character);
-  const skills = values(character.skills || character.selectedSkills).map(record);
+  const skills = selectedSkills(character);
   // Resource/condition clocks can refresh the reconciled character every second.
   // Layout preferences are independent of that clock: reuse the normalized
   // panel settings unless their saved Firestore preference data actually changes.
@@ -362,7 +374,7 @@ export function PlayerDashboardOverview({ campaignId, campaign, character, chara
       case 'quick':return <QuickItemsPanel campaignId={campaignId} character={character} editable={abilityEditable} combat={combat} busy={busy} onNavigate={onNavigate} run={run}/>;
       case 'talents':return <TalentSummary key={character.id} combat={combat} talents={talents} campaignId={campaignId} character={character} characters={characters} clock={clock} editable={abilityEditable} onNavigate={onNavigate}/>;
       case 'spells':return <SpellSummary combat={combat} campaignId={campaignId} character={character} spells={spells} editable={abilityEditable} busy={busy} onNavigate={onNavigate} run={run}/>;
-      case 'skills':return <SkillsSummary combat={combat} skills={skills} onNavigate={onNavigate}/>;
+      case 'skills':return <SkillsSummary key={campaignId+':'+character.id} combat={combat} skills={skills} character={character} campaignId={campaignId} clock={clock} onNavigate={onNavigate}/>;
       case 'conditions':return <ConditionsPanel campaignId={campaignId} character={character} isGM={isGM} editable={abilityEditable} online={abilityEditable} clock={clock}/>;
       case 'effects':return <EffectsSummary character={character} clock={clock}/>;
       case 'specialDamage':return <SpecialDamagePanel character={character}/>;
