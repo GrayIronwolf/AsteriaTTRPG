@@ -72,3 +72,15 @@ test('M7.2.1: shared mastery card renders canonical artwork instead of keyword i
   assert.match(source,/skillEmblemArtwork\(skill\)/);
   assert.doesNotMatch(source,/symbolForSkill/);
 });
+
+test('M7.2.2: shared skill card retains the approved frame and modifier structure',()=>{
+  const source=readFileSync(new URL('../src/dashboards/SkillMasteryUI.jsx',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../src/styles/skill-mastery.css',import.meta.url),'utf8');
+  for(const name of ['asteria-mastery-frame','mastery-frame-edge','mastery-frame-inset','mastery-frame-line','mastery-corner-bezels','asteria-mastery-name','asteria-mastery-rank-name','asteria-mastery-divider','asteria-mastery-modifier']){
+    assert.ok(source.includes(name),name);
+    assert.ok(css.includes('.'+name),name);
+  }
+  assert.match(css,/aspect-ratio:\s*7\s*\/\s*10/);
+  assert.match(source,/rankIndex\(skill\.rankName\)/);
+  assert.match(source,/<SkillEmblem skill=\{skill\}\/>/);
+});
