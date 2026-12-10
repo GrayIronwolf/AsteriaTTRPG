@@ -102,7 +102,7 @@ export function ItemDetailModal({ campaignId, character, item, editable, onClose
     const result = await operation();
     setMessage(resultText(result, success));
     setBusy(false);
-    if (result?.ok) onAction?.();
+    if (result?.ok) onAction?.(result);
   };
   return <Modal
     title={item.name}
@@ -588,7 +588,7 @@ function PartyInventoryPanel({ character, characters, items, editable, dragged, 
   </aside>;
 }
 
-export function InventoryWorkspace({ campaignId, character, characters, ecosystem, editable:sessionEditable, events=[], partyLoot={}, combat, online=true }) {
+export function InventoryWorkspace({ campaignId, character, characters, ecosystem, editable:sessionEditable, events=[], partyLoot={}, combat, online=true, onSkillBookAdvance }) {
   const editable=Boolean(sessionEditable&&online&&!combat?.active);
   const [selectedStorage, setSelectedStorage] = useState('');
   const [details, setDetails] = useState(null);
@@ -734,7 +734,7 @@ export function InventoryWorkspace({ campaignId, character, characters, ecosyste
     </div>
     <p className="react-action-message" role="status" aria-live="polite">{message}</p>
     {pendingUse&&!combat?.active?<Modal title={'Use '+(currentUse?.name||pendingUse.name)+'?'} eyebrow="Inventory Quick Action" busy={busy} onClose={()=>setPendingUse(null)} footer={<div className="react-modal-actions"><button type="button" disabled={busy} onClick={()=>setPendingUse(null)}>Cancel</button><button type="button" className="primary" disabled={!editable||busy||Boolean(useProblem)} onClick={async()=>{if(!editable||busy||useProblem)return;const result=await run(()=>firebaseService.updateInventory(campaignId,character.id,{type:'use',itemId:pendingUse.id,expectedCoreRevision:Number(character.coreRevision||0)}),'Used '+pendingUse.name+'.');if(result?.ok)setPendingUse(null);}}>Confirm Use</button></div>}><p>Use one {pendingUse.name}. This may consume an item and update your character's resources.</p>{useProblem?<p role="status">{useProblem}</p>:null}</Modal>:null}
-    {details ? <ItemDetailModal campaignId={campaignId} character={character} item={items.find(row=>row.id===details.id)||details} editable={editable&&!busy&&Boolean(items.some(row=>row.id===details.id))} onClose={() => setDetails(null)} onAction={() => setDetails(null)} /> : null}
+    {details ? <ItemDetailModal campaignId={campaignId} character={character} item={items.find(row=>row.id===details.id)||details} editable={editable&&!busy&&Boolean(items.some(row=>row.id===details.id))} onClose={() => setDetails(null)} onAction={result => {setDetails(null);if(result?.reading?.kind==='advance')onSkillBookAdvance?.(result.reading);}} /> : null}
     {offer ? <SendPlayerItemModal key={`${offer.target.id}-${offer.item.id}-${offer.mode}`} campaignId={campaignId} character={character} target={offer.target} item={offer.item} mode={offer.mode} editable={editable} onClose={() => { setOffer(null); setDragged(null); }} /> : null}
     {custom&&editable ? <CustomItemModal campaignId={campaignId} character={character} storageId={activeStorage} onClose={() => setCustom(false)} /> : null}
   </div>;
