@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { skillEmblemArtwork } from '../art/skillEmblems.mjs';
@@ -83,8 +84,25 @@ function skillText(value) {
     .replace(/^\s*---+\s*$/gm,'').replace(/\*\*(.+?)\*\*/g,'$1')
     .replace(/^[*-] /gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable=''}) {
+export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null}) {
   const [overview,setOverview]=useState('');
+  const [intent,setIntent]=useState('');
+  const [requestStatus,setRequestStatus]=useState('');
+  const [requestBusy,setRequestBusy]=useState(false);
+  const requestLock=useRef(false),receipt=useRef(null);
+  const requestSkill=async()=>{
+    if(!requestContext?.editable||activationUnavailable||skill.requiresReview||requestLock.current||requestStatus==='Skill request sent to GM.')return;
+    requestLock.current=true;setRequestBusy(true);setRequestStatus('');
+    const payload={campaignId:requestContext.campaignId,characterId:requestContext.characterId,action:'request-skill',skill:skill.name,description:intent.trim()};
+    const fingerprint=JSON.stringify(payload);
+    if(receipt.current?.fingerprint!==fingerprint)receipt.current={fingerprint,operationId:crypto.randomUUID()};
+    try{
+      const result=await firebaseService.universalCheckAction({...payload,operationId:receipt.current.operationId});
+      if(!result?.ok)throw Error(result?.error||'Skill request failed.');
+      setRequestStatus('Skill request sent to GM.');
+    }catch(error){setRequestStatus(error.message||'Skill request failed. Retry to send the same request.');}
+    finally{requestLock.current=false;setRequestBusy(false);}
+  };
   const [loadError,setLoadError]=useState('');
   useEffect(()=>{
     if(!skill.catalogId||!window.AsteriaContent) return;
@@ -138,7 +156,11 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
         {skill.training.exhausted?' Start a new training cycle.':''}
       </p>:null}
-      {onActivate?<div className="asteria-mastery-actions"><button type="button" className="primary" disabled={Boolean(activationUnavailable)||skill.requiresReview} onClick={onActivate}>Use Skill in Combat</button>{activationUnavailable?<p role="status">{activationUnavailable}</p>:null}</div>:null}
+      {onActivate||requestContext?<div className="asteria-mastery-actions">
+        {requestContext?<label>What are you attempting? <textarea maxLength={500} value={intent} disabled={Boolean(activationUnavailable)||requestBusy||requestStatus==='Skill request sent to GM.'} onChange={event=>setIntent(event.target.value)}/></label>:null}
+        <button type="button" className="primary" disabled={!atCurrentRank||Boolean(activationUnavailable)||requestBusy||requestStatus==='Skill request sent to GM.'} onClick={onActivate||requestSkill}>{requestBusy?'Sending…':onActivate?'Use Skill in Combat':'Request Skill Use'}</button>
+        {activationUnavailable||requestStatus?<p role="status">{activationUnavailable||requestStatus}</p>:null}
+      </div>:null}
       {atCurrentRank?<div className="asteria-mastery-actions">
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('self')}>Self Training</button>
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
