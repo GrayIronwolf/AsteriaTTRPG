@@ -1,5 +1,6 @@
 import {earnedSkillRank} from '../src/state/skillProgressionModel.mjs';
-import {combatRestriction} from '../src/state/combatRules.mjs';
+import {applyResourceChanges} from '../src/state/resourceEngine.mjs';
+import {combatRestriction,skillResourceCosts} from '../src/state/combatRules.mjs';
 import {createHash,randomInt,randomUUID} from 'node:crypto';
 import {resolveUniversalCheckContext} from './universalCheckContext.mjs';
 import {isCampaignGM,isCampaignMember,isLinkedCharacter,readCampaignMember} from './characterPermissions.mjs';
@@ -53,7 +54,7 @@ function validateCreate(input){
   return {ids,requiredSuccesses};
 }
 const resultSummary=row=>({id:row.id,result:row.result||null});
-export async function universalCheckAction(db,uid,input,stamp=()=>new Date()){
+export async function universalCheckAction(db,uid,input,stamp=()=>new Date(),catalog=[]){
   ensure(uid&&identifier(input?.campaignId),'Invalid campaign or sign-in.');
   const campaignId=input.campaignId,action=input.action;
   ensure(['create','request-skill','approve-skill','submit','cancel','acknowledge','override','reroll','resend'].includes(action),'Unknown check action.');
@@ -185,7 +186,28 @@ export async function universalCheckAction(db,uid,input,stamp=()=>new Date()){
           const resolved=earnedSkillRank(character,row.skill);
           ensure(resolved.owned&&!resolved.requiresReview,'Skill ownership or earned rank requires review.');
           const modifier=universalAutomaticModifiers(character,{type:'skill',skill:row.skill,characteristic:input.characteristic||resolved.owned.primaryStat||resolved.owned.characteristic||resolved.owned.stat});
-          tx.update(ref,{gmUid:uid,status:'pending',dc:input.dc,characteristic:modifier.characteristic,modifiers:modifier.entries,modifierTotal:modifier.total,advantage:modifier.advantage,disadvantage:modifier.disadvantage,advantageSources:modifier.advantageSources,updatedAt:stamp()});
+          const skillKey=value=>String(value||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
+          const sources=catalog.filter(entry=>String(entry.type).toLowerCase()==='skill'&&((resolved.owned.id&&entry.id===resolved.owned.id)||skillKey(entry.title||entry.name)===skillKey(row.skill)));
+          ensure(sources.length===1,'Canonical skill definition requires GM review.');
+          const costs=skillResourceCosts(sources[0]);
+          const paid=applyResourceChanges(character,{costs});
+          if(Object.keys(costs).length){
+            const privateId=character.sourceCharacterId||row.characterId;
+            ensure(identifier(privateId),'Invalid private character link.');
+            const privateRef=db.doc('users/'+row.ownerUid+'/characters/'+privateId);
+            const privateSnap=await tx.get(privateRef);
+            ensure(privateSnap.exists,'Private character sheet missing; repair the link before paying skill costs.');
+            const personal=privateSnap.data();
+            ensure(!personal.ownerUid||personal.ownerUid===row.ownerUid,'Private character ownership mismatch.');
+            const patch={coreRevision:Number(character.coreRevision||0)+1,updatedAt:stamp()};
+            for(const key of Object.keys(costs)){
+              ensure(JSON.stringify(personal[key])===JSON.stringify(character[key]),'Character resources are not synchronized. Reconcile before approval.');
+              patch[key]=paid[key];
+            }
+            tx.update(snap.ref||db.doc('campaigns/'+campaignId+'/characters/'+row.characterId),patch);
+            tx.update(privateRef,patch);
+          }
+          tx.update(ref,{resourceCosts:costs,resourcePaid:true,gmUid:uid,status:'pending',dc:input.dc,characteristic:modifier.characteristic,modifiers:modifier.entries,modifierTotal:modifier.total,advantage:modifier.advantage,disadvantage:modifier.disadvantage,advantageSources:modifier.advantageSources,updatedAt:stamp()});
         }else if(action==='resend'){
           ensure(row.status==='pending','Only pending checks can be resent.');
           tx.update(ref,{notificationRevision:(row.notificationRevision||0)+1,updatedAt:stamp()});
