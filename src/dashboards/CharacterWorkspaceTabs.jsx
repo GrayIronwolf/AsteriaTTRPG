@@ -168,7 +168,7 @@ export function CharacterTab({ campaignId, character, editable }) {
 
 export { TalentsTab } from './ClassTalentTree.jsx';
 
-export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[], bookAdvance=null, onBookAdvanceConsumed, notificationHost=null, resolvedSkills }) {
+export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[], bookAdvance=null, onBookAdvanceConsumed, notificationHost=null, resolvedSkills, combat }) {
   const skills=resolvedSkills ?? selectedSkills(character);
   const [details,setDetails]=useState(null);
   const [query,setQuery]=useState('');
@@ -347,6 +347,8 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       {!eligibleNewSkills.length?<p className="react-help">No eligible skills match your search.</p>:null}
     </Modal>:null}
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
+      onActivate={combat?.active?()=>{const option=combat.options.find(row=>row.kind==='skill'&&row.name===openedSkill.name);if(option&&combat.editable&&!combat.busy){setDetails(null);combat.select(option);}}:undefined}
+      activationUnavailable={!editable||!online||!combat?.editable?'Combat activation requires an active connected owner session.':combat?.busy?'A combat action is in progress.':!combat?.options.some(row=>row.kind==='skill'&&row.name===openedSkill.name)?'No combat action is defined for this skill.':''}
       trainingUnavailable={!online?'Reconnect to train.':!editable?'Training requires the character owner and an active campaign session.':action.busy?'Wait for the current action to finish.':''}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
