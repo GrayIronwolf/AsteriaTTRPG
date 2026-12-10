@@ -114,3 +114,29 @@ test('M7.2.3: rendered emblem uses shared earned-rank evolution',()=>{
   assert.match(source,/emblemPresentation\(skill\)/);
   for(const key of ['rings','accents','runes','glow'])assert.ok(source.includes('evolution.'+key),key);
 });
+
+import {enqueueNotifications,dismissNotification,skillRankNotifications,readNotifications,saveNotifications,recoverSkillTechniques} from '../src/state/notificationQueue.mjs';
+test('M7.2.4: notification FIFO and deduplication preserve rank before technique',()=>{
+  const first={id:'xp:1',type:'xp'};
+  const pair=skillRankNotifications('archery','Archery','Expert','Master',true);
+  const queue=enqueueNotifications([first],[...pair,...pair]);
+  assert.deepEqual(queue.map(x=>x.type),['xp','skill-rank','skill-technique']);
+  assert.equal(dismissNotification(queue,pair[1].id),queue);
+  assert.deepEqual(dismissNotification(queue,first.id),pair);
+});
+test('M7.2.4: storage recovery is scoped and malformed storage fails safely',()=>{
+  const data=new Map(),storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+  const pair=skillRankNotifications('archery','Archery','Expert','Master',true);
+  assert.equal(saveNotifications(storage,'campaign-a:character-a',pair),true);
+  assert.deepEqual(readNotifications(storage,'campaign-a:character-a'),pair);
+  assert.deepEqual(readNotifications(storage,'campaign-b:character-a'),[]);
+  assert.deepEqual(readNotifications({getItem:()=>'{invalid'},'a'),[]);
+  assert.equal(saveNotifications({setItem:()=>{throw Error('blocked');}},'a',pair),false);
+});
+test('M7.2.4: recover mandatory pending technique without replaying rank-up',()=>{
+  const skill={id:'archery',name:'Archery',rankName:'Master',pendingTechnique:{rank:'Master',options:[{id:'a'}]}};
+  const pair=skillRankNotifications(skill.id,skill.name,'Expert','Master',true);
+  assert.deepEqual(recoverSkillTechniques([], [skill]),[pair[1]]);
+  assert.deepEqual(recoverSkillTechniques(pair,[skill]),pair);
+  assert.deepEqual(recoverSkillTechniques(pair,[{...skill,pendingTechnique:null}]),[pair[0]]);
+});
