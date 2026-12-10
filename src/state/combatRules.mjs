@@ -1,4 +1,4 @@
-import { characterCheck, effectiveCharacteristicValue, collectCharacterEffects, evaluateEffects } from './effectsEngine.mjs';
+import { CHARACTERISTIC_ALIASES, characterCheck, effectiveCharacteristicValue, collectCharacterEffects, evaluateEffects } from './effectsEngine.mjs';
 import { activeConditions } from './conditionModel.mjs';
 import { applyResourceChanges, parseResourceCosts, resourceSnapshot, writeResource } from './resourceEngine.mjs';
 import { resourcePair } from './resourceValues.mjs';
@@ -81,10 +81,14 @@ export function skillCheck(character,skillName,{catalog=[],characteristic,second
   const source=catalog.find(row=>row.type?.toLowerCase()==='skill'&&slug(row.title)===slug(skillName));
   const resolved=earnedSkillRank(character,skillName);
   const owned=resolved.owned;
-  const primary=source?.metadata?.primaryStat || owned?.primaryStat;
-  if(!primary) throw new Error(`Choose the governing characteristic for ${skillName} with the GM.`);
-  if(characteristic&&slug(characteristic)!==slug(primary)&&(!secondaryApproved||slug(characteristic)!==slug(source?.metadata?.secondaryStat||owned?.secondaryStat))) throw new Error('A secondary characteristic needs a justified GM approval.');
-  const stat=characteristic||primary;
+  const normalizeStat=value=>Object.keys(CHARACTERISTIC_ALIASES).find(key=>CHARACTERISTIC_ALIASES[key].includes(String(value??'').trim().toLowerCase()));
+  const primary=normalizeStat(source?.metadata?.primaryStat||source?.metadata?.characteristic||source?.primaryStat||owned?.primaryStat||owned?.characteristic||owned?.stat);
+  const secondary=normalizeStat(source?.metadata?.secondaryStat||source?.secondaryStat||owned?.secondaryStat);
+  const requested=characteristic?normalizeStat(characteristic):null;
+  if(characteristic&&!requested)throw new Error('Unknown governing characteristic.');
+  if(!primary)throw new Error(`Choose the governing characteristic for ${skillName} with the GM.`);
+  if(requested&&requested!==primary&&(!secondaryApproved||requested!==secondary))throw new Error('A secondary characteristic needs a justified GM approval.');
+  const stat=requested||primary;
   if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
   const rankModifier=resolved.modifier;
   const tier=tierBonus(effectiveCharacteristicValue(character,stat,clock));
