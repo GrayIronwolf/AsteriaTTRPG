@@ -1035,7 +1035,7 @@ export function createCombatCommands(context) {
         }
         // Interception resolves before the selected item's durability is changed.
         for(const hit of input.durability||[]){const target=copy(get(hit.targetId)),item=rows(target.inventory).find(row=>row.id===hit.itemId);if(!item||item.durability===undefined)throw new Error('Select the struck item with recorded durability.');const [current,max]=resourcePair(item.durability);item.durability=[Math.max(0,current-bounded(hit.amount)),max];if(item.durability[0]===0){item.destroyed=true;item.equipped=false;for(const [slot,value]of Object.entries(target.equipment||{}))if(value?.id===item.id)delete target.equipment[slot];}put(hit.targetId,target);}
-        log(`${p.actorName}: ${p.actorKind==='player'?p.name:'action'} ${manifests?'resolved':'failed / prevented'}.${reason?` ${reason}`:''}`);
+        log(`${p.actorName}: ${p.actorKind==='player'?p.name:'action'} ${manifests?'resolved':'failed / prevented'}.${reason?` ${reason}`:''}`,p.kind==='skill'&&p.actorKind==='player'?{skillActivity:{actionId:p.id,actorId:p.actorId,skill:p.name,ap:p.ap,costs:p.paid||p.costs||{},outcome:manifests?'resolved':'failed',checkType:p.approval?.checkType||'none'}}:{});
         privateState.lastResult={id:p.id,name:p.name,result:p.result||null,reason,outcome:input.outcome||'manifested'};privateState.pending=null;
       }else throw new Error('Unsupported combat operation.');
 
