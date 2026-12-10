@@ -184,6 +184,13 @@ export function spellPaymentProblem(character,spell) {
   try{applyResourceChanges(character,{costs:spell.costs});}catch(error){return error.message;}
   return '';
 }
+// Explicit skill activation is distinct from GM-adjudicated generic checks.
+export function skillActivationProblem(character,skillName){
+  const resolved=earnedSkillRank(character,skillName);
+  if(!resolved.owned)return 'Skill is not owned by this character.';
+  if(resolved.requiresReview)return 'Earned skill rank requires GM review.';
+  return '';
+}
 export function combatOptions(character,catalog=[]) {
   const result=DEFAULT_COMBAT_ACTIONS.map(row=>({...row,checks:manoeuvres[row.key]?.join(' vs ')||'None / GM-defined task'}));
   const talents=ownedTalents(character,buildTalentCatalog(character,catalog));
@@ -218,9 +225,11 @@ export function combatOptions(character,catalog=[]) {
     catch(error){blocked=error.message;}
     result.push({id:key,kind:'spell',sourceId:identity,name,rank,element:owned.element||owned.magicType||fields.magicalElement||fields.element,ap,costs,baseMP:costs.mp||0,description:source?.summary||owned.summary||'',fields,owned,blocked,reaction:fields.reaction===true||fields.spellType==='Counterspell'});
   }
-  for(const skill of rows(character.skills||character.selectedSkills)) {
+  for(const skill of rows(character.skills??character.selectedSkills??character.character?.skills)) {
     const source=sourceFor(catalog,'skill',skill);
-    result.push({id:`skill:${slug(skill.name||skill.title)}`,kind:'skill',name:skill.name||skill.title,ap:1,costs:{},fields:source?.metadata||{},description:source?.summary||''});
+    const name=skill.name||skill.title;
+    if(!name)continue;
+    result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap:1,costs:{},fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)});
     // Rank-associated selections are authoritative ownership, not pending offers.
     const resolved=earnedSkillRank(character,skill.name||skill.title);
     const learned=ownedRankTechniques(character,skill.name||skill.title);
@@ -253,6 +262,7 @@ export function combatOptions(character,catalog=[]) {
   return result;
 }
 export function optionProblem(option,character,encounter,actorId,{reaction=false,prepaid=null,sessionId}={}) {
+  if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)return problem;}
   if(option.blocked)return option.blocked;
   const restriction=combatRestriction(character,{encounter});if(restriction)return restriction;
   if(encounter?.status!=='active')return 'Combat is not active.';
