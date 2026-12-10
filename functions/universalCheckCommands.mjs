@@ -1,3 +1,5 @@
+import {earnedSkillRank} from '../src/state/skillProgressionModel.mjs';
+import {combatRestriction} from '../src/state/combatRules.mjs';
 import {createHash,randomInt,randomUUID} from 'node:crypto';
 import {resolveUniversalCheckContext} from './universalCheckContext.mjs';
 import {isCampaignGM,isCampaignMember,isLinkedCharacter,readCampaignMember} from './characterPermissions.mjs';
@@ -54,10 +56,10 @@ const resultSummary=row=>({id:row.id,result:row.result||null});
 export async function universalCheckAction(db,uid,input,stamp=()=>new Date()){
   ensure(uid&&identifier(input?.campaignId),'Invalid campaign or sign-in.');
   const campaignId=input.campaignId,action=input.action;
-  ensure(['create','submit','cancel','acknowledge','override','reroll','resend'].includes(action),'Unknown check action.');
+  ensure(['create','request-skill','approve-skill','submit','cancel','acknowledge','override','reroll','resend'].includes(action),'Unknown check action.');
   // Required for safe client retries, and for preventing duplicated digital rolls.
   ensure(clientId(input.operationId),'A unique operation ID is required.');
-  if(action!=='create')ensure(identifier(input.requestId),'Invalid check request.');
+  if(!['create','request-skill'].includes(action))ensure(identifier(input.requestId),'Invalid check request.');
   const requestId=action==='create'?null:input.requestId;
   const receiptRef=attemptReceipt(db,campaignId,uid,input.operationId);
   const digest=signature(input);
@@ -74,7 +76,22 @@ export async function universalCheckAction(db,uid,input,stamp=()=>new Date()){
       return previous.data().response;
     }
     let response;
-    if(action==='create'){
+    if(action==='request-skill'){
+      ensure(identifier(input.characterId),'Invalid character.');
+      const characterRef=db.doc('campaigns/'+campaignId+'/characters/'+input.characterId);
+      const snap=await tx.get(characterRef);
+      ensure(snap.exists,'Character not found.');
+      const character=snap.data();
+      ensure(character.ownerUid===uid&&isLinkedCharacter(campaign,input.characterId,character,campaignId),'Only the linked character owner may request a skill.');
+      const encounter=await tx.get(db.doc('campaigns/'+campaignId+'/systems/encounter'));
+      ensure(encounter.data()?.status!=='active','Use the combat action interface during combat.');
+      ensure(!combatRestriction(character),'Character cannot act.');
+      const skill=safeText(input.skill,100),resolved=earnedSkillRank(character,skill);
+      ensure(resolved.owned&&!resolved.requiresReview,'Skill ownership or earned rank requires review.');
+      const id=randomUUID();
+      tx.create(checkRef(db,campaignId,id),{id,campaignId,characterId:input.characterId,ownerUid:uid,characterName:safeText(character.name,100)||input.characterId,type:'skill',skill:resolved.owned.name||resolved.owned.title||skill,description:safeText(input.description,500),status:'awaiting-approval',playerInitiated:true,attempt:1,history:[],notificationRevision:0,groupId:null,createdAt:stamp(),updatedAt:stamp()});
+      response={ok:true,id};
+    }else if(action==='create'){
       ensure(gm,'GM permission required.');
       const {ids,requiredSuccesses}=validateCreate(input);
       const characterSnapshots=[];
@@ -153,11 +170,27 @@ export async function universalCheckAction(db,uid,input,stamp=()=>new Date()){
         response={ok:true,result:submitted.result,dice:submitted.dice};
       }else{
         ensure(gm,'GM permission required.');
-        if(action==='resend'){
+        if(action==='approve-skill'){
+          ensure(row.playerInitiated&&row.status==='awaiting-approval','No skill request awaits approval.');
+          ensure(Number.isSafeInteger(input.dc)&&input.dc>=0&&input.dc<=1000,'Invalid DC.');
+          const snap=await tx.get(db.doc('campaigns/'+campaignId+'/characters/'+row.characterId));
+          ensure(snap.exists,'Character not found.');
+          const character=snap.data();
+          ensure(character.ownerUid===row.ownerUid&&isLinkedCharacter(campaign,row.characterId,character,campaignId),'Character is no longer linked.');
+          const owner=await readCampaignMember(tx,db,campaignId,campaign,row.ownerUid);
+          ensure(isCampaignMember(campaign,row.ownerUid,owner,campaignId),'Target owner is not an active campaign member.');
+          const encounter=await tx.get(db.doc('campaigns/'+campaignId+'/systems/encounter'));
+          ensure(encounter.data()?.status!=='active','Use the combat action interface during combat.');
+          ensure(!combatRestriction(character),'Character cannot act.');
+          const resolved=earnedSkillRank(character,row.skill);
+          ensure(resolved.owned&&!resolved.requiresReview,'Skill ownership or earned rank requires review.');
+          const modifier=universalAutomaticModifiers(character,{type:'skill',skill:row.skill,characteristic:input.characteristic||resolved.owned.primaryStat||resolved.owned.characteristic||resolved.owned.stat});
+          tx.update(ref,{gmUid:uid,status:'pending',dc:input.dc,characteristic:modifier.characteristic,modifiers:modifier.entries,modifierTotal:modifier.total,advantage:modifier.advantage,disadvantage:modifier.disadvantage,advantageSources:modifier.advantageSources,updatedAt:stamp()});
+        }else if(action==='resend'){
           ensure(row.status==='pending','Only pending checks can be resent.');
           tx.update(ref,{notificationRevision:(row.notificationRevision||0)+1,updatedAt:stamp()});
         }else if(action==='cancel'){
-          ensure(row.status==='pending','Only pending requests can be cancelled.');
+          ensure(row.status==='pending'||row.status==='awaiting-approval','Only pending requests can be cancelled.');
           if(group){
             ensure(group.status==='pending','Resolved groups cannot be cancelled.');
             for(const id of group.participantIds)tx.update(checkRef(db,campaignId,id),{status:'cancelled',updatedAt:stamp()});
