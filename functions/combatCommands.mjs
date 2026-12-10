@@ -1,3 +1,4 @@
+import {resolveOwnedTechnique} from '../src/state/skillProgressionModel.mjs';
 import {enemyCombatOptions} from '../src/state/enemyProfileModel.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -270,6 +271,14 @@ export function createCombatCommands(context) {
         log(`${current.name}'s turn · round ${encounter.round}. AP refreshed to 3; bonus available.`);
       };
       const validateTargets=p=>{for(const id of p.targetIds)if(!entry(id))throw new Error('A selected target has left the encounter.');};
+      const requireTechniqueEligibility=(character,option)=>{
+        if(option.kind!=='technique')return;
+        if(option.eligibilityProblem)throw new Error(option.eligibilityProblem);
+        resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+        // Until canonical executable mechanics or the explicit GM narrative route
+        // are implemented, no generic sourceReason may bypass this guard.
+        throw new Error('Technique requires GM adjudication; executable rules are not defined.');
+      };
       const findOption=(id,optionId)=>{
         const actor=get(id),creature=entry(id)?.kind==='enemy';
         if(String(optionId).startsWith('enemy:')&&(!gm||!creature))
@@ -279,6 +288,7 @@ export function createCombatCommands(context) {
         const option=options.find(row=>row.id===optionId);
         if(!option)throw new Error('Choose an owned action or a defined combat action.');
         if(option.kind==='skill'){const problem=skillActivationProblem(actor,option.name);if(problem)throw new Error(problem);}
+        requireTechniqueEligibility(actor,option);
         return option;
       };
       const validateAction=(id,option,p,approval={})=>{
@@ -286,6 +296,7 @@ export function createCombatCommands(context) {
         if(restriction)throw new Error(`${restriction}: voluntary actions are unavailable.`);
         if(s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)throw new Error(problem);}
+        requireTechniqueEligibility(character,option);
         if(option.kind==='skill'&&option.costProblem&&approval.resourceCosts===undefined)throw new Error(option.costProblem);
         if(option.kind==='skill'&&option.apProblem&&approval.apOverride===undefined)throw new Error(option.apProblem);
         if(option.blocked&&!approval.sourceReason)throw new Error(option.blocked);
