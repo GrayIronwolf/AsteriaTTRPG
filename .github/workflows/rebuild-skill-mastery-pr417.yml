@@ -49,6 +49,7 @@ on:
       - 'functions/commands.mjs'
       - 'scripts/skill-mastery-progression.test.mjs'
       - 'scripts/player-skills-checks-m5.test.mjs'
+      - 'scripts/skill-mastery-release.test.mjs'
       - '.github/workflows/rebuild-skill-mastery-pr417.yml'
   workflow_dispatch:
 permissions:
@@ -75,7 +76,14 @@ jobs:
       - run: node --test scripts/skill-mastery-progression.test.mjs
       - run: node --test scripts/skill-affinity-reconciliation.test.mjs scripts/skill-books-m4-2.test.mjs scripts/skill-progression-m1-3.test.mjs scripts/skill-teachers-m2-2.test.mjs scripts/new-character-flow.test.mjs scripts/combat-panel.test.mjs
       - run: node --test scripts/universal-check-model.test.mjs scripts/universal-check-phase1.test.mjs scripts/universal-check-phase2.test.mjs
+      - name: Milestone 7.2.9 dashboard, combat and live-session regression
+        run: |
+          npm run test:dashboard
+          npm run test:combat
+          npm run test:react
       - run: npm run build
+      - name: Milestone 7.2.9 verify published asset graph and activation
+        run: node --test scripts/skill-mastery-release.test.mjs
       - name: Commit rebuilt frontend assets to PR branch only
         shell: bash
         run: |
