@@ -389,7 +389,7 @@ export function createCombatCommands(context) {
         if(option.key==='disarm'&&approval.checkType!=='opposed')throw new Error('Disarm requires the opposing weapon skill / Athletics contest.');
         let character=get(p.actorId),costs={...option.costs};
         if(approval.resourceCosts!==undefined){if(!approval.sourceReason)throw new Error('A cost adjustment needs its source.');costs=parseResourceCosts(approval.resourceCosts,'mp',true);}
-        if(option.kind==='skill'&&Object.keys(costs).some(key=>!['hp','sp','mp'].includes(key)))throw new Error('Skill costs must use HP, SP or MP.');
+        if(['skill','technique'].includes(option.kind)&&Object.keys(costs).some(key=>!['hp','sp','mp'].includes(key)))throw new Error('Skill and technique costs must use HP, SP or MP.');
         if(option.kind==='spell'&&approval.personalMP!==undefined)costs.mp=bounded(approval.personalMP);
         if(approval.checkType==='fixed'&&(!approval.skill||!Number.isFinite(approval.dc)))throw new Error('Set the named skill and numeric DC before beginning.');
         if(['opposed','attack'].includes(approval.checkType)&&(!approval.skill||!p.targetIds.length))throw new Error('A named skill and target are required.');
@@ -407,7 +407,7 @@ export function createCombatCommands(context) {
         if(option.kind==='talent'){
           const used=useLearnedTalent(character,option.talent,{choice:option.choice,triggerConfirmed:approval.triggerConfirmed},{catalog:buildTalentCatalog(character,context.catalog),encounter,now,sessionId:session.id,spellCosts:option.spellCosts,deferEffects:true});
           character=used.character;p.costs=used.costs;p.deferred={restore:{...used.restored,...(used.bpGain?{bp:used.bpGain}:{})},effect:used.effect};
-        }else{const paid=payCombatCosts(character,costs,option.kind!=='skill'&&approval.hpPayment===true);character=paid.character;p.paid=paid.paid;}
+        }else{const paid=payCombatCosts(character,costs,!['skill','technique'].includes(option.kind)&&approval.hpPayment===true);character=paid.character;p.paid=paid.paid;}
         const consumptions=[...(approval.consume||[])];
         if(option.kind==='scroll'||option.kind==='item'&&(/potion|consumable/i.test(option.item.type||'')||option.item.consumable===true))consumptions.push({itemId:option.itemId,quantity:1});
         if(consumptions.length){character.inventory=copy(rows(character.inventory));for(const c of consumptions){const item=character.inventory.find(row=>row.id===c.itemId),quantity=bounded(c.quantity,1,100000);if(!Number.isInteger(quantity)||!item||Number(item.qty??1)<quantity)throw new Error('A required component, scroll or ammunition is missing.');item.qty=Number(item.qty??1)-quantity;}character.inventory=character.inventory.filter(row=>row.qty!==0);}
