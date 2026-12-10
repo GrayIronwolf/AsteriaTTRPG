@@ -7,7 +7,7 @@ import { talentRules, talentUsageState } from './talentMechanics.mjs';
 import { characterClasses } from './characterClasses.mjs';
 import { slug, characteristicTier } from './liveWorkspaceModel.mjs';
 
-import { earnedSkillRank, ownedRankTechniques } from './skillProgressionModel.mjs';
+import { earnedSkillRank, ownedRankTechniques, resolveOwnedTechnique } from './skillProgressionModel.mjs';
 
 export const SPELL_RANKS=['Weak','Minor','Greater','Strengthened','Enhanced','Superior','Grand','World'];
 export const SPELL_SKILL_ACCESS=['Novice','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster','Grandmaster'];
@@ -265,25 +265,28 @@ export function combatOptions(character,catalog=[]) {
     try{costs=skillResourceCosts(source);}catch(error){costProblem=error.message;}
     try{({ap,bonus}=skillActionPoints(source));}catch(error){apProblem=error.message;}
     result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap,bonus,costs,costProblem,apProblem,fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)||costProblem||apProblem});
-    // Rank-associated selections are authoritative ownership, not pending offers.
-    const resolved=earnedSkillRank(character,skill.name||skill.title);
-    const learned=ownedRankTechniques(character,skill.name||skill.title);
+    // Saved selections prove ownership, never executable costs or effects.
+    const resolved=earnedSkillRank(character,name);
+    const learned=ownedRankTechniques(character,name);
     const seen=new Set();
     for(const technique of learned){
       const id=technique.id||slug(technique.name);
-      if(seen.has(id))continue;
-      seen.add(id);
-      // Narrative-only selections remain visible but cannot spend AP or apply effects.
-      const defined=technique.defined===true&&Number.isInteger(technique.apCost)&&technique.apCost>=0&&technique.apCost<=3;
-      result.push({id:`technique:${slug(skill.name||skill.title)}:${id}`,kind:'technique',name:technique.name,rank:technique.rank,ap:defined?technique.apCost:0,costs:defined?parseResourceCosts(technique.resourceCosts||{}):{},fields:technique,description:technique.description||'',reaction:defined&&technique.reaction===true,bonus:defined&&technique.bonusAction===true,blocked:defined?'':'Technique requires GM adjudication; executable rules are not defined.'});
+      const optionId=`technique:${slug(name)}:${id}`;
+      if(seen.has(optionId))continue;
+      seen.add(optionId);
+      let canonical=null,eligibilityProblem='';
+      try{canonical=resolveOwnedTechnique(character,name,id,technique.rank,catalog);}catch(error){eligibilityProblem=error.message;}
+      // The current canonical Markdown parser returns descriptions, not executable rules.
+      // Keep narrative techniques visible and fail closed until GM adjudication is wired.
+      result.push({id:optionId,kind:'technique',name:canonical?.technique.name||technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank,ap:0,costs:{},fields:canonical?.technique||{},description:canonical?.technique.description||'',eligibilityProblem,blocked:eligibilityProblem||'Technique requires GM adjudication; executable rules are not defined.'});
     }
-    // Retain previously defined legacy combat techniques, unless ownership is unresolved.
+    // Preserve historical selections, but do not execute unverified saved mechanics.
     if(resolved.owned&&!resolved.requiresReview)for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)){
-      const id=technique.id||slug(technique.name);
-      if(seen.has(id))continue;
-      if(technique.rank&& !ownedRankTechniques(character,skill.name||skill.title).some(row=>row.rank===technique.rank&&(row.id||slug(row.name))===id))continue;
-      seen.add(id);
-      result.push({id:`technique:${slug(skill.name||skill.title)}:${id}`,kind:'technique',name:technique.name,ap:Number(technique.apCost??2),costs:parseResourceCosts(technique.resourceCosts||{}),fields:technique,description:technique.description||'',reaction:technique.reaction===true,bonus:technique.bonusAction===true,blocked:technique.defined===false?'Technique rules are not defined.':''});
+      const id=technique.id||slug(technique.name),optionId=`technique:${slug(name)}:${id}`;
+      if(seen.has(optionId))continue;
+      seen.add(optionId);
+      const eligibilityProblem='Historical technique ownership and canonical rank require GM review.';
+      result.push({id:optionId,kind:'technique',name:technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank||'',ap:0,costs:{},fields:{},description:'',eligibilityProblem,blocked:eligibilityProblem});
     }
   }
   for(const item of rows(character.inventory).filter(row=>Number(row.qty??row.quantity??1)>0)) {
