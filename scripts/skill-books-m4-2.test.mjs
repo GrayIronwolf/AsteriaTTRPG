@@ -143,3 +143,24 @@ test('inventory details retain the Skill Book fields used for the reading previe
   assert.equal(item.skillRank,'Expert');
   assert.equal(skillBookReadingPreview(c,item,{domain:'skill',id:item.skillId,title:item.skillName}).kind,'learn');
 });
+
+import {ownedRankTechniques,advanceOwnedSkill} from '../src/state/skillProgressionModel.mjs';
+test('M7.2.6: unresolved rank blocks both advancement methods without consuming inventory',()=>{
+  const item=book('Grandmaster'),c=character(item);
+  c.skills=[{name:'Athletics',rank:'Unknown'}];
+  const before=structuredClone(c);
+  assert.throws(()=>advanceOwnedSkill(c,skill),/GM review/);
+  assert.throws(()=>readSkillBookForCharacter(c,item,skill,item),/GM review/);
+  assert.deepEqual(c,before);
+});
+test('M7.2.6: only earned selected techniques are projected, not pending or future choices',()=>{
+  const c=character();
+  c.skills=[{name:'Athletics',rankName:'Apprentice'}];
+  c.skillProgress.athletics={rankName:'Apprentice',techniquesByRank:{
+    Initiate:{id:'quickstep',name:'Quickstep'},
+    Journeyman:{id:'future',name:'Future choice'}
+  },pendingTechnique:{rank:'Apprentice',options:[{id:'pending',name:'Pending choice'}]}};
+  const before=structuredClone(c);
+  assert.deepEqual(ownedRankTechniques(c,'Athletics').map(row=>row.id),['quickstep']);
+  assert.deepEqual(c,before);
+});
