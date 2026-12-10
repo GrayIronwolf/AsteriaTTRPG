@@ -976,3 +976,36 @@ test('M7.2.6.7: approved Option B characteristic tiers agree at every boundary',
     assert.equal(universalCharacteristicTier(score),expected);
   }
 });
+
+import {skillActivationProblem,skillResourceCosts,skillActionPoints} from '../src/state/combatRules.mjs';
+test('M7.2.7.8 explicit skill activation validates owned earned ranks and canonical costs',()=>{
+  const character=sheet('a','alice',{skills:[{name:'Athletics',rankName:'Novice',primaryStat:'strength'}]});
+  const catalog=[{type:'skill',title:'Athletics',metadata:{primaryStat:'strength',resourceCosts:{sp:4},apCost:2}}];
+  const action=combatOptions(character,catalog).find(row=>row.id==='skill:athletics');
+  assert.ok(action);
+  assert.equal(action.ap,2);
+  assert.deepEqual(action.costs,{sp:4});
+  assert.equal(action.blocked,'');
+  assert.equal(skillCheck(character,'Athletics',{catalog}).rankModifier,-2);
+  assert.equal(skillCheck(character,'Athletics',{catalog}).tier,2);
+  assert.match(skillActivationProblem(character,'Stealth'),/not owned/);
+  character.skills[0].rankName='Unknown';
+  assert.match(skillActivationProblem(character,'Athletics'),/GM review/);
+  assert.match(combatOptions(character,catalog).find(row=>row.id==='skill:athletics').blocked,/GM review/);
+  assert.throws(()=>skillResourceCosts({metadata:{resourceCosts:{sp:-1}}}),/Invalid/);
+  assert.throws(()=>skillActionPoints({metadata:{apCost:4}}),/GM review/);
+});
+test('M7.2.7.8 server rejects unowned skill declarations and mismatched approval skill',async()=>{
+  const h=database();
+  await h.command('gm','encounter','save',{encounter:{combatants:[{id:'player-a',characterId:'a',initiative:20,initiativeSet:true},{id:'player-b',characterId:'b',initiative:10,initiativeSet:true}]}});
+  await h.command('gm','encounter','start');
+  const before=structuredClone(h.character('a'));
+  const forged=await h.command('alice','player-a','declare',{optionId:'skill:not-owned'});
+  assert.equal(forged.ok,false);
+  assert.equal((await h.command('alice','player-a','declare',{optionId:'skill:athletics'})).ok,true);
+  const mismatch=await h.command('gm','player-a','approve',{approval:{skill:'Dodging',checkType:'fixed',dc:15}});
+  assert.equal(mismatch.ok,false);
+  assert.equal(h.encounter().combat.participants['player-a'].ap,3);
+  assert.deepEqual(h.character('a').skills,before.skills);
+  assert.deepEqual(h.character('a').sp,before.sp);
+});
