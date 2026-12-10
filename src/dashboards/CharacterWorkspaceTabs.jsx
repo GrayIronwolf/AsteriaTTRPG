@@ -16,7 +16,7 @@ import { trainingRequirements } from '../state/skillTrainingModel.mjs';
 import { qualifiedPlayerTeachers } from '../state/skillTeacherModel.mjs';
 import { SKILL_RANKS } from '../state/liveWorkspaceModel.mjs';
 import '../styles/skill-mastery.css';
-import {enqueueNotifications,dismissNotification,skillRankNotifications} from '../state/notificationQueue.mjs';
+import {enqueueNotifications,dismissNotification,skillRankNotifications,readNotifications,saveNotifications,recoverSkillTechniques} from '../state/notificationQueue.mjs';
 
 function formatDuration(milliseconds) {
   const seconds=Math.max(0,Math.floor(milliseconds/1000));
@@ -192,16 +192,32 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [npcTeacherStatus,setNpcTeacherStatus]=useState('');
   const [trainingOutcome,setTrainingOutcome]=useState(null);
   const [rankReveal,setRankReveal]=useState(null);
-  const [notices,setNotices]=useState([]);
+  const [noticeState,setNoticeState]=useState(()=>({scope:skillScope,queue:readNotifications(window.localStorage,skillScope)}));
+  const notices=noticeState.scope===skillScope?noticeState.queue:[];
+  const setNotices=update=>setNoticeState(current=>{
+    const queue=current.scope===skillScope?current.queue:readNotifications(window.localStorage,skillScope);
+    return {scope:skillScope,queue:typeof update==='function'?update(queue):update};
+  });
   const delivered=useRef(new Set());
   const noticeScope=useRef(skillScope);
-  const head=notices[0];
+  const head=rankReveal?null:notices[0];
   const revealScope=useRef(skillScope);
   revealScope.current=skillScope;
   const mounted=useRef(false);
   const galleryRef=useRef(null);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  useEffect(()=>{setRankReveal(null);setTrainingOutcome(null);setNotices([]);delivered.current.clear();noticeScope.current=skillScope;},[skillScope]);
+  useEffect(()=>{setRankReveal(null);setTrainingOutcome(null);setNoticeState({scope:skillScope,queue:readNotifications(window.localStorage,skillScope)});delivered.current.clear();noticeScope.current=skillScope;},[skillScope]);
+  useEffect(()=>{
+    if(noticeState.scope===skillScope)saveNotifications(window.localStorage,skillScope,noticeState.queue);
+  },[noticeState,skillScope]);
+  useEffect(()=>{
+    if(rankReveal||pending||bookAdvance||!editable||!online)return;
+    setNoticeState(current=>{
+      if(current.scope!==skillScope)return current;
+      const next=recoverSkillTechniques(current.queue,skills);
+      return JSON.stringify(next)===JSON.stringify(current.queue)?current:{scope:skillScope,queue:next};
+    });
+  },[skills,rankReveal,pending,bookAdvance,editable,online,skillScope]);
   useEffect(()=>{
     if(!rankReveal||rankReveal.scope!==skillScope)return;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -210,6 +226,11 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     const swap=window.setTimeout(()=>setRankReveal(current=>current?.token===rankReveal.token?{...current,revealed:true}:current),reduced?0:1000);
     const done=window.setTimeout(()=>{setTrainingOutcome(rankReveal.outcome);const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);const fresh=entries.filter(entry=>!delivered.current.has(entry.id));fresh.forEach(entry=>delivered.current.add(entry.id));setNotices(current=>enqueueNotifications(current,fresh));setRankReveal(null);},reduced?0:2000);
     return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
+  },[rankReveal?.token,skillScope]);
+  useEffect(()=>{
+    if(!rankReveal||rankReveal.scope!==skillScope)return;
+    const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);
+    setNotices(current=>enqueueNotifications(current,entries));
   },[rankReveal?.token,skillScope]);
   const seenBookAdvance=useRef(null);
   useEffect(()=>{
@@ -321,7 +342,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       trainingUnavailable={!online?'Reconnect to train.':!editable?'Training requires the character owner and an active campaign session.':action.busy?'Wait for the current action to finish.':''}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
-    {head?<Modal key={head.id} title={head.type==='skill-rank'?'Skill Rank Up':'Select Skill Technique'} eyebrow="Skill mastery" busy={action.busy} onClose={closeNotice} footer={head.type==='skill-rank'?<button type="button" className="primary" onClick={closeNotice}>Continue</button>:null}>
+    {head?<Modal key={head.id} title={head.type==='skill-rank'?'Skill Rank Up':'Select Skill Technique'} eyebrow="Skill mastery" busy={action.busy} dismissible={head.type==='skill-rank'} queuedWindows={notices.slice(1).map(entry=>({id:entry.id,title:entry.type==='skill-technique'?'Select Skill Technique':'Skill Rank Up',summary:entry.skillName+' · '+entry.toRank}))} onClose={closeNotice} footer={head.type==='skill-rank'?<button type="button" className="primary" onClick={closeNotice}>Continue</button>:null}>
       {notices.length>1?<p className="asteria-notification-queued" aria-label="Queued notifications">{notices.length-1} notification{notices.length===2?'':'s'} waiting · {notices.slice(1).map(entry=>entry.type==='skill-technique'?'Select Skill Technique':'Skill Rank Up').join(' · ')}</p>:null}
       {head.type==='skill-rank'?<div className="asteria-rank-notice"><strong>{head.skillName}</strong><p>{head.fromRank} → {head.toRank}</p></div>:noticeSkill?.pendingTechnique?.rank===head.toRank?<SkillTechniqueOffers skill={noticeSkill} disabled={!editable||!online||action.busy} onChooseTechnique={resolveNoticeTechnique}/>:<p role="status">Waiting for confirmed technique options…</p>}
       {head.type==='skill-technique'?<p role="status">{action.message}</p>:null}
