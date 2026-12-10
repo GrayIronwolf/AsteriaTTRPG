@@ -136,6 +136,14 @@ export function OwnedCharacterDashboard({characterId}) {
 
 function CharacterDashboardContent({campaignId,characterId,live,embedded=false}) {
   const [tab, setTab] = useState('dashboard');
+  const [bookAdvance,setBookAdvance]=useState(null);
+  const bookScope=JSON.stringify([campaignId,characterId]);
+  const currentBookScope=useRef(bookScope);
+  currentBookScope.current=bookScope;
+  const handleBookAdvance=reading=>{
+    if(currentBookScope.current!==bookScope||reading?.kind!=='advance')return;
+    setBookAdvance({...reading,scope:bookScope,token:Date.now()});setTab('skills');
+  };
   const [acknowledged, setAcknowledged] = useState(() => new Set());
   const processedLoot = useRef(new Set());
   const processedMagic = useRef(new Set());
@@ -151,6 +159,7 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
   const gmReturn = gmReturnContext(live.campaign, character, uid, window, live.membership);
   useEffect(()=>{
     setAcknowledged(new Set());
+    setBookAdvance(null);
     processedLoot.current.clear();
     processedMagic.current.clear();
     pendingNoticeAcknowledgements.current.clear();
@@ -219,14 +228,14 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
     {activeTab === 'dashboard' ? <><PlayerDashboardOverview combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
     {activeTab === 'character' ? <CharacterTab campaignId={campaignId} character={character} editable={editable} /> : null}
     {activeTab === 'talents' ? <TalentsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} characters={live.characters} encounter={live.encounter} combat={combat} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} /> : null}
-    {activeTab === 'skills' ? <SkillsTab clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
+    {activeTab === 'skills' ? <SkillsTab bookAdvance={bookAdvance?.scope===bookScope?bookAdvance:null} onBookAdvanceConsumed={token=>setBookAdvance(current=>current?.token===token?null:current)} clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
     {activeTab === 'spells' ? <SpellsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} combat={combat} /> : null}
     {activeTab === 'crafting' && campaignId ? <div className="react-crafting-workspace">
       <PlayerCraftingRecipes campaignId={campaignId} character={character} editable={editable}/>
       <PlayerEnhancementWorkshop campaignId={campaignId} character={character} editable={editable}/>
       <PlayerCraftingServices campaignId={campaignId} character={character} editable={editable}/>
     </div> : null}
-    {activeTab === 'inventory' ? <InventoryWorkspace campaignId={campaignId} character={character} characters={live.characters} ecosystem={live.itemEcosystem} editable={editable} events={live.events} partyLoot={live.partyLoot} combat={combat} online={live.online&&!live.error} /> : null}
+    {activeTab === 'inventory' ? <InventoryWorkspace onSkillBookAdvance={handleBookAdvance} campaignId={campaignId} character={character} characters={live.characters} ecosystem={live.itemEcosystem} editable={editable} events={live.events} partyLoot={live.partyLoot} combat={combat} online={live.online&&!live.error} /> : null}
     {['information','quest'].includes(activeTab) ? <PlayerInformation key={`${character.id}-${activeTab}`} campaignId={campaignId} character={character} partyWorkspace={live.partyWorkspace} events={live.events} editable={editable} isOwner={isOwner} initialTab={activeTab==='quest'?'quests':'news'}/> : null}
     {activeTab === 'journal' ? <JournalTab campaignId={campaignId} character={character} editable={editable} /> : null}
     {activeTab === 'party' ? <PartyTab campaignId={campaignId} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} messages={live.partyChat} presence={live.presence} editable={editable} /> : null}
