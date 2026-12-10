@@ -299,7 +299,8 @@ export function createCombatCommands(context) {
             if(distance.metres>range)throw Error('Technique target is outside its defined range.');
           }
         }
-        if(approval&&p.targetIds.length&&approval.feasible!==true)throw Error('The GM must confirm technique target range, reach and feasibility.');
+        if(approval&&(p.targetIds.length||rules.mode===null)&&approval.feasible!==true)throw Error('The GM must confirm technique target range, reach and feasibility.');
+        if(approval&&rules.mode===null&&!text(approval.sourceReason))throw Error('Record the canonical source and GM narrative targeting decision.');
       };
       const requireTechniqueEligibility=(character,option)=>{
         if(option.kind!=='technique')return;
@@ -397,7 +398,7 @@ export function createCombatCommands(context) {
         return ap;
       };
       const begin=(p,approval)=>{
-        const option=findOption(p.actorId,p.optionId),s=state(p.actorId);
+        const option=findOption(p.actorId,p.optionId,true),s=state(p.actorId);
         if(option.kind==='skill'){
           if(approval.skill&&slug(approval.skill)!==slug(option.name))throw new Error('Use the declared owned skill for this action.');
           if(!['fixed','opposed','attack','none'].includes(approval.checkType))throw new Error('Choose a GM-adjudicated check type for the declared skill.');
@@ -881,7 +882,7 @@ export function createCombatCommands(context) {
         log(`${entry(actorId).name} spends ${ap} AP${bonus?' · bonus used':''}: ${spend.name}.`);
       }else if(input.operation==='declare'||input.operation==='prepare'||input.operation==='ambush'){
         if(input.operation!=='ambush')requireActive();controlled();noPending();
-        const option=findOption(actorId,input.optionId),s=state(actorId);
+        const option=findOption(actorId,input.optionId,true),s=state(actorId);
         if(input.operation==='ambush'){
           if(encounter.status==='active'||s.ambushUsed||!input.approval?.feasible||!input.approval?.unnoticed||option.key!=='attack')throw new Error('An opening ambush requires GM approval, an unnoticed attacker and one attack before initiative.');
         }
@@ -895,7 +896,7 @@ export function createCombatCommands(context) {
         if(combatRestriction(get(actorId),{now,encounter}))throw new Error('This participant cannot act.');
         if(option.kind==='skill'&&s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'&&input.operation==='prepare'&&(option.apProblem||option.costProblem))throw new Error('Resolve skill cost definitions with the GM before preparing this action.');
-        const p=makePending(actorId,option,input);validateTargets(p);validateTechniqueSelection(option,p);
+        const p=makePending(actorId,option,input);validateTargets(p);validateTechniqueSelection(option,p);requireTechniqueEligibility(get(actorId),option);
         if(offTurn){
           if(!gm&&boundMap&&boundMap.combatId===encounter.combatId){
             const share=boundMap.visibility==='players'?
@@ -1001,6 +1002,7 @@ export function createCombatCommands(context) {
         if((p.windowIndex||0)<(p.window||[]).length&&!text(input.reason))throw new Error('Record why remaining reactions are closed or invalidated.');p.status='awaiting-roll';
       }else if(input.operation==='roll'){
         const p=privateState.pending;if(!p||p.status!=='awaiting-roll')throw new Error('Close pre-roll reactions before rolling.');
+        if(p.kind==='technique')validateTechniqueSelection(findOption(p.actorId,p.optionId,true),p,p.approval||{});
         const a=p.approval||{},character=get(p.actorId);
         const manualDice=validateHybridPhysicalDice(input.physicalDice);
         const consumedDice=new Set();
@@ -1032,7 +1034,9 @@ export function createCombatCommands(context) {
       }else if(input.operation==='resolve'){
         const p=privateState.pending;if(!p||!['awaiting-resolution','awaiting-roll'].includes(p.status))throw new Error('Handle reactions and rolls before resolving.');
         const reason=text(input.reason);if(!p.result&&!reason)throw new Error('Record the GM adjudication for an unresolved source effect.');
-        validateTargets(p);const success=p.result?.success??input.success===true;
+        validateTargets(p);
+        if(p.kind==='technique')validateTechniqueSelection(findOption(p.actorId,p.optionId,true),p,p.approval||{});
+        const success=p.result?.success??input.success===true;
         if(p.paymentShortfall)put(p.actorId,payCombatCosts(get(p.actorId),{mp:p.paymentShortfall},p.approval.hpPayment===true).character);
         if(!['manifested','failed-before-manifestation','feedback','countered'].includes(input.outcome||'manifested'))throw new Error('Choose the casting outcome.');
         if(p.kind==='spell'&&!p.failedBeforeManifestation&&input.outcome==='failed-before-manifestation'){
