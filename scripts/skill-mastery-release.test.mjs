@@ -119,3 +119,51 @@ test('M7.2.9: built frontend has no missing referenced chunks and includes curre
   assert.ok(styles.some(css=>css.includes('.asteria-mastery-gallery')),
     'Current published CSS is missing the mastery gallery');
 });
+
+
+test('M7.2.10: final acceptance gates cover keyboard, touch, reduced motion and shared dashboard cards',()=>{
+  const cards=fromRepo('src/dashboards/SkillMasteryUI.jsx');
+  const css=fromRepo('src/styles/skill-mastery.css');
+  const player=fromRepo('src/dashboards/CharacterWorkspaceTabs.jsx');
+  const gm=fromRepo('src/dashboards/GMDashboard.jsx');
+  const layout=fromRepo('src/dashboards/CharacterDashboard.jsx');
+  assert.match(cards,/role="button"/);
+  assert.match(cards,/onDoubleClick=/);
+  assert.match(cards,/onPointerUp=/);
+  assert.match(cards,/onPointerCancel=/);
+  assert.match(cards,/onKeyDown=/);
+  assert.match(cards,/aria-label=/);
+  assert.match(cards,/aria-pressed=/);
+  assert.match(cards,/aria-busy=/);
+  assert.match(cards,/rankAnimating\?/);
+  assert.match(css,/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
+  assert.match(css, /@container|@media\s*\(\s*max-width:/);
+  assert.match(player,/MasterySkillCard/);
+  assert.match(player,/MasterySkillWindow/);
+  assert.match(gm,/SkillsTab|MasterySkillCard/);
+  assert.match(layout,/SkillTechniqueOffers/);
+});
+test('M7.2.10: final server acceptance retains canonical ownership, GM adjudication and once-only usage',()=>{
+  const command=fromRepo('functions/universalCheckCommands.mjs');
+  const technique=fromRepo('functions/nonCombatTechniqueActivation.mjs');
+  const combat=fromRepo('functions/combatCommands.mjs');
+  const rest=fromRepo('src/state/characterSystems.mjs');
+  const core=fromRepo('functions/coreCommands.mjs');
+  assert.match(command,/attemptReceipt/);
+  assert.match(command,/isCampaignGM/);
+  assert.match(command,/isCampaignMember/);
+  assert.match(command,/approveNonCombatTechnique/);
+  assert.match(command,/resolveTechniqueOutcome/);
+  assert.match(technique,/resolveOwnedTechnique/);
+  assert.match(technique,/techniqueUsageState/);
+  assert.match(technique,/recordTechniqueUsage/);
+  assert.match(technique,/applyResourceChanges/);
+  assert.match(technique,/tx\.update\(privateRef,patch\)/);
+  assert.match(technique,/tx\.update\(actorRef,patch\)/);
+  assert.match(combat,/validateTechniqueSelection/);
+  assert.match(combat,/requireTechniqueEligibility/);
+  assert.match(rest,/resetTechniqueRest\(next,type\)/);
+  assert.match(core,/\'techniqueUsage\'/);
+  assert.match(core,/processCharacterRest\(character,'short'/);
+  assert.match(core,/processCharacterRest\(character,'long'/);
+});

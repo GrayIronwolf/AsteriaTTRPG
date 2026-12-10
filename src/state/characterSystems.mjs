@@ -1,6 +1,7 @@
 import { CHARACTERISTIC_ALIASES, collectCharacterEffects, effectiveCharacteristicValue, evaluateEffects } from './effectsEngine.mjs';
 import { expireConditions } from './conditionModel.mjs';
 import { reconcileTalentEffects, resetTalentRest } from './talentModel.mjs';
+import { resetTechniqueRest } from './skillTechniqueModel.mjs';
 import { applyRest } from './specialDamageModel.mjs';
 
 export function reconcileCharacterSystems(character,catalog=[],clock={}) {
@@ -17,7 +18,7 @@ export function processCharacterRest(character,type,catalog=[],clock={},soulReco
   const expire=rows=>Array.isArray(rows)?rows.map(row=>row.duration?.unit==='short-rest' || row.duration==='short-rest' || type==='long' && (row.duration?.unit==='long-rest' || row.duration==='long-rest')?{...row,expired:true}:row):rows;
   let next={...character,conditions:expireConditions(character,clock,type)};
   for(const key of ['activeEffects','effects']) if(next[key]) next[key]=expire(next[key]);
-  next=reconcileCharacterSystems(resetTalentRest(next,type),catalog,clock);
+  next=reconcileCharacterSystems(resetTalentRest(resetTechniqueRest(next,type),type),catalog,clock);
   const result=applyRest(next,type,soulRecovery);
   return {...result,entity:reconcileCharacterSystems(result.entity,catalog,clock)};
 }

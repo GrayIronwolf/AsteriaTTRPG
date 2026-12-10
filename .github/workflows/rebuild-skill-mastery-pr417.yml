@@ -50,6 +50,8 @@ on:
       - 'scripts/skill-mastery-progression.test.mjs'
       - 'scripts/player-skills-checks-m5.test.mjs'
       - 'scripts/skill-mastery-release.test.mjs'
+      - 'scripts/core-systems.test.mjs'
+      - 'src/state/characterSystems.mjs'
       - '.github/workflows/rebuild-skill-mastery-pr417.yml'
   workflow_dispatch:
 permissions:
@@ -81,8 +83,9 @@ jobs:
           npm run test:dashboard
           npm run test:combat
           npm run test:react
+          node --test scripts/core-systems.test.mjs
       - run: npm run build
-      - name: Milestone 7.2.9 verify published asset graph and activation
+      - name: Milestone 7.2.10 final skill mastery acceptance (after build)
         run: node --test scripts/skill-mastery-release.test.mjs
       - name: Commit rebuilt frontend assets to PR branch only
         shell: bash
