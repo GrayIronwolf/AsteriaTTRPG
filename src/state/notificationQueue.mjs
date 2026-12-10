@@ -32,3 +32,20 @@ export function recoverSkillTechniques(queue,skills){
   const ids=new Set(pending.map(entry=>entry.id));
   return enqueueNotifications(queue.filter(entry=>entry.type!=='skill-technique'||ids.has(entry.id)),pending);
 }
+
+import {eventTime,eventIsResolved} from './liveEventReducer.mjs';
+export function campaignNotificationEntries(events,characterId,acknowledged,processedLoot,processedMagic,editable){
+  return events.filter(event=>event.id&&(!event.targetCharacterId||event.targetCharacterId===characterId)&&(
+    (['xp-reward','quest-assigned','quest-updated'].includes(event.type)&&!event.acknowledged&&!acknowledged.has(event.id))||
+    (editable&&event.type==='loot-reward'&&!eventIsResolved(event)&&!processedLoot.has(event.id))||
+    (editable&&event.type==='magic-element-reward'&&!eventIsResolved(event)&&!processedMagic.has(event.id))
+  )).sort((a,b)=>eventTime(a)-eventTime(b)).map(event=>({id:'event:'+event.id,type:event.type,eventId:event.id}));
+}
+export function reconcileCampaignNotifications(queue,entries){
+  const active=new Set(entries.map(entry=>entry.id));
+  return enqueueNotifications(queue.filter(entry=>!entry.id.startsWith('event:')||active.has(entry.id)),entries);
+}
+export function notificationPreview(entry){
+  const titles={'skill-rank':'Skill Rank Up','skill-technique':'Select Skill Technique','xp-reward':'XP Received','quest-assigned':'Quest Assigned','quest-updated':'Quest Updated','loot-reward':'Loot Reward','magic-element-reward':'New Magical Element'};
+  return {id:entry.id,title:titles[entry.type]||'Notification',summary:[entry.skillName,entry.toRank].filter(Boolean).join(' · ')};
+}
