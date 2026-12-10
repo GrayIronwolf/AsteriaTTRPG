@@ -1092,3 +1092,38 @@ test('M7.2.8.7 canonical narrative technique activation pays once and applies a 
   assert.equal(h.character('a').techniqueUsage[id].count,1);
   assert.deepEqual(h.character('a').skillProgress,before);
 });
+
+test('M7.2.8.7 GM narrative technique damage, healing, failure and expiration',async()=>{
+  for(const scenario of ['damage','healing','failure']){
+    const h=database();
+    for(const key of ['campaigns/c/characters/a','users/alice/characters/a']){
+      const character=h.store.get(key);
+      character.skills.push({name:'Stealth',rankName:'Initiate',primaryStat:'dexterity'});
+      character.characteristics.dexterity=40;
+      character.skillProgress={stealth:{rankName:'Initiate',techniquesByRank:{Initiate:{id:'shadow-movement',name:'Shadow Movement'}}}};
+    }
+    for(const key of ['campaigns/c/characters/b','users/bob/characters/b'])h.store.get(key).hp=[50,100];
+    const call=(uid,op,details)=>h.command(uid,'player-a',op,details);
+    await h.command('gm','encounter','save',{encounter:{combatants:[{id:'player-a',characterId:'a',initiative:20,initiativeSet:true},{id:'player-b',characterId:'b',initiative:10,initiativeSet:true}]}});
+    await h.command('gm','encounter','start');
+    const declared=await call('alice','declare',{optionId:'technique:stealth:shadow-movement',targetIds:['player-b']});
+    assert.equal(declared.ok,true,declared.error);
+    const approved=await call('gm','approve',{approval:{checkType:'none',sourceReason:'Synthetic GM adjudication fixture; not a canonical damage rule.',feasible:true,apOverride:1,resourceCosts:{sp:2}}});
+    assert.equal(approved.ok,true,approved.error);
+    const result=await call('gm','resolve',{reason:'Synthetic resolution test',success:scenario!=='failure',results:[{targetId:'player-b',...(scenario==='healing'?{healing:10}:{damage:[{type:'physical',amount:10}]})}],techniqueConditions:[{targetId:'player-b',condition:{name:'Test timed effect',duration:{unit:'rounds',value:1}}}]});
+    assert.equal(result.ok,true,result.error);
+    const expected=scenario==='healing'?60:scenario==='damage'?40:50;
+    assert.equal(h.character('b').hp[0],expected);
+    assert.equal(h.store.get('users/bob/characters/b').hp[0],expected);
+    assert.equal(h.character('a').sp[0],98);
+    const condition=h.character('b').conditions?.find(row=>row.name==='Test timed effect');
+    if(scenario==='failure')assert.equal(condition,undefined);
+    else {
+      assert.equal(condition.untilRound,2);
+      assert.equal(activeTechniqueTestConditions(h.character('b'),{encounter:{...h.encounter(),round:2}}).some(row=>row.id===condition.id),false);
+    }
+    assert.equal((await call('gm','resolve',{reason:'Duplicate resolution',success:true})).ok,false);
+    assert.equal(h.character('b').hp[0],expected);
+  }
+});
+import {activeConditions as activeTechniqueTestConditions} from '../src/state/conditionModel.mjs';
