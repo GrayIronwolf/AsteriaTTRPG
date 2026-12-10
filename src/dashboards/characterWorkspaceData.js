@@ -20,11 +20,13 @@ export function talentCatalog(character = {}) { return buildTalentCatalog(charac
 export function talentRank(character, talent) { return savedTalentRank(character, talent, talentCatalog(character)); }
 export function unlockedClassTalents(character = {}) { return ownedTalents(character, talentCatalog(character)); }
 
-export function selectedSkills(character = {}) {
+export function selectedSkills(character = {}, catalog=universalEntries('skill')) {
+  const byName=new Map(catalog.map(entry=>[slug(entry.title||entry.name),entry]));
   const raw=character.skills ?? character.selectedSkills ?? character.character?.skills ?? [];
-  return list(raw).map((skill,index)=>{
+  return list(raw).filter(skill=>skill!=null).map((saved,index)=>{
+    const skill=typeof saved==='string'?{name:saved}:saved;
     const name=skill.name || skill.title || String(skill);
-    const entry=universalEntries('skill').find(value=>slug(value.title||value.name)===slug(name));
+    const entry=byName.get(slug(name));
     const progress=character.skillProgress?.[slug(name)] || {};
     const rawRank=progress.rankName||skill.rankName||'';
     const rank=rawRank?skillRankNumber(rawRank):skillRankFromSaved(progress.rank||skill.rank||1);
@@ -34,7 +36,7 @@ export function selectedSkills(character = {}) {
     try { maximumRank=skillAffinityCap(character,name); }
     catch(error) { affinityNotice=error.message; }
     return {
-      id:skill.id || entry?.id || slug(name) || `skill-${index}`, name, rank, rankName:SKILL_RANKS[rank-1],
+      id:entry?.id || skill.id || slug(name) || `skill-${index}`, name, rank, rankName:SKILL_RANKS[rank-1],
       primaryStat:skill.primaryStat||skill.characteristic||skill.stat||entry?.metadata?.primaryStat||
         entry?.metadata?.characteristic||entry?.primaryStat||entry?.characteristic||'',
       successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=SKILL_RANKS.length?0:rank*5)),
