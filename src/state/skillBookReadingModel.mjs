@@ -1,7 +1,7 @@
 // Skill Book reading is a single operation over an authoritative character
 // snapshot. The authenticated inventory command commits its result atomically.
-import { SKILL_RANKS, skillRankFromSaved, slug } from './liveWorkspaceModel.mjs';
-import { grantNoviceSkill, advanceOwnedSkill, ownedSkillRecord, skillAffinityCap } from './skillProgressionModel.mjs';
+import { SKILL_RANKS, slug } from './liveWorkspaceModel.mjs';
+import { grantNoviceSkill, advanceOwnedSkill, ownedSkillRecord, skillAffinityCap, earnedSkillRank } from './skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition } from './skillBookModel.mjs';
 
 export function skillBookReadingPreview(character={},item={},canonicalSkill={}){
@@ -18,12 +18,13 @@ export function skillBookReadingPreview(character={},item={},canonicalSkill={}){
     return {eligible:false,reason:'Skill Book definition does not match its catalogue skill.'};
   const known=ownedSkillRecord(character,skillName);
   if(!known)return {eligible:true,kind:'learn',skillName,fromRank:null,toRank:'Novice',bookRank:item.skillRank};
-  const progress=character.skillProgress?.[slug(skillName)]||{};
-  const rank=skillRankFromSaved(progress.rank||known.rank,progress.rankName||known.rankName||'');
+  const {progress,rank,requiresReview}=earnedSkillRank(character,skillName);
+  if(requiresReview)return {eligible:false,reason:'Earned skill rank requires GM review.'};
   if(rank>=SKILL_RANKS.length)return {eligible:false,reason:'This skill is already Grandmaster.'};
   if(SKILL_RANKS.indexOf(item.skillRank)+1<=rank)
     return {eligible:false,reason:'The book must be a higher rank than the character\'s current skill.'};
-  const affinityCap=skillAffinityCap(character,skillName);
+  let affinityCap;
+  try{affinityCap=skillAffinityCap(character,skillName);}catch(error){return {eligible:false,reason:error.message};}
   if(affinityCap!==null&&rank>=affinityCap)
     return {eligible:false,reason:'Skill Affinity prevents further advancement.'};
   if(progress.pendingTechnique?.options?.length)
