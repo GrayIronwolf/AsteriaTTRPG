@@ -5,7 +5,7 @@ import { SKILL_RANKS, skillRankFromSaved, slug } from './liveWorkspaceModel.mjs'
 import { rankTechniqueOptions, randomTechniqueOffer } from './skillTechniqueModel.mjs';
 
 function skillRows(character) {
-  const source=character.skills ?? character.selectedSkills ?? [];
+  const source=character.skills ?? character.selectedSkills ?? character.character?.skills ?? [];
   if(Array.isArray(source))return source.map(row=>typeof row==='string'?{name:row}:row);
   return Object.entries(source||{}).map(([name,row])=>typeof row==='object'&&row!==null?{name,...row}:{name,rank:row});
 }
@@ -19,9 +19,22 @@ export function resolveCanonicalSkill(catalog=[],identity='') {
 
 export function ownedSkillRecord(character={},identity='') {
   const key=slug(identity);
-  return skillRows(character).find(row=>slug(row?.name||row?.title||row?.id)===key)||null;
+  return skillRows(character).find(row=>[row?.name,row?.title,row?.id].some(value=>value&&slug(value)===key))||null;
 }
 
+// Named earned ranks take precedence. Historical numeric-only records retain
+// the established conversion; ambiguous or invalid records are never rewritten.
+export function earnedSkillRank(character={},identity=''){
+  const owned=ownedSkillRecord(character,identity);
+  const key=slug(owned?.name||owned?.title||identity);
+  const progress=Object.entries(character.skillProgress||{}).find(([name])=>slug(name)===key)?.[1]||{};
+  const values=[progress.rankName,owned?.rankName,progress.rank,owned?.rank];
+  const named=values.map(value=>SKILL_RANKS.find(rank=>rank.toLowerCase()===String(value??'').trim().toLowerCase())).find(Boolean);
+  const numeric=values.find(value=>value!==undefined&&value!==null&&value!=='');
+  const legacy=!named&&numeric!==undefined;
+  const rank=named?SKILL_RANKS.indexOf(named)+1:legacy&&Number.isInteger(Number(numeric))&&Number(numeric)>=1&&Number(numeric)<=8?skillRankFromSaved(numeric):legacy?null:1;
+  return {owned,progress,rank,rankName:rank===null?null:SKILL_RANKS[rank-1],modifier:rank===null?null:rank-3,legacy,requiresReview:rank===null};
+}
 function affinityFor(character,key) {
   const sources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills,character.skillAffinities];
   for(const source of sources){
@@ -66,7 +79,9 @@ export function advanceOwnedSkill(character,canonicalSkill,{random=Math.random}=
   if(!owned)throw new Error('Skill is not owned by this character.');
   const progress={...(character.skillProgress?.[key]||{})};
   if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
-  const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
+  const resolved=earnedSkillRank(character,name);
+  if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+  const rank=resolved.rank;
   if(rank>=SKILL_RANKS.length)throw new Error('Skill is already Grandmaster.');
   const cap=skillAffinityCap(character,name);
   if(cap!==null&&rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
