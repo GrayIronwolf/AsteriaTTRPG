@@ -1,8 +1,12 @@
 name: Skill mastery redesign - regenerate verified test assets
 on:
   push:
-    branches: [design/skill-cards-window-m1]
+    branches: [design/skill-cards-window-m1, feature/m7-2-skill-cards-activation]
     paths:
+      - 'src/art/skillEmblem*.mjs'
+      - 'src/state/notificationQueue.mjs'
+      - 'src/components/WorkspaceUI.jsx'
+      - 'src/dashboards/InventoryWorkspace.jsx'
       - 'src/dashboards/SkillMasteryUI.jsx'
       - 'src/dashboards/CharacterWorkspaceTabs.jsx'
       - 'src/styles/skill-mastery.css'
@@ -22,11 +26,11 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: skill-mastery-pr417-build
+  group: skill-mastery-build-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   rebuild:
-    if: github.ref == 'refs/heads/design/skill-cards-window-m1' && github.actor != 'github-actions[bot]'
+    if: (github.ref == 'refs/heads/design/skill-cards-window-m1' || github.ref == 'refs/heads/feature/m7-2-skill-cards-activation') && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -51,4 +55,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "build: regenerate skill mastery frontend assets"
-          git push origin HEAD:design/skill-cards-window-m1
+          git push origin "HEAD:${GITHUB_REF_NAME}"
