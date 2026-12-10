@@ -30,6 +30,12 @@ on:
       - 'src/state/skillTechniqueModel.mjs'
       - 'src/state/liveWorkspaceModel.mjs'
       - 'src/state/universalCheckModel.mjs'
+      - 'src/dashboards/UniversalCheckWorkspace.jsx'
+      - 'functions/universalCheckCommands.mjs'
+      - 'functions/combatCommands.mjs'
+      - 'functions/index.mjs'
+      - 'functions/handler.mjs'
+      - 'scripts/universal-check*.test.mjs'
       - 'src/dashboards/characterWorkspaceData.js'
       - 'src/dashboards/CharacterDashboard.jsx'
       - 'src/firebase/asteriaFirebaseService.js'
@@ -62,6 +68,7 @@ jobs:
       - run: npm run test:player-skills-checks-m5
       - run: node --test scripts/skill-mastery-progression.test.mjs
       - run: node --test scripts/skill-affinity-reconciliation.test.mjs scripts/skill-books-m4-2.test.mjs scripts/skill-progression-m1-3.test.mjs scripts/skill-teachers-m2-2.test.mjs scripts/new-character-flow.test.mjs scripts/combat-panel.test.mjs
+      - run: node --test scripts/universal-check-model.test.mjs scripts/universal-check-phase1.test.mjs scripts/universal-check-phase2.test.mjs
       - run: npm run build
       - name: Commit rebuilt frontend assets to PR branch only
         shell: bash
