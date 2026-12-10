@@ -187,7 +187,7 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
   }, [rawCharacter, isOwner, campaignId]);
   const coreSyncError=useCharacterSystemsSync(campaignId,isOwner&&rawCharacter?{[characterId]:rawCharacter}:{},live.encounter,live.session?.editable,live.online&&!live.error);
   const entries=isOwner?campaignNotificationEntries(live.events,characterId,acknowledged,processedLoot.current,processedMagic.current,editable):[];
-  const skills=character?selectedSkills(character):[];
+  const skills=useMemo(()=>character?selectedSkills(character):[],[character]);
   useEffect(()=>{if(queueState.scope===bookScope&&isOwner)saveNotifications(window.localStorage,bookScope,queueState.queue);},[queueState,bookScope,isOwner]);
   useEffect(()=>{
     if(!isOwner||live.loading||!character||!live.online||live.error)return;
@@ -250,10 +250,10 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
     <DashboardNavigation role="player" storageScope={characterId+":"+uid} tabs={tabs} active={activeTab} onChange={navigate} ariaLabel="Character Dashboard menu" />
     <div className="asteria-dashboard-page-content">
     <CombatDashboardLayout combat={combat}>
-    {activeTab === 'dashboard' ? <><PlayerDashboardOverview combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
+    {activeTab === 'dashboard' ? <><PlayerDashboardOverview resolvedSkills={skills} combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
     {activeTab === 'character' ? <CharacterTab campaignId={campaignId} character={character} editable={editable} /> : null}
     {activeTab === 'talents' ? <TalentsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} characters={live.characters} encounter={live.encounter} combat={combat} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} /> : null}
-    {activeTab === 'skills' ? <SkillsTab notificationHost={{enqueue:entries=>setQueue(current=>enqueueNotifications(current,entries)),setRevealActive}} bookAdvance={bookAdvance?.scope===bookScope?bookAdvance:null} onBookAdvanceConsumed={token=>setBookAdvance(current=>current?.token===token?null:current)} clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
+    {activeTab === 'skills' ? <SkillsTab resolvedSkills={skills} notificationHost={{enqueue:entries=>setQueue(current=>enqueueNotifications(current,entries)),setRevealActive}} bookAdvance={bookAdvance?.scope===bookScope?bookAdvance:null} onBookAdvanceConsumed={token=>setBookAdvance(current=>current?.token===token?null:current)} clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
     {activeTab === 'spells' ? <SpellsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} combat={combat} /> : null}
     {activeTab === 'crafting' && campaignId ? <div className="react-crafting-workspace">
       <PlayerCraftingRecipes campaignId={campaignId} character={character} editable={editable}/>
