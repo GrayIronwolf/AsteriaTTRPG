@@ -140,3 +140,31 @@ test('M7.2.4: recover mandatory pending technique without replaying rank-up',()=
   assert.deepEqual(recoverSkillTechniques(pair,[skill]),pair);
   assert.deepEqual(recoverSkillTechniques(pair,[{...skill,pendingTechnique:null}]),[pair[0]]);
 });
+
+test('M7.2.5: player overview and GM inspection reuse shared mastery gallery and live resolver',()=>{
+  const overview=readFileSync(new URL('../src/dashboards/PlayerDashboardOverview.jsx',import.meta.url),'utf8');
+  const dashboard=readFileSync(new URL('../src/dashboards/CharacterDashboard.jsx',import.meta.url),'utf8');
+  const gm=readFileSync(new URL('../src/dashboards/GMDashboard.jsx',import.meta.url),'utf8');
+  const layout=readFileSync(new URL('../src/state/dashboardLayoutModel.mjs',import.meta.url),'utf8');
+  assert.match(overview,/<MasterySkillCard\b/);
+  assert.match(overview,/<MasterySkillWindow\b/);
+  assert.match(overview,/resolvedSkills \?\? selectedSkills\(character\)/);
+  assert.match(dashboard,/<PlayerDashboardOverview[^\n]*resolvedSkills=\{skills\}/);
+  assert.match(dashboard,/<SkillsTab[^\n]*resolvedSkills=\{skills\}/);
+  assert.match(gm,/case 'skillInspector'/);
+  assert.match(gm,/<SkillsSummary[^\n]*readOnly[^\n]*selectedSkills\(inspected\)/);
+  assert.match(gm,/canGMView/);
+  assert.match(layout,/skillInspector:'GM Skills'/);
+});
+test('M7.2.5: confirmed reveal has one hosted controller and both galleries consume it',()=>{
+  const dashboard=readFileSync(new URL('../src/dashboards/CharacterDashboard.jsx',import.meta.url),'utf8');
+  const tab=readFileSync(new URL('../src/dashboards/CharacterWorkspaceTabs.jsx',import.meta.url),'utf8');
+  const overview=readFileSync(new URL('../src/dashboards/PlayerDashboardOverview.jsx',import.meta.url),'utf8');
+  assert.match(dashboard,/revealTokens\.current\.has\(event\.token\)/);
+  assert.match(dashboard,/notificationHost=\{\{startReveal,rankReveal:/);
+  assert.match(dashboard,/prefers-reduced-motion: reduce/);
+  assert.match(tab,/notificationHost\?notificationHost\.rankReveal:localReveal/);
+  assert.match(tab,/if\(notificationHost\|\|!rankReveal/);
+  assert.match(overview,/rankAnimating=\{Boolean\(active\)\}/);
+  assert.match(overview,/active\.revealed\?active\.nextRank:active\.previousRank/);
+});
