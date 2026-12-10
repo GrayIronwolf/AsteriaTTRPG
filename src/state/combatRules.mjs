@@ -291,7 +291,7 @@ export function combatOptions(character,catalog=[]) {
       // Keep narrative techniques visible and fail closed until GM adjudication is wired.
       let payment={ap:0,bonus:false,costs:{}},costProblem='';
       if(canonical)try{payment=techniqueActivationCosts(canonical.technique);}catch(error){costProblem=error.message;}
-      result.push({id:optionId,kind:'technique',name:canonical?.technique.name||technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank,...payment,costProblem,fields:canonical?.technique||{},description:canonical?.technique.description||'',eligibilityProblem,blocked:eligibilityProblem||'Technique requires GM adjudication; executable rules are not defined.'});
+      result.push({id:optionId,kind:'technique',name:canonical?.technique.name||technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank,...payment,costProblem,fields:canonical?.technique||{},description:canonical?.technique.description||'',eligibilityProblem,narrativeReview:true,blocked:eligibilityProblem});
     }
     // Preserve historical selections, but do not execute unverified saved mechanics.
     if(resolved.owned&&!resolved.requiresReview)for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)){
