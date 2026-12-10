@@ -47,7 +47,7 @@ test('invalid group success thresholds cannot bypass validation or silently defa
 });
 test('named ranks are never replaced by a legacy conversion for another group participant',async()=>{
   const db=fixture();
-  db.store.get('campaigns/c/characters/b').skills=[{name:'Stealth',rank:4,primaryStat:'dexterity'}];
+  db.store.get('campaigns/c/characters/b').skills=[{name:'Stealth',rank:'Unknown',primaryStat:'dexterity'}];
   const result=await command(db,{rankOverride:'Expert'});
   const [a,b]=result.ids.map(id=>db.store.get('campaigns/c/checkRequests/'+id));
   assert.equal(a.modifierTotal,4); // tier 3 + Journeyman 1
@@ -67,7 +67,8 @@ test('player preview calculates the same server modifier without changing a char
   assert.match(universalSkillPreview(character,{name:'Unknown Skill'}).reason,/Governing characteristic/);
   const legacy=db.store.get('campaigns/c/characters/b');
   legacy.skills=[{name:'Stealth',rank:4,primaryStat:'dexterity'}];
-  assert.equal(universalSkillPreview(legacy,{name:'Stealth',primaryStat:'dexterity'}).available,false);
+  assert.equal(universalSkillPreview(legacy,{name:'Stealth',primaryStat:'dexterity'}).available,true);
+  assert.equal(universalSkillPreview(legacy,{name:'Stealth',primaryStat:'dexterity'}).rank,'Journeyman');
 });
 test('player, GM and contextual check controls remain connected to existing transactional checks',()=>{
   const tabs=read('src/dashboards/CharacterWorkspaceTabs.jsx');
@@ -114,4 +115,35 @@ test('skill layout responds to container width',()=>{
   assert.match(css,/container-type:inline-size/);
   assert.match(css,/@container \(max-width:560px\)/);
   assert.match(css,/@container \(max-width:300px\)/);
+});
+
+import {skillCheck} from '../src/state/combatRules.mjs';
+import {earnedSkillRank} from '../src/state/skillProgressionModel.mjs';
+import {SKILL_RANKS} from '../src/state/liveWorkspaceModel.mjs';
+test('M7.2.6: all eight earned ranks agree across combat and universal checks independently of affinity',()=>{
+  for(const [index,rankName] of SKILL_RANKS.entries()){
+    const character={characteristics:{dexterity:60},skills:[{name:'Stealth',rank:index+1,rankName,primaryStat:'dexterity'}],affinityRolls:{skills:{stealth:{locked:true,value:100,rank:'Grandmaster'}}}};
+    const before=structuredClone(character);
+    const combat=skillCheck(character,'Stealth');
+    const universal=universalAutomaticModifiers(character,{skill:'Stealth',characteristic:'dexterity'});
+    assert.equal(combat.rankModifier,index-2);
+    assert.equal(universal.entries.find(row=>row.label.startsWith('Skill rank')).value,index-2);
+    assert.equal(combat.modifier,universal.total);
+    assert.deepEqual(character,before);
+  }
+});
+test('M7.2.6: historical numeric ranks use established conversion and named earned ranks cannot be overridden',()=>{
+  for(const [rank,rankName,modifier] of [[4,'Journeyman',1],[6,'Master',4],[7,'Grandmaster',5]]){
+    const c={characteristics:{dexterity:60},skills:[{name:'Stealth',rank,primaryStat:'dexterity'}]};
+    assert.equal(earnedSkillRank(c,'Stealth').rankName,rankName);
+    assert.equal(skillCheck(c,'Stealth').rankModifier,modifier);
+    assert.equal(universalAutomaticModifiers(c,{skill:'Stealth',characteristic:'dexterity',rankOverride:'Novice'}).total,3+modifier);
+  }
+});
+test('M7.2.6: invalid earned ranks block combat and automatic universal checks without mutation',()=>{
+  const c={characteristics:{dexterity:60},skills:[{name:'Stealth',rank:'Unknown',primaryStat:'dexterity'}]};
+  const before=structuredClone(c);
+  assert.throws(()=>skillCheck(c,'Stealth'),/GM review/);
+  assert.throws(()=>universalAutomaticModifiers(c,{skill:'Stealth',characteristic:'dexterity'}),/GM review/);
+  assert.deepEqual(c,before);
 });
