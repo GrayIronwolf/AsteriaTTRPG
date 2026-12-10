@@ -195,6 +195,27 @@ export function skillActivationProblem(character,skillName){
   if(resolved.requiresReview)return 'Earned skill rank requires GM review.';
   return '';
 }
+// Resolve explicit catalogue costs without guessing a resource or interpreting narrative text.
+export function skillResourceCosts(source){
+  const fields={...source,...source?.metadata};
+  const raw=fields.resourceCosts??fields.costs??fields.resources??fields.cost;
+  let costs={};
+  if(raw!==undefined&&raw!==null&&raw!==''){
+    if(typeof raw==='boolean'||typeof raw==='number'||typeof raw==='string'&&raw.trim()!==''&&Number.isFinite(Number(raw)))throw new Error('Skill resource cost needs a named resource.');
+    costs=parseResourceCosts(raw,'mp',true);
+  }
+  for(const key of ['hp','sp','mp']){
+    const value=fields[key+'Cost'];
+    if(value!==undefined&&value!==null&&value!==''){
+      if(typeof value==='boolean'||!Number.isFinite(Number(value))||Number(value)<0||Number(value)>1e9)throw new Error('Invalid skill resource cost.');
+      const amount=Number(value);
+      if(Object.hasOwn(costs,key)&&costs[key]!==amount)throw new Error('Conflicting skill resource costs require GM review.');
+      if(amount)costs[key]=amount;
+    }
+  }
+  if(Object.keys(costs).some(key=>!['hp','sp','mp'].includes(key)))throw new Error('Skill resource cost requires GM review.');
+  return costs;
+}
 export function combatOptions(character,catalog=[]) {
   const result=DEFAULT_COMBAT_ACTIONS.map(row=>({...row,checks:manoeuvres[row.key]?.join(' vs ')||'None / GM-defined task'}));
   const talents=ownedTalents(character,buildTalentCatalog(character,catalog));
@@ -233,7 +254,9 @@ export function combatOptions(character,catalog=[]) {
     const source=sourceFor(catalog,'skill',skill);
     const name=skill.name||skill.title;
     if(!name)continue;
-    result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap:1,costs:{},fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)});
+    let costs={},costProblem='';
+    try{costs=skillResourceCosts(source);}catch(error){costProblem=error.message;}
+    result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap:1,costs,costProblem,fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)||costProblem});
     // Rank-associated selections are authoritative ownership, not pending offers.
     const resolved=earnedSkillRank(character,skill.name||skill.title);
     const learned=ownedRankTechniques(character,skill.name||skill.title);
