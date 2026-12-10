@@ -140,7 +140,8 @@ test('M7.2.10: final acceptance gates cover keyboard, touch, reduced motion and 
   assert.match(css, /@container|@media\s*\(\s*max-width:/);
   assert.match(player,/MasterySkillCard/);
   assert.match(player,/MasterySkillWindow/);
-  assert.match(gm,/SkillsTab|MasterySkillCard/);
+  assert.match(gm,/SkillsSummary/);
+  assert.match(gm,/skillInspector/);
   assert.match(layout,/SkillTechniqueOffers/);
 });
 test('M7.2.10: final server acceptance retains canonical ownership, GM adjudication and once-only usage',()=>{
