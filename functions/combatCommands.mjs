@@ -1,3 +1,4 @@
+import {techniqueUsageRules,techniqueUsageState,recordTechniqueUsage} from '../src/state/skillTechniqueModel.mjs';
 import {resolveOwnedTechnique} from '../src/state/skillProgressionModel.mjs';
 import {enemyCombatOptions} from '../src/state/enemyProfileModel.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -39,7 +40,7 @@ const text=(value,max=1000)=>String(value||'').trim().slice(0,max);
 const bounded=(value,min=0,max=1e9)=>{const n=Number(value);if(!Number.isFinite(n)||n<min||n>max)throw new Error('Choose a numeric value within range.');return n;};
 const roll=()=>randomInt(1,21);
 const numberDie=()=> (roll()-1)/20;
-const combatCharacterFields=new Set(['hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState','conditions','downed','activeEffects','effects','talentResourceEffects','talentResourceState','talentStateVersion','talentEffects','talentRestBonus','talentSavingThrows','talentUsage','acModifiers','specialDamage','soulDamage','coreStateVersion','inventory','equipment']);
+const combatCharacterFields=new Set(['hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState','conditions','downed','activeEffects','effects','talentResourceEffects','talentResourceState','talentStateVersion','talentEffects','talentRestBonus','talentSavingThrows','talentUsage','techniqueUsage','acModifiers','specialDamage','soulDamage','coreStateVersion','inventory','equipment']);
 const ENCOUNTER_INITIATIVE_MODES=new Set(['automatic','manual','mixed']);
 const initiativeMode=value=>ENCOUNTER_INITIATIVE_MODES.has(value)?value:'automatic';
 const needsManualInitiative=(row,mode)=>mode==='manual'||(mode==='mixed'&&Boolean(row.characterId));
@@ -274,7 +275,9 @@ export function createCombatCommands(context) {
       const requireTechniqueEligibility=(character,option)=>{
         if(option.kind!=='technique')return;
         if(option.eligibilityProblem)throw new Error(option.eligibilityProblem);
-        resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+        const canonical=resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+        const rules=techniqueUsageRules(canonical.technique);
+        techniqueUsageState(character.techniqueUsage?.[option.id],rules,{now,encounter,sessionId:session.id});
         // Until canonical executable mechanics or the explicit GM narrative route
         // are implemented, no generic sourceReason may bypass this guard.
         throw new Error('Technique requires GM adjudication; executable rules are not defined.');
@@ -415,6 +418,11 @@ export function createCombatCommands(context) {
         if(option.kind==='item'){const effect=option.item.effect||option.item.effects||{};p.deferred={restore:effect.resource?{[effect.resource]:Number(effect.amount)}:parseResourceCosts(effect)};}
         if(!p.ambush)setState(p.actorId,{ap:Math.min(3,s.ap-ap+(p.prepaidAP?.ap||0)),bonus:option.bonus?false:s.bonus,prepared:p.prepared?null:s.prepared});
         if(option.key==='first-aid')encounter.combat.firstAid={...encounter.combat.firstAid,[`${p.actorId}:${p.targetIds[0]}`]:encounter.round};
+        if(option.kind==='technique'){
+          const canonical=resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+          const rules=techniqueUsageRules(canonical.technique);
+          character={...character,techniqueUsage:{...character.techniqueUsage,[option.id]:recordTechniqueUsage(character.techniqueUsage?.[option.id],rules,{now,encounter,sessionId:session.id})}};
+        }
         put(p.actorId,character);
         p.status=['attack','spell','scroll','creature-attack','creature-spell'].includes(option.key||option.kind)||approval.voluntaryLeavesReach?'reactions':'awaiting-roll';p.window=[];p.windowIndex=0;
         if(p.failedBeforeManifestation){p.status='awaiting-resolution';p.result={success:false,channel:p.channelResult};}
