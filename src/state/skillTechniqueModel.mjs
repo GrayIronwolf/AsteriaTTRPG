@@ -33,3 +33,33 @@ export function randomTechniqueOffer(options=[],random=Math.random){
   const count=Math.min(pool.length,pool.length>=4?(random()<.5?3:4):pool.length);
   return pool.slice(0,count);
 }
+
+// Explicit canonical usage rules only. No cooldown is inferred from prose.
+export function techniqueUsageRules(definition={}){
+  const fields={...definition,...definition.metadata};
+  const integer=(value,label)=>{if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid technique '+label+'.');return value;};
+  const cooldownRounds=integer(fields.cooldownRounds??0,'round cooldown');
+  const cooldownMs=integer(fields.cooldownMs??0,'time cooldown');
+  const uses=integer(fields.uses??0,'usage limit');
+  const reset=fields.reset??null;
+  if(uses&&!['combat','session'].includes(reset))throw Error('Technique usage reset requires GM adjudication.');
+  if(fields.cooldown!==undefined||fields.usageLimit!==undefined)throw Error('Unresolved technique usage definition requires GM adjudication.');
+  return {cooldownRounds,cooldownMs,uses,reset};
+}
+export function techniqueUsageState(previous={},rules,clock={}){
+  const now=clock.now??Date.now(),encounter=clock.encounter;
+  const combatId=encounter?.status==='active'?encounter.combatId:null;
+  const sessionId=clock.sessionId||null;
+  if((rules.cooldownRounds||rules.reset==='combat')&&!combatId)throw Error('Technique requires an active encounter.');
+  if(rules.reset==='session'&&!sessionId)throw Error('Technique requires an active session.');
+  const scope=rules.reset==='combat'?combatId:rules.reset==='session'?sessionId:null;
+  const count=previous.scope===scope?(previous.count||0):0;
+  if(rules.uses&&count>=rules.uses)throw Error('No technique uses remaining in this '+rules.reset+'.');
+  if(combatId&&previous.encounterId===combatId&&Number(encounter.round||1)<Number(previous.readyRound||0))throw Error('Technique is cooling down until round '+previous.readyRound+'.');
+  if(now<Number(previous.readyAt||0))throw Error('Technique is cooling down.');
+  return {scope,count,now,combatId};
+}
+export function recordTechniqueUsage(previous,rules,clock){
+  const state=techniqueUsageState(previous,rules,clock);
+  return {scope:state.scope,count:state.count+1,encounterId:state.combatId,readyRound:state.combatId?Number(clock.encounter.round||1)+rules.cooldownRounds:0,readyAt:state.now+rules.cooldownMs,usedAt:state.now};
+}
