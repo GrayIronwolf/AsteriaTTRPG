@@ -21,7 +21,6 @@
 .asteria-mastery-card:focus-visible .mastery-frame-edge,.asteria-mastery-card.is-selected .mastery-frame-edge {stroke:#f0e6cf;stroke-width:5}
 .asteria-mastery-name {font-family:Georgia,serif;font-weight:700;font-size:clamp(12px,9cqi,17px);line-height:1.15;overflow-wrap:anywhere;min-width:0;max-width:100%;display:block;text-wrap:balance}
 .asteria-skill-emblem {box-sizing:border-box;position:relative;aspect-ratio:1;width:min(100%,110px);max-height:100%;border:4px ridge var(--mastery-metal);border-radius:50%;background:radial-gradient(circle,#28323b,#0b1118 75%);display:flex;align-items:center;justify-content:center;color:var(--mastery-metal);box-shadow:inset 0 0 0 2px #080d13,inset 0 0 0 3px var(--mastery-metal),inset 0 0 12px #090e15}
-.asteria-skill-rune-ring {position:absolute;inset:5px;border:1px solid color-mix(in srgb,var(--mastery-metal) 55%,#252831);border-radius:50%;font-size:clamp(5px,5cqi,9px);display:flex;align-items:flex-start;justify-content:center;color:var(--mastery-metal);letter-spacing:.25px;white-space:nowrap}
 .asteria-skill-emblem>.asteria-icon {filter:drop-shadow(1px 2px 1px #050a10);width:60%;height:60%;max-width:60%}
 .asteria-mastery-footer {display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;font-family:Georgia,serif;min-width:0}
 .asteria-mastery-footer>.asteria-mastery-rank-name {font-size:clamp(11px,9cqi,16px);line-height:1.1;color:var(--mastery-metal);white-space:nowrap}
@@ -110,3 +109,18 @@
 .react-modal .asteria-mastery-window .asteria-mastery-actions > button:disabled {opacity:.55;cursor:not-allowed}
 .asteria-mastery-training-notice {margin:0;padding:8px 10px;color:#e8e5dc;background:#1e2d36;border-left:3px solid var(--skill-rank-color);font-size:.9rem}
 .react-modal .asteria-mastery-description {max-height:none;overflow:visible;overflow-wrap:break-word;word-break:normal}
+
+/* M7.2.3: decorative evolution remains static; advancement animation is separate. */
+.asteria-skill-emblem {isolation:isolate;flex-shrink:0;box-shadow:inset 0 0 0 2px #080d13,inset 0 0 0 3px var(--mastery-metal),inset 0 0 12px #090e15,0 0 var(--emblem-glow,0px) color-mix(in srgb,var(--mastery-metal) 52%,transparent)}
+.asteria-emblem-ornaments {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.emblem-ring {fill:none;stroke:currentColor;stroke-width:1.2}
+.emblem-ring-1 {stroke-width:.8;opacity:.75}
+.emblem-ring-2 {stroke-width:1.4;opacity:.85;stroke-dasharray:3 1}
+.emblem-ring-3 {stroke-width:.65;opacity:.9}
+.emblem-accent {fill:currentColor;stroke:#101820;stroke-width:.75}
+.emblem-rune {fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+.asteria-skill-emblem>.asteria-icon {position:relative;z-index:1;width:56%;height:56%;max-width:56%}
+.asteria-skill-emblem[data-emblem-rank="1"] {border-width:3px}
+.asteria-skill-emblem[data-emblem-rank="2"] {border-width:3px}
+.asteria-skill-emblem[data-emblem-rank="6"],.asteria-skill-emblem[data-emblem-rank="7"],.asteria-skill-emblem[data-emblem-rank="8"] {background:radial-gradient(circle,color-mix(in srgb,var(--mastery-metal) 19%,#202831),#0b1118 75%)}
+.asteria-skill-emblem[data-emblem-rank="8"]>.asteria-icon {filter:drop-shadow(0 0 3px var(--mastery-metal))}
