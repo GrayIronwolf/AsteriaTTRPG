@@ -19,7 +19,7 @@ function SkillEmblem({skill}) {
   </div>;
 }
 export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false,rankAnimating=false}) {
-  const index=rankIndex(skill.rankName),rank=MASTERY_RANKS[index];
+  const index=rankIndex(skill.rankName),rank=skill.requiresReview?['GM Review','#92999E',null]:MASTERY_RANKS[index];
   const lastTap=useRef(null);
   const touchOpenAt=useRef(0);
   const touchStart=useRef(null);
@@ -63,7 +63,7 @@ export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=fa
     <span className="asteria-mastery-footer">
       <span className="asteria-mastery-rank-name">{rank[0]}</span>
       <span className="asteria-mastery-divider" aria-hidden="true"/>
-      <strong className="asteria-mastery-modifier">{rank[2]>0?'+':''}{rank[2]}</strong>
+      <strong className="asteria-mastery-modifier">{skill.requiresReview?'—':`${rank[2]>0?'+':''}${rank[2]}`}</strong>
     </span>
   </article>;
 }
@@ -98,13 +98,14 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
   const currentIndex=rankIndex(skill.rankName);
   const [active,setActive]=useState(currentIndex);
   useEffect(()=>setActive(currentIndex),[currentIndex]);
-  const locked=active>currentIndex;
+  const locked=skill.requiresReview||active>currentIndex;
   const restricted=skill.maximumRank!=null&&active>=skill.maximumRank;
   const rank=MASTERY_RANKS[active];
-  const atCurrentRank=active===currentIndex;
+  const atCurrentRank=!skill.requiresReview&&active===currentIndex;
   const atAffinityLimit=skill.maximumRank!=null&&currentIndex+1>=skill.maximumRank;
   let trainingNotice=trainingUnavailable;
-  if(!atCurrentRank) trainingNotice='Select your current rank to train.';
+  if(skill.requiresReview) trainingNotice='Earned skill rank requires GM review. No rank has been assigned or changed.';
+  else if(!atCurrentRank) trainingNotice='Select your current rank to train.';
   else if(currentIndex===MASTERY_RANKS.length-1) trainingNotice='Grandmaster is the highest skill rank.';
   else if(skill.affinityNotice) trainingNotice=skill.affinityNotice;
   else if(atAffinityLimit) trainingNotice=`Your D100 Skill Affinity limits this skill to ${MASTERY_RANKS[skill.maximumRank-1][0]}.`;
@@ -115,8 +116,8 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
     <div className="asteria-mastery-window" style={{'--skill-rank-color':rank[1]}}>
       <div className="asteria-mastery-ranks" role="tablist" aria-label="Skill ranks">
-        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} data-current-rank={index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
-          <span>{name}</span>{index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
+        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} data-current-rank={!skill.requiresReview&&index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
+          <span>{name}</span>{skill.requiresReview||index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
         </button>)}
       </div>
       <div className="asteria-mastery-content"><h3>Resource Costs</h3>
@@ -132,7 +133,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>{restricted?'This rank exceeds the character\'s recorded D100 Skill Affinity limit.':'Rank information becomes available when this rank is achieved.'}</span></div>:null}
       </div>
-      {active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
+      {!skill.requiresReview&&active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
         <SkillTechniqueOffers skill={skill} disabled={Boolean(trainingUnavailable)} onChooseTechnique={onChooseTechnique}/>:null}
       {active===currentIndex&&skill.training?<p role="status" className="asteria-skill-training-progress">
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
@@ -148,7 +149,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
 }
 
 export function SkillTechniqueOffers({skill,disabled=false,onChooseTechnique}) {
-  if(skill.pendingTechnique?.rank!==skill.rankName||!skill.pendingTechnique?.options?.length)return null;
+  if(skill.requiresReview||skill.pendingTechnique?.rank!==skill.rankName||!skill.pendingTechnique?.options?.length)return null;
   return (<section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
           <h3>Choose one {skill.rankName} Skill Technique</h3>
           <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
