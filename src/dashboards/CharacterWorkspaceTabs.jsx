@@ -190,6 +190,22 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [npcTeachers,setNpcTeachers]=useState([]);
   const [npcTeacherStatus,setNpcTeacherStatus]=useState('');
   const [trainingOutcome,setTrainingOutcome]=useState(null);
+  const [rankReveal,setRankReveal]=useState(null);
+  const revealScope=useRef(skillScope);
+  revealScope.current=skillScope;
+  const mounted=useRef(false);
+  const galleryRef=useRef(null);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{setRankReveal(null);setTrainingOutcome(null);},[skillScope]);
+  useEffect(()=>{
+    if(!rankReveal||rankReveal.scope!==skillScope)return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const card=Array.from(galleryRef.current?.querySelectorAll('[data-skill-card-id]')||[]).find(node=>node.dataset.skillCardId===String(rankReveal.id));
+    card?.scrollIntoView({block:'nearest',behavior:'instant'});
+    const swap=window.setTimeout(()=>setRankReveal(current=>current?.token===rankReveal.token?{...current,revealed:true}:current),reduced?0:1000);
+    const done=window.setTimeout(()=>{setTrainingOutcome(rankReveal.outcome);setRankReveal(null);},reduced?0:2000);
+    return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
+  },[rankReveal?.token,skillScope]);
   const [showAddSkill,setShowAddSkill]=useState(false);
   const [skillSearch,setSkillSearch]=useState('');
   const [requestedSkill,setRequestedSkill]=useState('');
@@ -226,13 +242,19 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const pendingRequests=(character.skillAcquisitionRequests||[]).filter(row=>row.status==='pending');
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
-    if(!selected||!trainingRule||!editable||!online||action.busy)return;
+    if(!selected||!trainingRule||!editable||!online||action.busy||rankReveal)return;
     if(trainingMode==='teacher'&&!teacherId)return;
     const result=await action.run(
       ()=>firebaseService.rollSkillTraining(campaignId,character.id,selected.name,trainingMode,trainingMode==='teacher'?teacherId:''),
       'Training roll recorded.'
     );
-    if(result?.ok){setTrainingOutcome(result.training);setPending(null);}
+    if(result?.ok&&mounted.current&&revealScope.current===skillScope){
+      setPending(null);
+      if(result.training?.completed&&result.training.nextRank===trainingRule.next&&SKILL_RANKS.indexOf(result.training.nextRank)>SKILL_RANKS.indexOf(selected.rankName)){
+        setDetails(null);setQuery('');setCategory('All');setHighlighted(selected.id);setTrainingOutcome(null);
+        setRankReveal({scope:skillScope,id:selected.id,previousRank:selected.rankName,nextRank:result.training.nextRank,outcome:result.training,token:Date.now(),revealed:false});
+      }else setTrainingOutcome(result.training);
+    }
   };
   const chooseTechnique=async (skill,techniqueId)=>{
     if(!editable||!online||action.busy)return;
@@ -253,9 +275,11 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     </div>
     <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
     {skills.some(skill=>newSkillIds.includes(skill.id))?<div role="status" className="react-help"><b>New skills acquired:</b> {skills.filter(skill=>newSkillIds.includes(skill.id)).map(skill=><button type="button" key={skill.id} onClick={()=>{setQuery('');setCategory('All');setHighlighted(skill.id);setDetails(skill.id);setNewSkillIds(current=>current.filter(id=>id!==skill.id));}}>{skill.name}</button>)} <button type="button" onClick={()=>setNewSkillIds([])}>Dismiss</button></div>:null}
-    <div className="asteria-mastery-gallery">{visible.map(skill=>{
+    <div ref={galleryRef} className="asteria-mastery-gallery">{visible.map(skill=>{
       const preview=universalSkillPreview(character,skill,clock);
-      return <MasterySkillCard key={skill.id} skill={skill} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>;
+      const reveal=rankReveal?.scope===skillScope&&rankReveal.id===skill.id?rankReveal:null;
+      const displaySkill=reveal?{...skill,rankName:reveal.revealed?reveal.nextRank:reveal.previousRank}:skill;
+      return <MasterySkillCard key={skill.id} skill={displaySkill} rankAnimating={Boolean(reveal)} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{if(!rankReveal){setHighlighted(skill.id);setDetails(skill.id)}}}/>;
     })}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
     {pendingRequests.length?<p className="react-help" role="status">Pending GM approval: {pendingRequests.map(row=>row.skillName).join(', ')}</p>:null}
     <p role="status">{action.message}</p>
