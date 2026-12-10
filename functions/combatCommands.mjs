@@ -909,7 +909,7 @@ export function createCombatCommands(context) {
         if(combatRestriction(get(actorId),{now,encounter}))throw new Error('This participant cannot act.');
         if(option.kind==='skill'&&s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'&&input.operation==='prepare'&&(option.apProblem||option.costProblem))throw new Error('Resolve skill cost definitions with the GM before preparing this action.');
-        const p=makePending(actorId,option,input);validateTargets(p);validateTechniqueSelection(option,p);requireTechniqueEligibility(get(actorId),option,input.operation==='declare'&&!input.spendId&&!offTurn);
+        const p=makePending(actorId,option,input);if(option.kind==='technique'){p.kind='technique';p.skillIdentity=option.skillIdentity;}validateTargets(p);validateTechniqueSelection(option,p);requireTechniqueEligibility(get(actorId),option,input.operation==='declare'&&!input.spendId&&!offTurn);
         if(offTurn){
           if(!gm&&boundMap&&boundMap.combatId===encounter.combatId){
             const share=boundMap.visibility==='players'?
@@ -1101,6 +1101,15 @@ export function createCombatCommands(context) {
             }else {detach(item);item.location=p.key==='retrieve'?'held':['drop','disarm'].includes(p.key)?'ground':'inventory';}
             if(p.key==='hand'){const target=copy(get(p.targetIds[0]));target.inventory=[...rows(target.inventory),{...item,location:'held'}];character.inventory=character.inventory.filter(row=>row.id!==item.id);put(p.targetIds[0],target);}
             put(ownerId,character);
+          }
+          if(p.kind==='technique'){
+            const conditions=input.techniqueConditions??[];
+            if(!Array.isArray(conditions)||conditions.length>20)throw Error('Invalid technique condition list.');
+            for(const [index,record] of conditions.entries()){
+              if(!record||![p.actorId,...p.targetIds].includes(record.targetId)||!record.condition?.duration?.unit)throw Error('Choose a declared target and explicit condition duration.');
+              const condition=makeCondition({...record.condition,source:p.name,description:reason,allowPlayerRemoval:false},currentUser.uid,{now,encounter},'technique-'+p.id+'-'+index);
+              put(record.targetId,applyCondition(get(record.targetId),condition,{now,encounter}));
+            }
           }
           for(const result of input.results||[]){if(!p.targetIds.includes(result.targetId)&&result.targetId!==p.actorId)throw new Error('Results must use the declared targets.');let target=get(result.targetId);const amount=result.damage?mixedDamage(result.damage,target.damageDefences):bounded(result.healing||0);target=changeCombatHP(target,amount,{damage:Boolean(result.damage),nonlethal:p.approval.nonlethal===true,now});put(result.targetId,target);}
         }
