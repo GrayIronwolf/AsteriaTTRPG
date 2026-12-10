@@ -1052,3 +1052,43 @@ test('M7.2.8.6: canonical target restrictions are rechecked against current cond
   assert.throws(()=>techniqueTargetRequirements({maxTargets:0}),/Invalid/);
   assert.doesNotThrow(()=>validateTechniqueTargets(techniqueTargetRequirements({targetMode:'none'}),{actorId:'a'}));
 });
+
+import {resolveOwnedTechnique} from '../src/state/skillProgressionModel.mjs';
+test('M7.2.8.7 canonical narrative technique activation pays once and applies a GM-confirmed timed condition',async()=>{
+  const h=database();
+  for(const key of ['campaigns/c/characters/a','users/alice/characters/a']){
+    const character=h.store.get(key);
+    character.skills.push({name:'Stealth',rankName:'Initiate',primaryStat:'dexterity'});
+    character.characteristics.dexterity=40;
+    character.skillProgress={stealth:{rankName:'Initiate',techniquesByRank:{Initiate:{id:'shadow-movement',name:'Shadow Movement',description:'Forged text',apCost:0,resourceCosts:{sp:0}}}}};
+  }
+  const id='technique:stealth:shadow-movement';
+  const canonical=resolveOwnedTechnique(h.character('a'),'Stealth','shadow-movement','Initiate',compendium.entries);
+  assert.match(canonical.technique.description,/dim light/i);
+  assert.equal(canonical.technique.apCost,undefined);
+  await h.command('gm','encounter','save',{encounter:{combatants:[{id:'player-a',characterId:'a',initiative:20,initiativeSet:true},{id:'player-b',characterId:'b',initiative:10,initiativeSet:true}]}});
+  await h.command('gm','encounter','start');
+  const check=async(uid,op,details)=>h.command(uid,'player-a',op,details);
+  const before=structuredClone(h.character('a').skillProgress);
+  const declaration=await check('alice','declare',{optionId:id,targetIds:['player-a']});
+  assert.equal(declaration.ok,true,declaration.error);
+  const approval={checkType:'none',sourceReason:'GM confirmed a scene-specific use of the canonical technique.',feasible:true,apOverride:1,resourceCosts:{hp:0,sp:3,mp:0}};
+  assert.equal((await check('alice','approve',{approval})).ok,false);
+  assert.equal((await check('gm','approve',{approval:{...approval,apOverride:4}})).ok,false);
+  assert.equal(h.character('a').sp[0],100);
+  const accepted=await check('gm','approve',{approval});
+  assert.equal(accepted.ok,true,accepted.error);
+  assert.equal(h.character('a').sp[0],97);
+  assert.equal(h.store.get('users/alice/characters/a').sp[0],97);
+  assert.equal(h.encounter().combat.participants['player-a'].ap,2);
+  assert.equal(h.character('a').techniqueUsage[id].count,1);
+  assert.equal((await check('gm','approve',{approval})).ok,false);
+  const resolution={reason:'GM confirmed narrative success and a two-round scene condition.',success:true,techniqueConditions:[{targetId:'player-a',condition:{name:'Technique test condition',duration:{unit:'rounds',value:2}}}]};
+  const resolved=await check('gm','resolve',resolution);
+  assert.equal(resolved.ok,true,resolved.error);
+  assert.equal(h.character('a').conditions.find(row=>row.name==='Technique test condition').untilRound,3);
+  assert.equal((await check('gm','resolve',resolution)).ok,false);
+  assert.equal(h.character('a').sp[0],97);
+  assert.equal(h.character('a').techniqueUsage[id].count,1);
+  assert.deepEqual(h.character('a').skillProgress,before);
+});
