@@ -3,7 +3,7 @@ import { buildTalentCatalog, characterClasses, ownedTalents, talentRank as saved
 import { SKILL_RANKS, normalizeInventoryItems, slug } from '../state/liveWorkspaceModel.mjs';
 import { getMarketPrice, getMarketValue } from '../systems/items/marketPricing.mjs';
 import { magicElementImage } from '../data/magicElementSymbols.mjs';
-import { skillAffinityCap, earnedSkillRank } from '../state/skillProgressionModel.mjs';
+import { skillAffinityCap, earnedSkillRank, ownedRankTechniques } from '../state/skillProgressionModel.mjs';
 import { knownMagicElements } from '../state/characterIntegrityModel.mjs';
 
 export function list(value) {
@@ -40,7 +40,7 @@ export function selectedSkills(character = {}, catalog=universalEntries('skill')
         entry?.metadata?.characteristic||entry?.primaryStat||entry?.characteristic||'',
       successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=SKILL_RANKS.length?0:rank*5)),
       maximumRank, affinityNotice, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
-      techniquesByRank:progress.techniquesByRank||skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{},
+      techniquesByRank:Object.fromEntries(ownedRankTechniques(character,name).map(technique=>[technique.rank,technique])),
       pendingTechnique:progress.pendingTechnique||null,
       techniqueSelectionUnavailable:progress.techniqueSelectionUnavailable||null,
       training:progress.training||null,
