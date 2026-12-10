@@ -349,7 +349,14 @@ export function createCombatCommands(context) {
         return ap;
       };
       const begin=(p,approval)=>{
-        const option=findOption(p.actorId,p.optionId),s=state(p.actorId),ap=validateAction(p.actorId,option,p,approval);
+        const option=findOption(p.actorId,p.optionId),s=state(p.actorId);
+        if(option.kind==='skill'){
+          if(approval.skill&&slug(approval.skill)!==slug(option.name))throw new Error('Use the declared owned skill for this action.');
+          if(!['fixed','opposed','attack','none'].includes(approval.checkType))throw new Error('Choose a GM-adjudicated check type for the declared skill.');
+          approval={...approval,skill:option.name};
+          if(approval.checkType==='none'&&!approval.sourceReason)throw new Error('Record why this skill action requires no roll.');
+        }
+        const ap=validateAction(p.actorId,option,p,approval);
         if(p.mapMove)validatePlayerMapMove(entry(p.actorId),p.mapMove);
         if(approval.mapTravel){
           if(!boundMap||boundMap.combatId!==encounter.combatId||p.reaction)
