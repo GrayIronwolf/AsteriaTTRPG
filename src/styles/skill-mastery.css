@@ -1,16 +1,33 @@
 
 /* Skill mastery card and window: design-approved visual treatment. */
 .asteria-mastery-gallery {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));gap:14px;align-items:start}
-.asteria-mastery-card {box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;aspect-ratio:7/10;min-width:0;padding:15px 9px 13px;color:#e8e5dc;text-align:center;cursor:pointer;background:linear-gradient(150deg,color-mix(in srgb,var(--skill-rank-color) 18%,#101923),#101923 40%,#18242d);border:3px solid color-mix(in srgb,var(--skill-rank-color) 68%,#747c7b);clip-path:polygon(13% 0,87% 0,100% 10%,100% 90%,87% 100%,13% 100%,0 90%,0 10%);box-shadow:inset 0 0 0 4px #172029}
-.asteria-mastery-card:hover,.asteria-mastery-card:focus-visible {filter:brightness(1.15);outline:2px solid var(--skill-rank-color);outline-offset:3px}
-.asteria-mastery-card.is-selected {box-shadow:inset 0 0 0 4px var(--skill-rank-color)}
-.asteria-mastery-name {font-family:Georgia,serif;font-weight:700;font-size:clamp(12px,1.15vw,17px);line-height:1.15;overflow-wrap:anywhere;min-height:2.3em;display:flex;align-items:center;justify-content:center}
-.asteria-skill-emblem {position:relative;aspect-ratio:1;width:min(78%,110px);border:6px ridge #a8a69b;border-radius:50%;background:radial-gradient(circle,#34413e,#18242b 70%);display:flex;align-items:center;justify-content:center;color:#d5d1c4;box-shadow:inset 0 0 0 3px var(--skill-rank-color),inset 0 0 18px #090e15}
-.asteria-skill-rune-ring {position:absolute;inset:5px;border:1px solid #99968d;border-radius:50%;font-size:9px;display:flex;align-items:flex-start;justify-content:center;color:#a9a597;letter-spacing:1px}
-.asteria-skill-emblem>.asteria-icon {filter:drop-shadow(1px 2px 1px #050a10);max-width:55%;height:auto}
-.asteria-mastery-footer {display:flex;flex-direction:column;align-items:center;gap:2px;border-top:1px solid var(--skill-rank-color);padding-top:6px;width:90%;font-family:Georgia,serif}
-.asteria-mastery-footer>span {font-size:clamp(12px,1vw,16px)}
-.asteria-mastery-footer strong {font-size:clamp(20px,2vw,29px);color:var(--skill-rank-color);line-height:1}
+/* M7.2.2: shared Obsidian card, with vector-cut metallic frame. */
+.asteria-mastery-card {
+  --mastery-metal:var(--skill-rank-color,#92999e);
+  box-sizing:border-box;position:relative;isolation:isolate;
+  display:grid;grid-template-rows:2.4em minmax(0,1fr) auto;justify-items:center;align-items:center;
+  gap:5px;aspect-ratio:7/10;min-width:0;padding:10% 13% 9%;
+  color:#e8e5dc;text-align:center;cursor:pointer;border:0;
+  background:#0b1016;clip-path:polygon(13% 0,87% 0,100% 9%,100% 91%,87% 100%,13% 100%,0 91%,0 9%);
+}
+.asteria-mastery-frame {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.mastery-frame-shadow {fill:#10161d;stroke:#05080b;stroke-width:6}
+.mastery-frame-edge {fill:none;stroke:var(--mastery-metal);stroke-width:4}
+.mastery-frame-inset {fill:#111820;stroke:color-mix(in srgb,var(--mastery-metal) 55%,#252831);stroke-width:2}
+.mastery-frame-line {fill:none;stroke:var(--mastery-metal);stroke-width:.65;opacity:.8}
+.mastery-corner-bezels {fill:color-mix(in srgb,var(--mastery-metal) 65%,#252831);stroke:var(--mastery-metal);stroke-width:.8}
+.asteria-mastery-card::before {content:"";position:absolute;z-index:-1;inset:8% 10%;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,#34404b55,transparent 65%),repeating-linear-gradient(138deg,transparent 0 17px,#a1adbc09 18px,transparent 19px 39px);opacity:.7}
+.asteria-mastery-card:hover,.asteria-mastery-card:focus-visible {filter:brightness(1.16)}
+.asteria-mastery-card:focus-visible .mastery-frame-edge,.asteria-mastery-card.is-selected .mastery-frame-edge {stroke:#f0e6cf;stroke-width:5}
+.asteria-mastery-name {font-family:Georgia,serif;font-weight:700;font-size:clamp(12px,9cqi,17px);line-height:1.15;overflow-wrap:anywhere;min-width:0;max-width:100%;display:block;text-wrap:balance}
+.asteria-skill-emblem {box-sizing:border-box;position:relative;aspect-ratio:1;width:min(100%,110px);max-height:100%;border:4px ridge var(--mastery-metal);border-radius:50%;background:radial-gradient(circle,#28323b,#0b1118 75%);display:flex;align-items:center;justify-content:center;color:var(--mastery-metal);box-shadow:inset 0 0 0 2px #080d13,inset 0 0 0 3px var(--mastery-metal),inset 0 0 12px #090e15}
+.asteria-skill-rune-ring {position:absolute;inset:5px;border:1px solid color-mix(in srgb,var(--mastery-metal) 55%,#252831);border-radius:50%;font-size:clamp(5px,5cqi,9px);display:flex;align-items:flex-start;justify-content:center;color:var(--mastery-metal);letter-spacing:.25px;white-space:nowrap}
+.asteria-skill-emblem>.asteria-icon {filter:drop-shadow(1px 2px 1px #050a10);width:60%;height:60%;max-width:60%}
+.asteria-mastery-footer {display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;font-family:Georgia,serif;min-width:0}
+.asteria-mastery-footer>.asteria-mastery-rank-name {font-size:clamp(11px,9cqi,16px);line-height:1.1;color:var(--mastery-metal);white-space:nowrap}
+.asteria-mastery-divider {width:88%;height:1px;background:linear-gradient(90deg,transparent,var(--mastery-metal),transparent)}
+.asteria-mastery-footer .asteria-mastery-modifier {position:relative;isolation:isolate;display:grid;place-items:center;min-width:48%;padding:4px 9px;font-size:clamp(17px,15cqi,25px);color:var(--mastery-metal);line-height:1;background:var(--mastery-metal);clip-path:polygon(12% 0,88% 0,100% 28%,100% 72%,88% 100%,12% 100%,0 72%,0 28%);text-shadow:0 1px #05080b}
+.asteria-mastery-modifier::before {content:"";position:absolute;z-index:-1;inset:2px;background:linear-gradient(145deg,#272e35,#0b1016);clip-path:inherit}
 .react-modal:has(.asteria-mastery-window) {width:min(92vw,980px);max-height:calc(100dvh - 32px);overflow:auto;border:3px ridge #a8a69b;background:#101923}
 .asteria-mastery-window {display:grid;gap:13px}
 .asteria-mastery-ranks {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
@@ -43,10 +60,8 @@
 
 /* M5.2: respond to the available panel width, not the viewport alone. */
 .asteria-mastery-gallery {container-type:inline-size;min-width:0;grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));align-items:stretch}
-.asteria-mastery-card {width:100%;height:100%;min-height:0;container-type:inline-size}
-.asteria-mastery-name {font-size:clamp(12px,10cqi,17px);max-width:100%}
-.asteria-mastery-footer>span {font-size:clamp(12px,9cqi,16px)}
-.asteria-mastery-footer strong {font-size:clamp(20px,17cqi,29px)}
+.asteria-mastery-card {width:100%;height:auto;min-height:0;container-type:inline-size}
+.asteria-mastery-name {font-size:clamp(11px,9cqi,17px);max-width:100%}
 .asteria-mastery-window {container-type:inline-size;min-width:0;grid-template-columns:minmax(0,1fr)}
 .asteria-mastery-rank-body,.asteria-mastery-content,.asteria-skill-offers,.asteria-skill-offer-list button {min-width:0;overflow-wrap:anywhere}
 .asteria-mastery-ranks button {font-size:clamp(11px,1.6cqi,14px)}
