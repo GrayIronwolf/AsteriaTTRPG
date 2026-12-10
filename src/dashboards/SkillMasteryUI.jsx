@@ -74,8 +74,7 @@ function resourceValue(record,key) {
 }
 function selectedTechnique(skill,index) {
   const key=MASTERY_RANKS[index][0];
-  const source=skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{};
-  return (Array.isArray(source)?source[index-1]:source[key]||source[key.toLowerCase()]||source[index+1])||null;
+  return skill.techniquesByRank?.[key]||null;
 }
 // Render the text conventions used in the skill vault without injecting HTML.
 function skillText(value) {
