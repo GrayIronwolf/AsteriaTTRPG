@@ -5,7 +5,9 @@ import { resourcePair } from './resourceValues.mjs';
 import { buildTalentCatalog, ownedTalents, talentMeta } from './talentModel.mjs';
 import { talentRules, talentUsageState } from './talentMechanics.mjs';
 import { characterClasses } from './characterClasses.mjs';
-import { skillRankNumber, slug } from './liveWorkspaceModel.mjs';
+import { slug } from './liveWorkspaceModel.mjs';
+
+import { earnedSkillRank } from './skillProgressionModel.mjs';
 
 export const SPELL_RANKS=['Weak','Minor','Greater','Strengthened','Enhanced','Superior','Grand','World'];
 export const SPELL_SKILL_ACCESS=['Novice','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster','Grandmaster'];
@@ -77,13 +79,14 @@ export function rollD20({advantage=false,disadvantage=false}={},random=Math.rand
 }
 export function skillCheck(character,skillName,{catalog=[],characteristic,secondaryApproved=false,modifier=0,advantage=false,disadvantage=false,clock={}}={}) {
   const source=catalog.find(row=>row.type?.toLowerCase()==='skill'&&slug(row.title)===slug(skillName));
-  const owned=rows(character.skills||character.selectedSkills).find(row=>slug(row.name||row.title)===slug(skillName));
+  const resolved=earnedSkillRank(character,skillName);
+  const owned=resolved.owned;
   const primary=source?.metadata?.primaryStat || owned?.primaryStat;
   if(!primary) throw new Error(`Choose the governing characteristic for ${skillName} with the GM.`);
   if(characteristic&&slug(characteristic)!==slug(primary)&&(!secondaryApproved||slug(characteristic)!==slug(source?.metadata?.secondaryStat||owned?.secondaryStat))) throw new Error('A secondary characteristic needs a justified GM approval.');
-  const stat=characteristic||primary,progress=character.skillProgress?.[slug(skillName)]||{};
-  const rank=skillRankNumber(progress.rank||progress.rankName||owned?.rank||owned?.rankName||1);
-  const rankModifier=rank-3; // The existing canonical skill rank table: Novice −2 … Grandmaster +4.
+  const stat=characteristic||primary;
+  if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+  const rankModifier=resolved.modifier;
   const tier=tierBonus(effectiveCharacteristicValue(character,stat,clock));
   const check=characterCheck(character,`skills.${slug(skillName)}`,rankModifier+tier+Number(modifier||0),clock);
   const effects=check.effects||[];
