@@ -1036,3 +1036,19 @@ test('M7.2.8.5: usage limits, cooldowns and rest resets retain independent scope
   assert.doesNotThrow(()=>techniqueUsageState(use,cooldown,{...clock,now:2000,encounter:{...clock.encounter,round:3}}));
   assert.throws(()=>techniqueUsageRules({uses:1,reset:'unknown'}));
 });
+
+import {techniqueTargetRequirements,validateTechniqueTargets} from '../src/state/skillTechniqueModel.mjs';
+test('M7.2.8.6: canonical target restrictions are rechecked against current conditions',()=>{
+  const rules=techniqueTargetRequirements({targetMode:'single-other',maxTargets:1,requiredActorConditions:['Focused'],requiredTargetConditions:['Prone'],forbiddenTargetConditions:['Protected']});
+  const selection={actorId:'a',targetIds:['b'],actorConditions:[{name:'Focused'}],targets:[{id:'b',conditions:[{name:'Prone'}]}]};
+  assert.doesNotThrow(()=>validateTechniqueTargets(rules,selection));
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targets:[]}),/unavailable/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targetIds:['b','b']}),/Invalid technique targets/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targetIds:['a'],targets:[{id:'a',conditions:[]}]}),/other than/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,actorConditions:[]}),/Required technique condition/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targets:[{id:'b',conditions:[]}]}),/Required technique condition/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targets:[{id:'b',conditions:[{name:'Prone'},{name:'Protected'}]}]}),/prevents/);
+  assert.throws(()=>techniqueTargetRequirements({targetMode:'unknown'}),/GM adjudication/);
+  assert.throws(()=>techniqueTargetRequirements({maxTargets:0}),/Invalid/);
+  assert.doesNotThrow(()=>validateTechniqueTargets(techniqueTargetRequirements({targetMode:'none'}),{actorId:'a'}));
+});
