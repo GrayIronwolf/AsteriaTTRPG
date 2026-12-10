@@ -7,7 +7,7 @@ import { talentRules, talentUsageState } from './talentMechanics.mjs';
 import { characterClasses } from './characterClasses.mjs';
 import { slug } from './liveWorkspaceModel.mjs';
 
-import { earnedSkillRank } from './skillProgressionModel.mjs';
+import { earnedSkillRank, ownedRankTechniques } from './skillProgressionModel.mjs';
 
 export const SPELL_RANKS=['Weak','Minor','Greater','Strengthened','Enhanced','Superior','Grand','World'];
 export const SPELL_SKILL_ACCESS=['Novice','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster','Grandmaster'];
@@ -221,8 +221,26 @@ export function combatOptions(character,catalog=[]) {
   for(const skill of rows(character.skills||character.selectedSkills)) {
     const source=sourceFor(catalog,'skill',skill);
     result.push({id:`skill:${slug(skill.name||skill.title)}`,kind:'skill',name:skill.name||skill.title,ap:1,costs:{},fields:source?.metadata||{},description:source?.summary||''});
-    // Techniques are owned records, not invented from a heading or a skill's name.
-    for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)) result.push({id:`technique:${slug(skill.name)}:${technique.id||slug(technique.name)}`,kind:'technique',name:technique.name,ap:Number(technique.apCost??2),costs:parseResourceCosts(technique.resourceCosts||{}),fields:technique,description:technique.description||'',reaction:technique.reaction===true,bonus:technique.bonusAction===true,blocked:technique.defined===false?'Technique rules are not defined.':''});
+    // Rank-associated selections are authoritative ownership, not pending offers.
+    const resolved=earnedSkillRank(character,skill.name||skill.title);
+    const learned=ownedRankTechniques(character,skill.name||skill.title);
+    const seen=new Set();
+    for(const technique of learned){
+      const id=technique.id||slug(technique.name);
+      if(seen.has(id))continue;
+      seen.add(id);
+      // Narrative-only selections remain visible but cannot spend AP or apply effects.
+      const defined=technique.defined===true&&Number.isInteger(technique.apCost)&&technique.apCost>=0&&technique.apCost<=3;
+      result.push({id:`technique:${slug(skill.name||skill.title)}:${id}`,kind:'technique',name:technique.name,rank:technique.rank,ap:defined?technique.apCost:0,costs:defined?parseResourceCosts(technique.resourceCosts||{}):{},fields:technique,description:technique.description||'',reaction:defined&&technique.reaction===true,bonus:defined&&technique.bonusAction===true,blocked:defined?'':'Technique requires GM adjudication; executable rules are not defined.'});
+    }
+    // Retain previously defined legacy combat techniques, unless ownership is unresolved.
+    if(resolved.owned&&!resolved.requiresReview)for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)){
+      const id=technique.id||slug(technique.name);
+      if(seen.has(id))continue;
+      if(technique.rank&& !ownedRankTechniques(character,skill.name||skill.title).some(row=>row.rank===technique.rank&&(row.id||slug(row.name))===id))continue;
+      seen.add(id);
+      result.push({id:`technique:${slug(skill.name||skill.title)}:${id}`,kind:'technique',name:technique.name,ap:Number(technique.apCost??2),costs:parseResourceCosts(technique.resourceCosts||{}),fields:technique,description:technique.description||'',reaction:technique.reaction===true,bonus:technique.bonusAction===true,blocked:technique.defined===false?'Technique rules are not defined.':''});
+    }
   }
   for(const item of rows(character.inventory).filter(row=>Number(row.qty??row.quantity??1)>0)) {
     const type=String(item.type||item.itemType||item.category||''),scroll=/scroll/i.test(type),potion=/potion/i.test(type);
