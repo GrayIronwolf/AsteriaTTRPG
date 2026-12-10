@@ -41,6 +41,7 @@ export function selectedSkills(character = {}, catalog=universalEntries('skill')
       successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=SKILL_RANKS.length?0:rank*5)),
       maximumRank, affinityNotice, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
       techniquesByRank:Object.fromEntries(ownedRankTechniques(character,name).map(technique=>[technique.rank,technique])),
+      techniqueUsage:character.techniqueUsage||{},
       pendingTechnique:progress.pendingTechnique||null,
       techniqueSelectionUnavailable:progress.techniqueSelectionUnavailable||null,
       training:progress.training||null,
