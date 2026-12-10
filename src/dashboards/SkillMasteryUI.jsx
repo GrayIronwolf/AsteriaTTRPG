@@ -133,15 +133,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>{restricted?'This rank exceeds the character\'s recorded D100 Skill Affinity limit.':'Rank information becomes available when this rank is achieved.'}</span></div>:null}
       </div>
       {active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
-        <section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
-          <h3>Choose one {skill.rankName} Skill Technique</h3>
-          <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
-          <div className="asteria-skill-offer-list">{skill.pendingTechnique.options.map(option=>
-            <button key={option.id} type="button" disabled={Boolean(trainingUnavailable)} onClick={()=>onChooseTechnique?.(option.id)}>
-              <strong>{skillText(option.name)}</strong><span>{skillText(option.description)}</span>
-            </button>
-          )}</div>
-        </section>:null}
+        <SkillTechniqueOffers skill={skill} disabled={Boolean(trainingUnavailable)} onChooseTechnique={onChooseTechnique}/>:null}
       {active===currentIndex&&skill.training?<p role="status" className="asteria-skill-training-progress">
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
         {skill.training.exhausted?' Start a new training cycle.':''}
@@ -153,4 +145,17 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
       {trainingNotice?<p className="asteria-mastery-training-notice" role="status">{trainingNotice}</p>:null}
     </div>
   </Modal>;
+}
+
+export function SkillTechniqueOffers({skill,disabled=false,onChooseTechnique}) {
+  if(skill.pendingTechnique?.rank!==skill.rankName||!skill.pendingTechnique?.options?.length)return null;
+  return (<section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
+          <h3>Choose one {skill.rankName} Skill Technique</h3>
+          <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
+          <div className="asteria-skill-offer-list">{skill.pendingTechnique.options.map(option=>
+            <button key={option.id} type="button" disabled={disabled} onClick={()=>onChooseTechnique?.(option.id)}>
+              <strong>{skillText(option.name)}</strong><span>{skillText(option.description)}</span>
+            </button>
+          )}</div>
+        </section>);
 }
