@@ -168,8 +168,8 @@ export function CharacterTab({ campaignId, character, editable }) {
 
 export { TalentsTab } from './ClassTalentTree.jsx';
 
-export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[], bookAdvance=null, onBookAdvanceConsumed, notificationHost=null }) {
-  const skills=selectedSkills(character);
+export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[], bookAdvance=null, onBookAdvanceConsumed, notificationHost=null, resolvedSkills }) {
+  const skills=resolvedSkills ?? selectedSkills(character);
   const [details,setDetails]=useState(null);
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState('All');
