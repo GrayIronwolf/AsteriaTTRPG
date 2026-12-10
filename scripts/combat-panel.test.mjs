@@ -70,7 +70,7 @@ test('GM can end combat with a disconnected player without modifying the disconn
   assert.deepEqual(h.character('a'),before);assert.ok(!h.encounter().combatants.some(row=>row.characterId==='a'));
 });
 test('characteristic tiers, spell AP and explicit canonical owned costs',()=>{
-  assert.deepEqual([1,19,20,39,40,59,60,79,80,100,120].map(tierBonus),[0,0,1,1,2,2,3,3,4,4,4]);
+  assert.deepEqual([0,1,19,20,39,40,59,60,79,80,99,100,120].map(tierBonus),[0,0,0,1,1,2,2,3,3,4,4,5,5]);
   assert.deepEqual(['Weak','Minor','Greater','Strengthened','Enhanced','Superior','Grand','World'].map(spellAP),[1,1,1,1,2,2,3,3]);
   const spells=combatOptions(sheet('a','alice',{spells:[{name:'Heal — Weak',rank:'Weak'}]}),compendium.entries).filter(row=>row.kind==='spell');
   assert.equal(spells.length,1);assert.equal(spells[0].costs.mp,45);assert.equal(spells[0].fields.healing,'1D10');
@@ -964,4 +964,15 @@ test('Milestone 3.4 pointer picking and snapping round-trip real staggered hex c
   }
   assert.deepEqual(mapCell(mapCellCenter({column:2,row:3},5,5),5,5),
     {column:2,row:3});
+});
+
+import {characteristicTier} from '../src/state/liveWorkspaceModel.mjs';
+import {universalCharacteristicTier} from '../src/state/universalCheckModel.mjs';
+test('M7.2.6.7: approved Option B characteristic tiers agree at every boundary',()=>{
+  for(let score=0;score<=150;score++){
+    const expected=Math.min(5,Math.floor(score/20));
+    assert.equal(characteristicTier(score).modifier,expected);
+    assert.equal(tierBonus(score),expected);
+    assert.equal(universalCharacteristicTier(score),expected);
+  }
 });
