@@ -5,7 +5,7 @@ import { resourcePair } from './resourceValues.mjs';
 import { buildTalentCatalog, ownedTalents, talentMeta } from './talentModel.mjs';
 import { talentRules, talentUsageState } from './talentMechanics.mjs';
 import { characterClasses } from './characterClasses.mjs';
-import { slug } from './liveWorkspaceModel.mjs';
+import { slug, characteristicTier } from './liveWorkspaceModel.mjs';
 
 import { earnedSkillRank, ownedRankTechniques } from './skillProgressionModel.mjs';
 
@@ -13,7 +13,7 @@ export const SPELL_RANKS=['Weak','Minor','Greater','Strengthened','Enhanced','Su
 export const SPELL_SKILL_ACCESS=['Novice','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster','Grandmaster'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 export const rows=value=>Array.isArray(value)?value.map(row=>typeof row==='string'?{name:row}:row):Object.entries(value||{}).map(([name,row])=>typeof row==='object'?{name,...row}:{name,rank:row});
-export const tierBonus=value=>Math.min(4,Math.max(0,Math.floor(Math.min(100,Number(value)||0)/20)));
+export const tierBonus=value=>characteristicTier(Math.max(0,Number(value)||0)).modifier;
 export const currentCombatant=encounter=>encounter?.status==='active'&&encounter.turnIndex!==null?(encounter.combatants||[])[Number(encounter.turnIndex||0)]:undefined;
 export const participantFor=(encounter,characterId)=>characterId?(encounter?.combatants||[]).find(row=>row.characterId===characterId&&row.active!==false):undefined;
 export const combatActive=(encounter,characterId)=>encounter?.status==='active'&&encounter.combat?.version===1&&Boolean(participantFor(encounter,characterId));
