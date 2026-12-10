@@ -164,3 +164,67 @@ test('unresolved historical skill ranks require a GM-approved named conversion',
   const approved=await create(db,{rankOverride:'Expert'});
   assert.equal(row(db,approved.id).modifierTotal,6);
 });
+
+const skillCatalog=[{type:'skill',title:'Stealth',metadata:{primaryStat:'dexterity',resourceCosts:{sp:3}}}];
+const skillCommand=(db,uid,action,values={},operationId=randomUUID())=>universalCheckAction(db,uid,{campaignId:'campaign',action,operationId,...values},()=>new Date('2026-11-14T00:00:00Z'),skillCatalog);
+const sharedSkillSheet='campaigns/campaign/characters/a';
+const privateSkillSheet='users/alice/characters/a';
+function activationFixture(){
+  const db=fixture();
+  db.store.set(privateSkillSheet,structuredClone(db.store.get(sharedSkillSheet)));
+  return db;
+}
+const requestSkill=db=>skillCommand(db,'alice','request-skill',{characterId:'a',skill:'Stealth',description:'Move quietly'});
+const approveSkill=(db,id,operationId)=>skillCommand(db,'gm','approve-skill',{requestId:id,characteristic:'dexterity',dc:15},operationId);
+test('player skill request requires owner and earned rank; no roll or payment before approval',async()=>{
+  const db=activationFixture();
+  await assert.rejects(skillCommand(db,'bob','request-skill',{characterId:'a',skill:'Stealth'}),/linked character owner/);
+  await assert.rejects(skillCommand(db,'alice','request-skill',{characterId:'a',skill:'Unknown skill'}),/ownership or earned rank/);
+  const request=await requestSkill(db);
+  assert.equal(row(db,request.id).status,'awaiting-approval');
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[10,20]);
+  await assert.rejects(skillCommand(db,'alice','submit',{requestId:request.id,mode:'digital'}),/no longer pending/);
+  await assert.rejects(skillCommand(db,'alice','approve-skill',{requestId:request.id,characteristic:'dexterity',dc:15}),/GM permission/);
+  await skillCommand(db,'gm','cancel',{requestId:request.id});
+  assert.equal(row(db,request.id).status,'cancelled');
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[10,20]);
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[10,20]);
+});
+test('skill approval pays canonical costs exactly once on both sheets and preserves earned skill data',async()=>{
+  const db=activationFixture(),before=structuredClone(db.store.get(sharedSkillSheet).skills);
+  const request=await requestSkill(db),op=randomUUID();
+  const first=await approveSkill(db,request.id,op);
+  assert.deepEqual(await approveSkill(db,request.id,op),first);
+  await assert.rejects(approveSkill(db,request.id),/No skill request awaits approval/);
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[7,20]);
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[7,20]);
+  assert.deepEqual(db.store.get(sharedSkillSheet).skills,before);
+  assert.deepEqual(db.store.get(privateSkillSheet).skills,before);
+  assert.equal(row(db,request.id).status,'pending');
+  assert.deepEqual(row(db,request.id).resourceCosts,{sp:3});
+  const result=await skillCommand(db,'alice','submit',{requestId:request.id,mode:'physical',die:12});
+  assert.equal(result.result.total,18);
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[7,20]);
+});
+test('insufficient or unsynchronized resources prevent skill approval without partial writes',async()=>{
+  const db=activationFixture(),request=await requestSkill(db);
+  db.store.get(sharedSkillSheet).sp=[2,20];
+  db.store.get(privateSkillSheet).sp=[2,20];
+  await assert.rejects(approveSkill(db,request.id),/Not enough/);
+  assert.equal(row(db,request.id).status,'awaiting-approval');
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[2,20]);
+  db.store.get(sharedSkillSheet).sp=[10,20];
+  await assert.rejects(approveSkill(db,request.id),/not synchronized/);
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[10,20]);
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[2,20]);
+});
+test('skill request and approval reject active combat and lost ownership',async()=>{
+  const db=activationFixture();
+  db.store.set('campaigns/campaign/systems/encounter',{status:'active'});
+  await assert.rejects(requestSkill(db),/combat action interface/);
+  db.store.delete('campaigns/campaign/systems/encounter');
+  const request=await requestSkill(db);
+  db.store.get(sharedSkillSheet).skills=[];
+  await assert.rejects(approveSkill(db,request.id),/ownership or earned rank/);
+  assert.equal(row(db,request.id).status,'awaiting-approval');
+});
