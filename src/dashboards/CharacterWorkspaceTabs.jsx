@@ -167,7 +167,7 @@ export function CharacterTab({ campaignId, character, editable }) {
 
 export { TalentsTab } from './ClassTalentTree.jsx';
 
-export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[] }) {
+export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[], bookAdvance=null, onBookAdvanceConsumed }) {
   const skills=selectedSkills(character);
   const [details,setDetails]=useState(null);
   const [query,setQuery]=useState('');
@@ -206,6 +206,18 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     const done=window.setTimeout(()=>{setTrainingOutcome(rankReveal.outcome);setRankReveal(null);},reduced?0:2000);
     return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
   },[rankReveal?.token,skillScope]);
+  const seenBookAdvance=useRef(null);
+  useEffect(()=>{
+    if(!bookAdvance||bookAdvance.scope!==skillScope||seenBookAdvance.current===bookAdvance.token||rankReveal)return;
+    const skill=skills.find(row=>row.name===bookAdvance.skillName);
+    if(!skill||skill.rankName!==bookAdvance.toRank)return;
+    const from=SKILL_RANKS.indexOf(bookAdvance.fromRank),to=SKILL_RANKS.indexOf(bookAdvance.toRank);
+    seenBookAdvance.current=bookAdvance.token;
+    onBookAdvanceConsumed?.(bookAdvance.token);
+    if(from<0||to!==from+1)return;
+    setDetails(null);setPending(null);setQuery('');setCategory('All');setHighlighted(skill.id);setTrainingOutcome(null);
+    setRankReveal({scope:skillScope,id:skill.id,previousRank:bookAdvance.fromRank,nextRank:bookAdvance.toRank,outcome:{completed:true,nextRank:bookAdvance.toRank,source:'book',skillName:skill.name},token:bookAdvance.token,revealed:false});
+  },[bookAdvance,skillScope,skills,rankReveal,onBookAdvanceConsumed]);
   const [showAddSkill,setShowAddSkill]=useState(false);
   const [skillSearch,setSkillSearch]=useState('');
   const [requestedSkill,setRequestedSkill]=useState('');
@@ -298,9 +310,9 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
     {trainingOutcome?<div className="react-help" role="status">
-      Training roll: {trainingOutcome.studentD20}
+      {trainingOutcome.source==='book'?`${trainingOutcome.skillName}: Skill Book consumed.`:<>Training roll: {trainingOutcome.studentD20}
       {trainingOutcome.teacherD20!=null?' versus teacher '+trainingOutcome.teacherD20:''}.
-      {trainingOutcome.success?' Success.':' Failed.'}
+      {trainingOutcome.success?' Success.':' Failed.'}</>}
       {trainingOutcome.completed?' Advanced to '+trainingOutcome.nextRank+'.':''}
       {!trainingOutcome.completed?' '+trainingOutcome.successes+'/3 successes.':''}
     </div>:null}
