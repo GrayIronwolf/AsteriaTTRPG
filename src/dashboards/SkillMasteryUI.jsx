@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
+import { skillEmblemArtwork } from '../art/skillEmblems.mjs';
 
 export const MASTERY_RANKS=[
   ['Novice','#8C8175',-2],['Initiate','#B48A72',-1],
@@ -8,22 +9,11 @@ export const MASTERY_RANKS=[
   ['Adept','#64B7A6',2],['Expert','#B08AD5',3],
   ['Master','#E2C18A',4],['Grandmaster','#D1EDFA',5]
 ];
-const symbolForSkill=name=>{
-  const s=String(name||'').toLowerCase();
-  if(/arcana|magic|mana|spell|rune|enchant|ritual/.test(s)) return 'spells';
-  if(/sword|weapon|archery|bow|dagger|combat|parry|grappl|brawl/.test(s)) return 'weapon';
-  if(/armor|shield|defen|dodge/.test(s)) return 'armour';
-  if(/craft|smith|forge|mine|hammer|engineer/.test(s)) return 'equipment';
-  if(/history|lore|research|knowledge|language|memory/.test(s)) return 'journal';
-  if(/navigation|travel|sail|track|survival|hunt|climb|swim/.test(s)) return 'location';
-  if(/stealth|decep|disguise|sneak|lock|sleight/.test(s)) return 'search';
-  return 'skills';
-};
 const rankIndex=rank=>Math.max(0,MASTERY_RANKS.findIndex(r=>r[0].toLowerCase()===String(rank||'').toLowerCase()));
-function SkillEmblem({name}) {
+function SkillEmblem({skill}) {
   return <div className="asteria-skill-emblem" aria-hidden="true">
     <span className="asteria-skill-rune-ring">ᚨ · ᚱ · ᛟ · ᚾ · ᛉ · ᚷ</span>
-    <AsteriaIcon name={symbolForSkill(name)} size={52}/>
+    <svg className="asteria-icon" width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false" dangerouslySetInnerHTML={{__html:skillEmblemArtwork(skill)}}/>
   </div>;
 }
 export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false}) {
@@ -34,7 +24,7 @@ export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=fa
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
     onClick={onSelect} onDoubleClick={onOpen} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onOpen();}else if(e.key===' '){e.preventDefault();onSelect();}}}>
     <span className="asteria-mastery-name">{skill.name}</span>
-    <SkillEmblem name={skill.name}/>
+    <SkillEmblem skill={skill}/>
     <span className="asteria-mastery-footer"><span>{rank[0]}</span><strong>{rank[2]>0?'+':''}{rank[2]}</strong></span>
   </article>;
 }
