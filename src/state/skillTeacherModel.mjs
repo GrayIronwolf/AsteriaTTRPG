@@ -1,7 +1,7 @@
 // Public, minimal teacher-training projection for GM-approved campaign NPCs.
 // The actual NPC library remains private and is read/validated server-side.
 import { SKILL_RANKS, slug } from './liveWorkspaceModel.mjs';
-import { skillRankFromSaved } from './liveWorkspaceModel.mjs';
+import { earnedSkillRank } from './skillProgressionModel.mjs';
 
 const MAX_SKILLS=32;
 const MAX_NPCS=150;
@@ -53,13 +53,8 @@ export function qualifiedPlayerTeachers(characters=[],skillName='',targetRank=''
   return (Array.isArray(characters)?characters:Object.values(characters||{}))
     .filter(row=>row?.id&&row.id!==excludeId)
     .filter(row=>{
-      const source=row.skills??row.selectedSkills??[];
-      const skills=Array.isArray(source)?source.map(value=>typeof value==='string'?{name:value}:value):
-        Object.entries(source).map(([name,value])=>typeof value==='object'&&value!==null?{name,...value}:{name,rank:value});
-      const selected=skills.find(value=>slug(value?.name||value?.title||value?.id)===slug(skillName));
-      if(!selected)return false;
-      const progress=row.skillProgress?.[slug(skillName)]||{};
-      return skillRankFromSaved(progress.rank||selected.rank,progress.rankName||selected.rankName||'')>=minimum;
+      const resolved=earnedSkillRank(row,skillName);
+      return Boolean(resolved.owned&&!resolved.requiresReview&&resolved.rank>=minimum);
     })
     .map(row=>({id:row.id,name:String(row.name||row.id),type:'player'}));
 }
