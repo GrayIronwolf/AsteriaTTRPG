@@ -255,3 +255,117 @@ test('skill activity history retains earned rank, paid costs and GM adjudication
   assert.deepEqual(db.store.get(sharedSkillSheet).sp,[7,20]);
   assert.deepEqual(db.store.get(privateSkillSheet).sp,[7,20]);
 });
+
+const canonicalTechniqueCatalog=[...skillCatalog,{
+  id:'skill-stealth',domain:'skill',type:'skill',title:'Stealth',
+  body:'### Initiate Techniques\n#### Shadow Step\nMove unseen, subject to GM adjudication.\n',
+  metadata:{techniqueRules:{Initiate:{'shadow-step':{
+    uses:1,reset:'session',cooldownMs:30000,targetMode:'self',resourceCosts:{sp:2}
+  }}}}
+}];
+function techniqueFixture(catalogRules=true){
+  const db=activationFixture(),sheet=db.store.get(sharedSkillSheet);
+  sheet.skillProgress={stealth:{rankName:'Expert',techniquesByRank:{
+    Initiate:{id:'shadow-step',name:'Shadow Step',description:'Untrusted saved effect'}
+  }}};
+  db.store.set(privateSkillSheet,structuredClone(sheet));
+  db.store.set('campaigns/campaign/liveSession/current',{status:'active',id:'session-1'});
+  return db;
+}
+const techniqueCommand=(db,uid,action,values={},operationId=randomUUID(),catalog=canonicalTechniqueCatalog)=>
+  universalCheckAction(db,uid,{campaignId:'campaign',action,operationId,...values},
+    ()=>new Date('2026-11-14T00:00:00Z'),catalog);
+const requestTechnique=(db,catalog)=>techniqueCommand(db,'alice','request-technique',{
+  characterId:'a',skill:'Stealth',technique:'shadow-step',rank:'Initiate',description:'Cross the hall'
+},randomUUID(),catalog);
+const approveTechnique=(db,id,options={},op=randomUUID(),catalog=canonicalTechniqueCatalog)=>
+  techniqueCommand(db,'gm','approve-technique',{requestId:id,checkType:'fixed',
+    characteristic:'dexterity',dc:15,resourceCosts:{sp:2},targetIds:['a'],
+    reason:'Canonical technique reviewed and feasible.',...options},op,catalog);
+
+test('non-combat technique requests require a learned canonical rank and linked owner',async()=>{
+  const db=techniqueFixture();
+  await assert.rejects(techniqueCommand(db,'bob','request-technique',{
+    characterId:'a',skill:'Stealth',technique:'shadow-step',rank:'Initiate'
+  }),/linked character owner/);
+  await assert.rejects(techniqueCommand(db,'alice','request-technique',{
+    characterId:'a',skill:'Stealth',technique:'unearned',rank:'Initiate'
+  }),/learned technique/);
+  const request=await requestTechnique(db);
+  assert.equal(row(db,request.id).type,'technique');
+  assert.equal(row(db,request.id).status,'awaiting-approval');
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[10,20]);
+  assert.equal(db.store.get(sharedSkillSheet).techniqueUsage,undefined);
+  await assert.rejects(techniqueCommand(db,'alice','approve-technique',{
+    requestId:request.id
+  }),/GM permission/);
+  await techniqueCommand(db,'gm','cancel',{requestId:request.id});
+  assert.equal(row(db,request.id).status,'cancelled');
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[10,20]);
+});
+test('GM approval enforces canonical targets and costs and synchronizes usage exactly once',async()=>{
+  const db=techniqueFixture(),request=await requestTechnique(db);
+  await assert.rejects(approveTechnique(db,request.id,{targetIds:[]}),/only the user/);
+  await assert.rejects(approveTechnique(db,request.id,{resourceCosts:{sp:1}}),/canonical technique costs/);
+  assert.equal(row(db,request.id).status,'awaiting-approval');
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[10,20]);
+  const op=randomUUID(),approved=await approveTechnique(db,request.id,{},op);
+  assert.deepEqual(await approveTechnique(db,request.id,{},op),approved);
+  const used=db.store.get(sharedSkillSheet).techniqueUsage['technique:stealth:shadow-step'];
+  assert.equal(used.count,1);
+  assert.equal(db.store.get(privateSkillSheet).techniqueUsage['technique:stealth:shadow-step'].count,1);
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[8,20]);
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[8,20]);
+  assert.equal(row(db,request.id).status,'pending');
+  assert.equal(row(db,request.id).usageRecorded,true);
+  await assert.rejects(approveTechnique(db,request.id),/No technique request awaits approval/);
+  await assert.rejects(requestTechnique(db),/No technique uses remaining|cooling down/);
+  const result=await techniqueCommand(db,'alice','submit',{requestId:request.id,mode:'physical',die:12});
+  assert.equal(result.result.total,18);
+  await assert.rejects(techniqueCommand(db,'gm','acknowledge',{requestId:request.id}),
+    /GM technique resolution/);
+  await techniqueCommand(db,'gm','resolve-technique',{requestId:request.id,
+    outcome:'success',effectNotes:'The guard does not notice the crossing.'});
+  assert.equal(row(db,request.id).status,'acknowledged');
+  assert.equal(row(db,request.id).effectNotes,'The guard does not notice the crossing.');
+  await techniqueCommand(db,'gm','reroll',{requestId:request.id});
+  assert.equal(row(db,request.id).history[0].effectNotes,'The guard does not notice the crossing.');
+  assert.equal(db.store.get(sharedSkillSheet).techniqueUsage['technique:stealth:shadow-step'].count,1);
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[8,20]);
+});
+test('technique approval is atomic on insufficient and unsynchronized resources',async()=>{
+  const db=techniqueFixture(),request=await requestTechnique(db);
+  db.store.get(sharedSkillSheet).sp=[1,20];
+  db.store.get(privateSkillSheet).sp=[1,20];
+  await assert.rejects(approveTechnique(db,request.id),/Not enough/);
+  assert.equal(row(db,request.id).status,'awaiting-approval');
+  assert.equal(db.store.get(sharedSkillSheet).techniqueUsage,undefined);
+  db.store.get(sharedSkillSheet).sp=[10,20];
+  await assert.rejects(approveTechnique(db,request.id),/not synchronized/);
+  assert.equal(db.store.get(privateSkillSheet).techniqueUsage,undefined);
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[1,20]);
+});
+test('narrative technique resolutions require GM effect notes and do not invent effects',async()=>{
+  const db=techniqueFixture(),catalog=canonicalTechniqueCatalog.map(entry=>entry.domain==='skill'
+    ?{...entry,metadata:{}}:entry);
+  const request=await requestTechnique(db,catalog);
+  await approveTechnique(db,request.id,{checkType:'none',resourceCosts:{},
+    targetIds:[],reason:'Narrative skill use with no published numeric cost.'},randomUUID(),catalog);
+  assert.equal(row(db,request.id).status,'awaiting-adjudication');
+  await assert.rejects(techniqueCommand(db,'alice','submit',{requestId:request.id,mode:'digital'},randomUUID(),catalog),/no longer pending/);
+  await assert.rejects(techniqueCommand(db,'gm','resolve-technique',{requestId:request.id,
+    outcome:'narrative',effectNotes:''},randomUUID(),catalog),/Record the GM-adjudicated/);
+  await techniqueCommand(db,'gm','resolve-technique',{requestId:request.id,
+    outcome:'narrative',effectNotes:'GM handles this narrative without automatic HP changes.'},randomUUID(),catalog);
+  assert.equal(row(db,request.id).status,'acknowledged');
+  assert.equal(row(db,request.id).result,undefined);
+  await assert.rejects(techniqueCommand(db,'gm','reroll',{requestId:request.id},randomUUID(),catalog),
+    /no die to reroll/);
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[10,20]);
+  assert.equal(db.store.get(sharedSkillSheet).techniqueUsage['technique:stealth:shadow-step'].count,1);
+});
+test('non-combat requests cannot bypass an active encounter',async()=>{
+  const db=techniqueFixture();
+  db.store.set('campaigns/campaign/systems/encounter',{status:'active'});
+  await assert.rejects(requestTechnique(db),/combat action interface/);
+});

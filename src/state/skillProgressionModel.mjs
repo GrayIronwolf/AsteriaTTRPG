@@ -139,5 +139,13 @@ export function resolveOwnedTechnique(character,skillIdentity,techniqueIdentity,
   const selected=matches[0],selectionKey=slug(selected.id||selected.name);
   const definitions=rankTechniqueOptions(source.body||source.content||'',rank).filter(row=>slug(row.id)===selectionKey||(!selected.id&&slug(row.name)===slug(selected.name)));
   if(definitions.length!==1)throw new Error('Canonical technique definition requires GM review.');
-  return {skill:source.title||source.name,skillId:source.id||slug(source.title||source.name),earnedRank:resolved.rankName,rank,technique:definitions[0]};
+  // Optional structured rules are authoritative only when published with the
+  // trusted canonical skill. Never copy executable rules from saved selections.
+  const allRules=source.techniqueRules??source.metadata?.techniqueRules??{};
+  const byRank=allRules?.[rank]??allRules?.[rank.toLowerCase()]??{};
+  const configured=byRank?.[selectionKey]??byRank?.[slug(definitions[0].name)]??{};
+  if(!configured||typeof configured!=='object'||Array.isArray(configured))
+    throw new Error('Canonical technique rules require GM review.');
+  const technique={...configured,...definitions[0],metadata:configured.metadata||{}};
+  return {skill:source.title||source.name,skillId:source.id||slug(source.title||source.name),earnedRank:resolved.rankName,rank,technique};
 }

@@ -91,19 +91,22 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
   const [requestStatus,setRequestStatus]=useState('');
   const [requestBusy,setRequestBusy]=useState(false);
   const requestLock=useRef(false),receipt=useRef(null);
-  const requestSkill=async()=>{
-    if(!requestContext?.editable||activationUnavailable||skill.requiresReview||requestLock.current||requestStatus==='Skill request sent to GM.')return;
+  const submitActivationRequest=async(payload,confirmation)=>{
+    if(!requestContext?.editable||activationUnavailable||skill.requiresReview||requestLock.current||
+      requestStatus.endsWith('request sent to GM.'))return;
     requestLock.current=true;setRequestBusy(true);setRequestStatus('');
-    const payload={campaignId:requestContext.campaignId,characterId:requestContext.characterId,action:'request-skill',skill:skill.name,description:intent.trim()};
     const fingerprint=JSON.stringify(payload);
     if(receipt.current?.fingerprint!==fingerprint)receipt.current={fingerprint,operationId:crypto.randomUUID()};
     try{
       const result=await firebaseService.universalCheckAction({...payload,operationId:receipt.current.operationId});
-      if(!result?.ok)throw Error(result?.error||'Skill request failed.');
-      setRequestStatus('Skill request sent to GM.');
-    }catch(error){setRequestStatus(error.message||'Skill request failed. Retry to send the same request.');}
+      if(!result?.ok)throw Error(result?.error||'Activation request failed.');
+      setRequestStatus(confirmation);
+    }catch(error){setRequestStatus(error.message||'Activation request failed. Retry with the same request.');}
     finally{requestLock.current=false;setRequestBusy(false);}
   };
+  const requestSkill=()=>submitActivationRequest({campaignId:requestContext?.campaignId,
+    characterId:requestContext?.characterId,action:'request-skill',skill:skill.name,
+    description:intent.trim()},'Skill request sent to GM.');
   const [loadError,setLoadError]=useState('');
   useEffect(()=>{
     if(!skill.catalogId||!window.AsteriaContent) return;
@@ -130,13 +133,19 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
   else if(skill.pendingTechnique?.options?.length) trainingNotice='Choose your pending skill technique before training again.';
   const technique=!locked&&active>0?selectedTechnique(skill,active):null;
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
+  const requestTechnique=()=>submitActivationRequest({campaignId:requestContext?.campaignId,
+    characterId:requestContext?.characterId,action:'request-technique',skill:skill.name,
+    technique:technique?.id||techniqueName,rank:rank[0],description:intent.trim()},
+    'Technique request sent to GM.');
   const techniqueKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const techniqueOption=techniqueCombat?.options?.find(option=>option.kind==='technique'&&option.id.startsWith('technique:'+techniqueKey(skill.name)+':')&&option.rank===rank[0]&&techniqueKey(option.name)===techniqueKey(techniqueName));
   const usageId=techniqueOption?.id||'technique:'+techniqueKey(skill.name)+':'+(technique?.id||techniqueKey(techniqueName));
   const usage=skill.techniqueUsage?.[usageId];
   let usageDisplay=null;
   try{if(techniqueOption)usageDisplay=techniqueUsageDisplay(usage,techniqueUsageRules(techniqueOption.fields),{encounter:techniqueCombat?.encounter,sessionId:techniqueCombat?.sessionId});}catch{}
-  const techniqueProblem=techniqueCombat?.unavailable||techniqueOption?.blocked||(!techniqueCombat?.active?'Non-combat technique activation is not yet available.':!techniqueOption?'Technique requires GM adjudication; no executable combat action is defined.':'');
+  const techniqueProblem=techniqueCombat?.active?
+    techniqueCombat.unavailable||techniqueOption?.blocked||(!techniqueOption?'Technique requires GM adjudication; no executable combat action is defined.':''):
+    !requestContext?.editable?'Technique activation requires a connected character owner.':'';
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
     <div className="asteria-mastery-window" style={{'--skill-rank-color':rank[1]}}>
@@ -156,7 +165,12 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
           <h3>Skill Technique</h3>
           <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{skillText(techniqueName)}</b><p>{skillText(techniqueText)}</p></> :skill.techniqueSelectionUnavailable===rank[0]?'No techniques have been defined for this rank in the canonical skill catalog.':'No selected technique is recorded for this rank.'}</div>
           {techniqueName&&techniqueCombat?<div className="asteria-mastery-actions">
-            <button type="button" className="primary" disabled={Boolean(techniqueProblem)||!techniqueOption} onClick={()=>techniqueCombat.review(techniqueOption)}>Use Technique</button>
+            <button type="button" className="primary"
+              disabled={Boolean(techniqueProblem)||requestBusy||requestStatus.endsWith('request sent to GM.')||
+                Boolean(techniqueCombat?.active&&!techniqueOption)}
+              onClick={()=>techniqueCombat?.active?techniqueCombat.review(techniqueOption):requestTechnique()}>
+              {requestBusy?'Sending…':techniqueCombat?.active?'Use Technique':'Request Technique Use'}
+            </button>
             {usage?<p>Recorded uses: {usage.count||0}{usage.reset?' · '+usage.reset.replaceAll('-',' '):''}</p>:null}
             {usageDisplay?.remaining!=null?<p>Remaining uses: {usageDisplay.remaining}</p>:null}
             {Number(usage?.readyAt||0)>Date.now()?<p>Time cooldown active until {new Date(usage.readyAt).toLocaleTimeString()}</p>:null}
@@ -173,8 +187,8 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
         {skill.training.exhausted?' Start a new training cycle.':''}
       </p>:null}
       {onActivate||requestContext?<div className="asteria-mastery-actions">
-        {requestContext?<label>What are you attempting? <textarea maxLength={500} value={intent} disabled={Boolean(activationUnavailable)||requestBusy||requestStatus==='Skill request sent to GM.'} onChange={event=>setIntent(event.target.value)}/></label>:null}
-        <button type="button" className="primary" disabled={!atCurrentRank||Boolean(activationUnavailable)||requestBusy||requestStatus==='Skill request sent to GM.'} onClick={onActivate||requestSkill}>{requestBusy?'Sending…':onActivate?'Use Skill in Combat':'Request Skill Use'}</button>
+        {requestContext?<label>What are you attempting? <textarea maxLength={500} value={intent} disabled={Boolean(activationUnavailable)||requestBusy||requestStatus.endsWith('request sent to GM.')} onChange={event=>setIntent(event.target.value)}/></label>:null}
+        <button type="button" className="primary" disabled={!atCurrentRank||Boolean(activationUnavailable)||requestBusy||requestStatus.endsWith('request sent to GM.')} onClick={onActivate||requestSkill}>{requestBusy?'Sending…':onActivate?'Use Skill in Combat':'Request Skill Use'}</button>
         {activationUnavailable||requestStatus?<p role="status">{activationUnavailable||requestStatus}</p>:null}
       </div>:null}
       {atCurrentRank?<div className="asteria-mastery-actions">
