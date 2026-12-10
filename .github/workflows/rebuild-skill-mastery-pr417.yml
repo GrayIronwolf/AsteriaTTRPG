@@ -5,6 +5,22 @@ on:
     paths:
       - 'src/art/skillEmblem*.mjs'
       - 'src/state/notificationQueue.mjs'
+      - 'src/state/skillProgressionModel.mjs'
+      - 'src/state/skillAffinityReconciliation.mjs'
+      - 'src/state/skillBook*.mjs'
+      - 'src/state/skillTeacherModel.mjs'
+      - 'src/state/combatRules.mjs'
+      - 'src/state/dashboardLayoutModel.mjs'
+      - 'src/dashboards/PlayerDashboardOverview.jsx'
+      - 'src/dashboards/GMDashboard.jsx'
+      - 'js/asteria-gameplay-systems.js'
+      - 'data/rules.json'
+      - 'scripts/skill-affinity-reconciliation.test.mjs'
+      - 'scripts/skill-books-m4-2.test.mjs'
+      - 'scripts/skill-progression-m1-3.test.mjs'
+      - 'scripts/skill-teachers-m2-2.test.mjs'
+      - 'scripts/new-character-flow.test.mjs'
+      - 'scripts/combat-panel.test.mjs'
       - 'src/components/WorkspaceUI.jsx'
       - 'src/dashboards/InventoryWorkspace.jsx'
       - 'src/dashboards/SkillMasteryUI.jsx'
@@ -45,6 +61,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:player-skills-checks-m5
       - run: node --test scripts/skill-mastery-progression.test.mjs
+      - run: node --test scripts/skill-affinity-reconciliation.test.mjs scripts/skill-books-m4-2.test.mjs scripts/skill-progression-m1-3.test.mjs scripts/skill-teachers-m2-2.test.mjs scripts/new-character-flow.test.mjs scripts/combat-panel.test.mjs
       - run: npm run build
       - name: Commit rebuilt frontend assets to PR branch only
         shell: bash
