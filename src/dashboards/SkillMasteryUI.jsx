@@ -23,9 +23,25 @@ export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=fa
     style={{'--skill-rank-color':rank[1]}} tabIndex={0} role="button"
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
     onClick={onSelect} onDoubleClick={onOpen} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onOpen();}else if(e.key===' '){e.preventDefault();onSelect();}}}>
+    <svg className="asteria-mastery-frame" viewBox="0 0 140 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path className="mastery-frame-shadow" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
+      <path className="mastery-frame-edge" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
+      <path className="mastery-frame-inset" d="M22 10H118L130 22V178L118 190H22L10 178V22Z"/>
+      <path className="mastery-frame-line" d="M25 14H115L126 25V175L115 186H25L14 175V25Z"/>
+      <g className="mastery-corner-bezels">
+        <path d="M14 39V25L25 14H39L32 20H27L20 27V32Z"/>
+        <path d="M101 14H115L126 25V39L120 32V27L113 20H108Z"/>
+        <path d="M126 161V175L115 186H101L108 180H113L120 173V168Z"/>
+        <path d="M39 186H25L14 175V161L20 168V173L27 180H32Z"/>
+      </g>
+    </svg>
     <span className="asteria-mastery-name">{skill.name}</span>
     <SkillEmblem skill={skill}/>
-    <span className="asteria-mastery-footer"><span>{rank[0]}</span><strong>{rank[2]>0?'+':''}{rank[2]}</strong></span>
+    <span className="asteria-mastery-footer">
+      <span className="asteria-mastery-rank-name">{rank[0]}</span>
+      <span className="asteria-mastery-divider" aria-hidden="true"/>
+      <strong className="asteria-mastery-modifier">{rank[2]>0?'+':''}{rank[2]}</strong>
+    </span>
   </article>;
 }
 function resourceValue(record,key) {
