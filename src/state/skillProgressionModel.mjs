@@ -118,7 +118,8 @@ export function ownedRankTechniques(character,identity){
   for(let index=1;index<resolved.rank;index++){
     const rank=SKILL_RANKS[index];
     const selected=Array.isArray(source)?source[index-1]:source[rank]??source[rank.toLowerCase()]??source[index+1];
-    if(selected&&typeof selected==='object'&&selected.learned!==false&&selected.name)result.push({...selected,rank});
+    if(typeof selected==='string'&&selected.trim())result.push({name:selected,rank});
+    else if(selected&&typeof selected==='object'&&selected.learned!==false&&(selected.name||selected.title))result.push({...selected,name:selected.name||selected.title,rank});
   }
   return result;
 }
