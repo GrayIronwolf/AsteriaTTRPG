@@ -3,16 +3,18 @@ import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { skillEmblemArtwork } from '../art/skillEmblems.mjs';
 
-export const MASTERY_RANKS=[
-  ['Novice','#8C8175',-2],['Initiate','#B48A72',-1],
-  ['Apprentice','#79A9A5',0],['Journeyman','#538FBA',1],
-  ['Adept','#64B7A6',2],['Expert','#B08AD5',3],
-  ['Master','#E2C18A',4],['Grandmaster','#D1EDFA',5]
-];
-const rankIndex=rank=>Math.max(0,MASTERY_RANKS.findIndex(r=>r[0].toLowerCase()===String(rank||'').toLowerCase()));
+import { MASTERY_RANKS, rankIndex, emblemPresentation } from '../art/skillEmblemRanks.mjs';
+export { MASTERY_RANKS };
+
 function SkillEmblem({skill}) {
-  return <div className="asteria-skill-emblem" aria-hidden="true">
-    <span className="asteria-skill-rune-ring">ᚨ · ᚱ · ᛟ · ᚾ · ᛉ · ᚷ</span>
+  const evolution=emblemPresentation(skill);
+  return <div className="asteria-skill-emblem" aria-hidden="true" data-emblem-rank={evolution.index+1}
+    style={{'--emblem-glow':evolution.glow+'px'}}>
+    <svg className="asteria-emblem-ornaments" viewBox="0 0 100 100" focusable="false">
+      {Array.from({length:evolution.rings},(_,i)=><circle key={'ring-'+i} cx="50" cy="50" r={47-i*3.5} className={'emblem-ring emblem-ring-'+i}/>)}
+      {Array.from({length:evolution.accents},(_,i)=><path key={'accent-'+i} d="M50 4L53 9L50 14L47 9Z" transform={'rotate('+i*360/evolution.accents+' 50 50)'} className="emblem-accent"/>)}
+      {Array.from({length:evolution.runes},(_,i)=><path key={'rune-'+i} d="M48 16V23M48 17L52 19L48 21" transform={'rotate('+(i+.5)*360/evolution.runes+' 50 50)'} className="emblem-rune"/>)}
+    </svg>
     <svg className="asteria-icon" width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false" dangerouslySetInnerHTML={{__html:skillEmblemArtwork(skill)}}/>
   </div>;
 }
