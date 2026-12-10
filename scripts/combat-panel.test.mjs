@@ -1009,3 +1009,30 @@ test('M7.2.7.8 server rejects unowned skill declarations and mismatched approval
   assert.deepEqual(h.character('a').skills,before.skills);
   assert.deepEqual(h.character('a').sp,before.sp);
 });
+
+import {techniqueUsageRules,techniqueUsageState,recordTechniqueUsage,resetTechniqueRest,techniqueUsageDisplay} from '../src/state/skillTechniqueModel.mjs';
+test('M7.2.8.5: usage limits, cooldowns and rest resets retain independent scopes',()=>{
+  const clock={now:1000,sessionId:'session',encounter:{status:'active',combatId:'one',round:1}};
+  const rules=techniqueUsageRules({uses:1,reset:'short-rest',cooldownRounds:2,cooldownMs:1000});
+  const first=recordTechniqueUsage(undefined,rules,clock);
+  assert.equal(first.count,1);
+  assert.throws(()=>recordTechniqueUsage(first,rules,clock),/No technique uses/);
+  const long=recordTechniqueUsage(undefined,techniqueUsageRules({uses:1,reset:'long-rest'}),clock);
+  const session=recordTechniqueUsage(undefined,techniqueUsageRules({uses:1,reset:'session'}),clock);
+  const character={techniqueUsage:{first,long,session}};
+  assert.deepEqual(resetTechniqueRest(character,'light'),character);
+  const short=resetTechniqueRest(character,'short');
+  assert.equal(short.techniqueUsage.first.count,0);
+  assert.equal(short.techniqueUsage.first.readyAt,0);
+  assert.equal(short.techniqueUsage.long.count,1);
+  assert.equal(resetTechniqueRest(character,'long').techniqueUsage.long.count,0);
+  assert.deepEqual(resetTechniqueRest(character,'long').techniqueUsage.session,session);
+  assert.equal(character.techniqueUsage.first.count,1);
+  assert.equal(techniqueUsageDisplay(first,rules,clock).remaining,0);
+  const cooldown=techniqueUsageRules({cooldownRounds:2,cooldownMs:1000});
+  const use=recordTechniqueUsage(undefined,cooldown,clock);
+  assert.throws(()=>techniqueUsageState(use,cooldown,{...clock,now:2000}),/round 3/);
+  assert.throws(()=>techniqueUsageState(use,cooldown,{...clock,encounter:{...clock.encounter,round:3}}),/cooling down/);
+  assert.doesNotThrow(()=>techniqueUsageState(use,cooldown,{...clock,now:2000,encounter:{...clock.encounter,round:3}}));
+  assert.throws(()=>techniqueUsageRules({uses:1,reset:'unknown'}));
+});
