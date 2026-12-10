@@ -99,7 +99,7 @@ export function validateTechniqueTargets(rules,{actorId,targetIds=[],actorCondit
 
 export function resetTechniqueRest(character,type){
   if(!['short','long'].includes(type)||!character.techniqueUsage)return character;
-  return {...character,techniqueUsage:Object.fromEntries(Object.entries(character.techniqueUsage).map(([id,use])=>[id,use.reset==='short-rest'||type==='long'&&use.reset==='long-rest'?{...use,count:0,readyAt:0,readyRound:0}:use]))};
+  return {...character,techniqueUsage:Object.fromEntries(Object.entries(character.techniqueUsage).map(([id,use])=>[id,(use.reset==='short-rest'&&(type==='short'||type==='long'))||(use.reset==='long-rest'&&type==='long')?{...use,count:0,readyAt:0,readyRound:0}:use]))};
 }
 export function techniqueUsageDisplay(previous={},rules,clock={}){
   const now=clock.now??Date.now();
