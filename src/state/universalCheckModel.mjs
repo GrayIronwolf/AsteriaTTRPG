@@ -3,7 +3,7 @@
 import {CHARACTERISTIC_ALIASES,baseCharacteristicValue,effectiveCharacteristicValue,characterCheck} from './effectsEngine.mjs';
 
 import {earnedSkillRank} from './skillProgressionModel.mjs';
-import {SKILL_RANKS} from './liveWorkspaceModel.mjs';
+import {SKILL_RANKS,characteristicTier} from './liveWorkspaceModel.mjs';
 export const UNIVERSAL_CHECK_RANKS=Object.freeze(Object.fromEntries(SKILL_RANKS.map((rank,index)=>[rank,index-2])));
 export const UNIVERSAL_CHECK_TYPES=Object.freeze(['skill','characteristic','social','saving','opposed','crafting','group']);
 export const UNIVERSAL_CHARACTERISTICS=Object.freeze(Object.keys(CHARACTERISTIC_ALIASES));
@@ -26,7 +26,7 @@ export function universalCharacteristicName(input){
 }
 export function universalCharacteristicTier(score){
   if(!Number.isFinite(score)||score<0)throw new Error('Invalid characteristic score.');
-  return Math.min(5,Math.max(0,Math.floor(score/20)));
+  return characteristicTier(score).modifier;
 }
 export function universalCheckModifierBreakdown(parts=[]){
   if(!Array.isArray(parts)||parts.length>30)throw new Error('Invalid modifier breakdown.');
