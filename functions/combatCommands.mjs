@@ -1,3 +1,5 @@
+import {techniqueTargetRequirements,validateTechniqueTargets} from '../src/state/skillTechniqueModel.mjs';
+import {measureGridDistance} from '../src/state/battleMapFogModel.mjs';
 import {techniqueUsageRules,techniqueUsageState,recordTechniqueUsage} from '../src/state/skillTechniqueModel.mjs';
 import {resolveOwnedTechnique} from '../src/state/skillProgressionModel.mjs';
 import {enemyCombatOptions} from '../src/state/enemyProfileModel.mjs';
@@ -272,6 +274,33 @@ export function createCombatCommands(context) {
         log(`${current.name}'s turn · round ${encounter.round}. AP refreshed to 3; bonus available.`);
       };
       const validateTargets=p=>{for(const id of p.targetIds)if(!entry(id))throw new Error('A selected target has left the encounter.');};
+      const validateTechniqueSelection=(option,p,approval=null)=>{
+        if(option.kind!=='technique')return;
+        const actor=get(p.actorId);
+        const canonical=resolveOwnedTechnique(actor,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+        const rules=techniqueTargetRequirements(canonical.technique);
+        validateTargets(p);
+        validateTechniqueTargets(rules,{actorId:p.actorId,targetIds:p.targetIds,actorConditions:activeConditions(actor,{now,encounter}),targets:p.targetIds.map(id=>({id,conditions:activeConditions(get(id),{now,encounter})}))});
+        const linked=boundMap&&boundMap.combatId===encounter.combatId&&encounter.battleMapId===boundMapId;
+        if(linked&&p.actorKind==='player'){
+          const projection=boundMap.visibility==='players'?publicPresentationBattleMap(boundMap,campaignId,boundMapId,encounter,characters):null;
+          const visible=new Set(projection?.tokens.map(token=>token.id)||[]);
+          if(p.targetIds.some(id=>id!==p.actorId&&!boundMap.tokens.some(token=>token.combatantId===id&&visible.has(token.id))))throw Error('Choose an authorised visible technique target.');
+        }
+        const fields={...canonical.technique,...canonical.technique.metadata};
+        const range=fields.rangeMetres??fields.reachMetres;
+        if(range!==undefined){
+          if(typeof range!=='number'||!Number.isFinite(range)||range<0)throw Error('Technique range requires GM adjudication.');
+          for(const id of p.targetIds.filter(id=>id!==p.actorId)){
+            const a=linked?boundMap.tokens.filter(token=>token.combatantId===p.actorId):[];
+            const b=linked?boundMap.tokens.filter(token=>token.combatantId===id):[];
+            if(a.length!==1||b.length!==1)throw Error('Technique range cannot be verified on the linked map.');
+            const distance=measureGridDistance(a[0],b[0],boundMap.gridColumns,boundMap.gridRows,boundMap.metresPerCell,boundMap.gridType);
+            if(distance.metres>range)throw Error('Technique target is outside its defined range.');
+          }
+        }
+        if(approval&&p.targetIds.length&&approval.feasible!==true)throw Error('The GM must confirm technique target range, reach and feasibility.');
+      };
       const requireTechniqueEligibility=(character,option)=>{
         if(option.kind!=='technique')return;
         if(option.eligibilityProblem)throw new Error(option.eligibilityProblem);
@@ -282,7 +311,7 @@ export function createCombatCommands(context) {
         // are implemented, no generic sourceReason may bypass this guard.
         throw new Error('Technique requires GM adjudication; executable rules are not defined.');
       };
-      const findOption=(id,optionId)=>{
+      const findOption=(id,optionId,inspectTechnique=false)=>{
         const actor=get(id),creature=entry(id)?.kind==='enemy';
         if(String(optionId).startsWith('enemy:')&&(!gm||!creature))
           throw new Error('Creature-only actions require the campaign GM.');
@@ -291,7 +320,7 @@ export function createCombatCommands(context) {
         const option=options.find(row=>row.id===optionId);
         if(!option)throw new Error('Choose an owned action or a defined combat action.');
         if(option.kind==='skill'){const problem=skillActivationProblem(actor,option.name);if(problem)throw new Error(problem);}
-        requireTechniqueEligibility(actor,option);
+        if(!inspectTechnique)requireTechniqueEligibility(actor,option);
         return option;
       };
       const validateAction=(id,option,p,approval={})=>{
@@ -299,6 +328,7 @@ export function createCombatCommands(context) {
         if(restriction)throw new Error(`${restriction}: voluntary actions are unavailable.`);
         if(s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)throw new Error(problem);}
+        validateTechniqueSelection(option,p,approval);
         requireTechniqueEligibility(character,option);
         if(option.kind==='skill'&&option.costProblem&&approval.resourceCosts===undefined)throw new Error(option.costProblem);
         if(option.kind==='skill'&&option.apProblem&&approval.apOverride===undefined)throw new Error(option.apProblem);
@@ -865,7 +895,7 @@ export function createCombatCommands(context) {
         if(combatRestriction(get(actorId),{now,encounter}))throw new Error('This participant cannot act.');
         if(option.kind==='skill'&&s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'&&input.operation==='prepare'&&(option.apProblem||option.costProblem))throw new Error('Resolve skill cost definitions with the GM before preparing this action.');
-        const p=makePending(actorId,option,input);validateTargets(p);
+        const p=makePending(actorId,option,input);validateTargets(p);validateTechniqueSelection(option,p);
         if(offTurn){
           if(!gm&&boundMap&&boundMap.combatId===encounter.combatId){
             const share=boundMap.visibility==='players'?
