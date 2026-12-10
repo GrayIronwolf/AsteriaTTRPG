@@ -169,7 +169,7 @@ export function GMUniversalCheckNotification({campaignId,onOpen}){
   const awaiting=rows.filter(row=>row.status==='awaiting-approval');
   if(!selected.length&&!awaiting.length)return null;
   return <aside className="react-panel" role="status" aria-label="New universal check results">
-    {awaiting.length?<p>Skill activation requests awaiting GM approval: {awaiting.length}</p>:null}
+    {awaiting.length?<><p>Skill activation requests awaiting GM approval: {awaiting.length}</p><ul>{awaiting.map(row=><li key={row.id}>{row.characterName}: {row.skill}{row.description?' — '+row.description:''}</li>)}</ul></>:null}
     <strong>New player check results ({selected.length})</strong>
     <ul>{selected.map(row=><li key={row.id}>{row.characterName}: {row.skill||row.characteristic} — {row.result?.outcome||'submitted'}
       <button type="button" onClick={()=>setNewResults(previous=>previous.filter(id=>id!==row.id))}>Dismiss</button></li>)}</ul>
@@ -187,6 +187,16 @@ export function PlayerUniversalCheckPopup({campaignId,characterId,online=true,ca
     setHistoryTarget(canvasSettingsAvailable?
       document.getElementById('asteria-player-check-history-setting'):null);
   },[canvasSettingsAvailable,campaignId,characterId]);
+  const awaiting=rows.filter(row=>row.playerInitiated&&row.status==='awaiting-approval');
+  const declined=rows.filter(row=>row.playerInitiated&&row.status==='cancelled'&&!row.resourcePaid);
+  const noticeScope=JSON.stringify([campaignId,characterId]);
+  const [dismissedNotices,setDismissedNotices]=useState({scope:'',ids:[]});
+  const dismissed=dismissedNotices.scope===noticeScope?dismissedNotices.ids:[];
+  useEffect(()=>{
+    let ids=[];try{ids=JSON.parse(localStorage.getItem('asteria:skill-request-notices:'+noticeScope)||'[]');}catch{/* storage unavailable */}
+    setDismissedNotices({scope:noticeScope,ids:Array.isArray(ids)?ids:[]});setHidden([]);setFirst('');setSecond('');
+  },[noticeScope]);
+  const dismissNotice=id=>{const ids=[...new Set([...dismissed,id])].slice(-200);setDismissedNotices({scope:noticeScope,ids});try{localStorage.setItem('asteria:skill-request-notices:'+noticeScope,JSON.stringify(ids));}catch{/* storage unavailable */}};
   const pending=rows.filter(row=>row.status==='pending');
   const row=pending.find(item=>!hidden.includes(item.id+':'+item.attempt+':'+item.notificationRevision));
   const hasDouble=row?.advantage||row?.disadvantage;
@@ -208,11 +218,14 @@ export function PlayerUniversalCheckPopup({campaignId,characterId,online=true,ca
     </div>:null}
   </div>;
   return <section aria-label="Player check requests">
+    {awaiting.length?<div role="status"><strong>Awaiting GM approval</strong><ul>{awaiting.map(entry=><li key={entry.id}>{entry.skill}{entry.description?' — '+entry.description:''}</li>)}</ul></div>:null}
+    {declined.filter(entry=>!dismissed.includes(entry.id)).map(entry=><div key={entry.id} role="status">GM declined {entry.skill}. No resources were spent. <button type="button" onClick={()=>dismissNotice(entry.id)}>Dismiss</button></div>)}
     {pending.length?<button type="button" onClick={()=>setHidden([])}>Pending GM check requests: {pending.length}</button>:null}
     {!online?<p role="status">Offline — check requests are read-only until synchronization resumes.</p>:null}
     {canvasSettingsAvailable?(historyTarget?createPortal(historyControls,historyTarget):null):historyControls}
     {row?<div role="dialog" aria-modal="true" aria-label="GM check request" className="react-panel">
-      <h3>GM Check Request</h3>
+      <h3>{row.playerInitiated?'Skill Request Approved':'GM Check Request'}</h3>
+      {row.playerInitiated&&row.resourcePaid?<p>Resources paid: {Object.entries(row.resourceCosts||{}).map(([key,value])=>value+' '+key.toUpperCase()).join(', ')||'None'}</p>:null}
       {sourceLabel(row)?<p><strong>Interaction:</strong> {sourceLabel(row)}</p>:null}
       <p>{row.description}</p>
       <p>{row.npcName?row.npcName+' — ':''}{row.type}: {row.skill||row.characteristic}
