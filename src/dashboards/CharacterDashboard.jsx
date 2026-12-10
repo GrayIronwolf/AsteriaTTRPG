@@ -20,7 +20,7 @@ import { AsteriaAppShell, DashboardNavigation, Modal, StatusPill } from '../comp
 import { DashboardInformationRow } from '../components/DashboardInformation.jsx';
 import { DashboardHeaderFold } from '../components/DashboardHeaderFold.jsx';
 import { firebaseService } from '../firebase/asteriaFirebaseService.js';
-import { enqueueNotifications,dismissNotification,readNotifications,saveNotifications,recoverSkillTechniques,campaignNotificationEntries,reconcileCampaignNotifications,notificationPreview } from '../state/notificationQueue.mjs';
+import { enqueueNotifications,dismissNotification,readNotifications,saveNotifications,recoverSkillTechniques,skillRankNotifications,campaignNotificationEntries,reconcileCampaignNotifications,notificationPreview } from '../state/notificationQueue.mjs';
 import { SkillTechniqueOffers } from './SkillMasteryUI.jsx';
 import { acknowledgeGameplayNotice } from '../state/gameplayIntegrationView.mjs';
 import { characterKnowsIdentify, normalizeCharacterStorages } from '../state/liveWorkspaceModel.mjs';
@@ -152,9 +152,25 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
   const [noticeError,setNoticeError]=useState('');
   const [queueState,setQueueState]=useState(()=>({scope:bookScope,queue:readNotifications(window.localStorage,bookScope)}));
   const queue=queueState.scope===bookScope?queueState.queue:[];
-  const [revealActive,setRevealActive]=useState(false);
+  const [dashboardReveal,setDashboardReveal]=useState(null);
+  const revealActive=dashboardReveal?.scope===bookScope;
+  const revealTokens=useRef(new Set());
   const [techniqueBusy,setTechniqueBusy]=useState(false);
   const setQueue=update=>setQueueState(current=>{const previous=current.scope===bookScope?current.queue:readNotifications(window.localStorage,bookScope);const next=update(previous);return JSON.stringify(next)===JSON.stringify(previous)&&current.scope===bookScope?current:{scope:bookScope,queue:next};});
+  const startReveal=event=>{
+    if(event.scope!==bookScope||currentBookScope.current!==bookScope||revealTokens.current.has(event.token))return;
+    revealTokens.current.add(event.token);
+    setQueue(current=>enqueueNotifications(current,skillRankNotifications(event.id,event.skillName,event.previousRank,event.nextRank,event.hasTechnique)));
+    setDashboardReveal({...event,startedAt:Date.now(),revealed:false});
+  };
+  useEffect(()=>{
+    if(!dashboardReveal||dashboardReveal.scope!==bookScope)return;
+    const token=dashboardReveal.token;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const swap=window.setTimeout(()=>setDashboardReveal(current=>current?.token===token?{...current,revealed:true}:current),reduced?0:1000);
+    const done=window.setTimeout(()=>setDashboardReveal(current=>current?.token===token?null:current),reduced?0:2000);
+    return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
+  },[dashboardReveal?.token,bookScope]);
   const rawCharacter = live.character;
   const catalog = useMemo(()=>rawCharacter?talentCatalog(rawCharacter):[],[rawCharacter]);
   const character = useMemo(()=>rawCharacter?reconcileCharacterSystems(rawCharacter,catalog,{grantIncrease:true,encounter:live.encounter,now:live.clock}):null,[rawCharacter,catalog,live.encounter,live.clock]);
@@ -166,7 +182,7 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
   useEffect(()=>{
     setAcknowledged(new Set());
     setBookAdvance(null);
-    setQueueState({scope:bookScope,queue:readNotifications(window.localStorage,bookScope)});setRevealActive(false);setTechniqueBusy(false);
+    setQueueState({scope:bookScope,queue:readNotifications(window.localStorage,bookScope)});setDashboardReveal(null);revealTokens.current.clear();setTechniqueBusy(false);
     processedLoot.current.clear();
     processedMagic.current.clear();
     pendingNoticeAcknowledgements.current.clear();
@@ -250,10 +266,10 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
     <DashboardNavigation role="player" storageScope={characterId+":"+uid} tabs={tabs} active={activeTab} onChange={navigate} ariaLabel="Character Dashboard menu" />
     <div className="asteria-dashboard-page-content">
     <CombatDashboardLayout combat={combat}>
-    {activeTab === 'dashboard' ? <><PlayerDashboardOverview resolvedSkills={skills} combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
+    {activeTab === 'dashboard' ? <><PlayerDashboardOverview rankReveal={revealActive?dashboardReveal:null} resolvedSkills={skills} combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
     {activeTab === 'character' ? <CharacterTab campaignId={campaignId} character={character} editable={editable} /> : null}
     {activeTab === 'talents' ? <TalentsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} characters={live.characters} encounter={live.encounter} combat={combat} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} /> : null}
-    {activeTab === 'skills' ? <SkillsTab resolvedSkills={skills} notificationHost={{enqueue:entries=>setQueue(current=>enqueueNotifications(current,entries)),setRevealActive}} bookAdvance={bookAdvance?.scope===bookScope?bookAdvance:null} onBookAdvanceConsumed={token=>setBookAdvance(current=>current?.token===token?null:current)} clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
+    {activeTab === 'skills' ? <SkillsTab resolvedSkills={skills} notificationHost={{startReveal,rankReveal:revealActive?dashboardReveal:null}} bookAdvance={bookAdvance?.scope===bookScope?bookAdvance:null} onBookAdvanceConsumed={token=>setBookAdvance(current=>current?.token===token?null:current)} clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
     {activeTab === 'spells' ? <SpellsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} combat={combat} /> : null}
     {activeTab === 'crafting' && campaignId ? <div className="react-crafting-workspace">
       <PlayerCraftingRecipes campaignId={campaignId} character={character} editable={editable}/>
