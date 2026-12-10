@@ -127,6 +127,11 @@ export function GMUniversalCheckManager({campaignId,characters={},online=true}){
       {row.description?<p>{row.description}</p>:null}
       <details><summary>Frozen modifiers</summary><Breakdown row={row}/></details>
       <Result row={row}/>
+      {row.status==='awaiting-approval'?<>
+        <p>Player-requested skill activation. Set the governing characteristic and DC using the controls above.</p>
+        <button type="button" disabled={!online||busy||!characteristic||dc===''||!Number.isInteger(Number(dc))||Number(dc)<0||Number(dc)>1000} onClick={()=>send({action:'approve-skill',requestId:row.id,characteristic,dc:Number(dc)})}>Approve skill request</button>
+        <button type="button" disabled={!online||busy} onClick={()=>send({action:'cancel',requestId:row.id})}>Decline skill request</button>
+      </>:null}
       {row.status==='pending'?<>
         <button type="button" disabled={!online||busy} onClick={()=>send({action:'resend',requestId:row.id})}>Resend notification</button>
         <button type="button" disabled={!online||busy} onClick={()=>send({action:'cancel',requestId:row.id})}>Cancel{row.groupId?' group':''}</button>
@@ -161,8 +166,10 @@ export function GMUniversalCheckNotification({campaignId,onOpen}){
     previous.current=state;
   },[rows]);
   const selected=rows.filter(row=>newResults.includes(row.id));
-  if(!selected.length)return null;
+  const awaiting=rows.filter(row=>row.status==='awaiting-approval');
+  if(!selected.length&&!awaiting.length)return null;
   return <aside className="react-panel" role="status" aria-label="New universal check results">
+    {awaiting.length?<p>Skill activation requests awaiting GM approval: {awaiting.length}</p>:null}
     <strong>New player check results ({selected.length})</strong>
     <ul>{selected.map(row=><li key={row.id}>{row.characterName}: {row.skill||row.characteristic} — {row.result?.outcome||'submitted'}
       <button type="button" onClick={()=>setNewResults(previous=>previous.filter(id=>id!==row.id))}>Dismiss</button></li>)}</ul>
