@@ -42,7 +42,7 @@ export function techniqueUsageRules(definition={}){
   const cooldownMs=integer(fields.cooldownMs??0,'time cooldown');
   const uses=integer(fields.uses??0,'usage limit');
   const reset=fields.reset??null;
-  if(uses&&!['combat','session'].includes(reset))throw Error('Technique usage reset requires GM adjudication.');
+  if(uses&&!['combat','session','short-rest','long-rest'].includes(reset))throw Error('Technique usage reset requires GM adjudication.');
   if(fields.cooldown!==undefined||fields.usageLimit!==undefined)throw Error('Unresolved technique usage definition requires GM adjudication.');
   return {cooldownRounds,cooldownMs,uses,reset};
 }
@@ -52,7 +52,7 @@ export function techniqueUsageState(previous={},rules,clock={}){
   const sessionId=clock.sessionId||null;
   if((rules.cooldownRounds||rules.reset==='combat')&&!combatId)throw Error('Technique requires an active encounter.');
   if(rules.reset==='session'&&!sessionId)throw Error('Technique requires an active session.');
-  const scope=rules.reset==='combat'?combatId:rules.reset==='session'?sessionId:null;
+  const scope=rules.reset==='combat'?combatId:rules.reset==='session'?sessionId:rules.reset;
   const count=previous.scope===scope?(previous.count||0):0;
   if(rules.uses&&count>=rules.uses)throw Error('No technique uses remaining in this '+rules.reset+'.');
   if(combatId&&previous.encounterId===combatId&&Number(encounter.round||1)<Number(previous.readyRound||0))throw Error('Technique is cooling down until round '+previous.readyRound+'.');
@@ -61,7 +61,7 @@ export function techniqueUsageState(previous={},rules,clock={}){
 }
 export function recordTechniqueUsage(previous,rules,clock){
   const state=techniqueUsageState(previous,rules,clock);
-  return {scope:state.scope,count:state.count+1,encounterId:state.combatId,readyRound:state.combatId?Number(clock.encounter.round||1)+rules.cooldownRounds:0,readyAt:state.now+rules.cooldownMs,usedAt:state.now};
+  return {reset:rules.reset,scope:state.scope,count:state.count+1,encounterId:state.combatId,readyRound:state.combatId?Number(clock.encounter.round||1)+rules.cooldownRounds:0,readyAt:state.now+rules.cooldownMs,usedAt:state.now};
 }
 
 // Validate explicit canonical requirements; never infer mechanical targeting from prose.
@@ -95,4 +95,15 @@ export function validateTechniqueTargets(rules,{actorId,targetIds=[],actorCondit
   check(actorConditions,rules.requiredActorConditions,rules.forbiddenActorConditions);
   if(rules.requiredTargetConditions.length&&!targetIds.length)throw Error('Choose a target with the required condition.');
   for(const id of targetIds)check(targets.find(target=>target.id===id).conditions||[],rules.requiredTargetConditions,rules.forbiddenTargetConditions);
+}
+
+export function resetTechniqueRest(character,type){
+  if(!['short','long'].includes(type)||!character.techniqueUsage)return character;
+  return {...character,techniqueUsage:Object.fromEntries(Object.entries(character.techniqueUsage).map(([id,use])=>[id,use.reset==='short-rest'||type==='long'&&use.reset==='long-rest'?{...use,count:0,readyAt:0,readyRound:0}:use]))};
+}
+export function techniqueUsageDisplay(previous={},rules,clock={}){
+  const now=clock.now??Date.now();
+  const encounter=clock.encounter;
+  const scope=rules.reset==='combat'?encounter?.combatId:rules.reset==='session'?clock.sessionId:rules.reset;
+  return {remaining:rules.uses&&scope!=null?Math.max(0,rules.uses-(previous.scope===scope?previous.count||0:0)):null,readyAt:Number(previous.readyAt||0)>now?previous.readyAt:null,readyRound:encounter?.status==='active'&&previous.encounterId===encounter.combatId&&Number(previous.readyRound||0)>Number(encounter.round||1)?previous.readyRound:null};
 }
