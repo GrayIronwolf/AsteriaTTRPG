@@ -25,7 +25,7 @@ import {applyLiveTimerCommand,resetLiveTurnTimer}
 import {
   stageEncounterSchedule,releaseEncounterWave,triggerEncounterEvent
 } from '../src/state/encounterWaveModel.mjs';
-import { currentCombatant, initiativeResult, initiativeOrder, combatOptions, combatRestriction, optionProblem, skillCheck, rollD20, checkResult, attackResult, counterspellResult, validateReactionEquipment, payCombatCosts, changeCombatHP, deathSave, feedback, mixedDamage, rows, SPELL_RANKS, SPELL_SKILL_ACCESS } from '../src/state/combatRules.mjs';
+import { currentCombatant, initiativeResult, initiativeOrder, combatOptions, combatRestriction, optionProblem, skillActivationProblem, skillCheck, rollD20, checkResult, attackResult, counterspellResult, validateReactionEquipment, payCombatCosts, changeCombatHP, deathSave, feedback, mixedDamage, rows, SPELL_RANKS, SPELL_SKILL_ACCESS } from '../src/state/combatRules.mjs';
 
 import {mapCell,mapCellCenter,mapCellKey,mapReachableRoutes} from '../src/state/battleMapRoutes.mjs';
 import {MAP_MOVE_AP,approvedMapMovementAward,spendMapMovement,validateMapOpportunity,walkingAllowance}
@@ -278,12 +278,14 @@ export function createCombatCommands(context) {
         if(gm&&creature)options.push(...enemyCombatOptions(actor));
         const option=options.find(row=>row.id===optionId);
         if(!option)throw new Error('Choose an owned action or a defined combat action.');
+        if(option.kind==='skill'){const problem=skillActivationProblem(actor,option.name);if(problem)throw new Error(problem);}
         return option;
       };
       const validateAction=(id,option,p,approval={})=>{
         const character=get(id),s=state(id),restriction=combatRestriction(character,{now,encounter});
         if(restriction)throw new Error(`${restriction}: voluntary actions are unavailable.`);
         if(s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
+        if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)throw new Error(problem);}
         if(option.blocked&&!approval.sourceReason)throw new Error(option.blocked);
         const ap=p.mapMove?.ap??(approval.apOverride===undefined?option.ap:bounded(approval.apOverride,0,3));
         if(approval.apOverride!==undefined&&!approval.sourceReason)throw new Error('An explicit AP override needs its source and reason.');
