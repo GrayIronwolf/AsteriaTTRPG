@@ -142,3 +142,9 @@
 .asteria-rank-notice strong {font-size:1.4rem;color:#e0d7b0}
 .asteria-notification-queued {font-size:.8rem;color:#bdc6ce}
 @media(max-width:600px){.asteria-notification-backstack .asteria-notification-backcard {width:min(86vw,540px);transform:translate(calc(var(--notification-depth)*4px),calc(var(--notification-depth)*-16px))}.asteria-notification-foreground {margin-top:28px;max-height:calc(100dvh - 64px)}}
+
+/* M7.2.5: adapt to the actual resizable canvas panel, not the viewport. */
+.asteria-dashboard-skill-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center;min-width:0}
+.asteria-dashboard-skill-filters input,.asteria-dashboard-skill-filters select{flex:1 1 105px;min-width:0;max-width:100%}
+.asteria-dashboard-mastery-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));gap:10px;min-width:0}
+.asteria-dashboard-mastery-gallery .asteria-mastery-card{width:100%;min-width:0;max-width:none;aspect-ratio:7/10}
