@@ -348,7 +348,8 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     </Modal>:null}
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
       onActivate={combat?.active?()=>{const option=combat.options.find(row=>row.kind==='skill'&&row.name===openedSkill.name);if(option&&combat.editable&&!combat.busy){setDetails(null);combat.select(option);}}:undefined}
-      activationUnavailable={!editable||!online||!combat?.editable?'Combat activation requires an active connected owner session.':combat?.busy?'A combat action is in progress.':!combat?.options.some(row=>row.kind==='skill'&&row.name===openedSkill.name)?'No combat action is defined for this skill.':''}
+      requestContext={!combat?.active?{campaignId,characterId:character.id,editable:editable&&online&&Boolean(campaignId)}:null}
+      activationUnavailable={!editable||!online||!campaignId?'Skill activation requires an active connected owner session.':combat?.active?(!combat.editable?'Combat activation unavailable.':combat.busy?'A combat action is in progress.':!combat.options.some(row=>row.kind==='skill'&&row.name===openedSkill.name)?'No combat action is defined for this skill.':''):''}
       trainingUnavailable={!online?'Reconnect to train.':!editable?'Training requires the character owner and an active campaign session.':action.busy?'Wait for the current action to finish.':''}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
