@@ -3,6 +3,12 @@ on:
   push:
     branches: [design/skill-cards-window-m1, feature/m7-2-skill-cards-activation]
     paths:
+      - 'src/**'
+      - 'functions/**'
+      - 'data/compendium.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.*'
       - 'src/art/skillEmblem*.mjs'
       - 'src/state/notificationQueue.mjs'
       - 'src/state/skillProgressionModel.mjs'
