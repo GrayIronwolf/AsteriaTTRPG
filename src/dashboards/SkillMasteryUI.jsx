@@ -84,7 +84,7 @@ function skillText(value) {
     .replace(/^\s*---+\s*$/gm,'').replace(/\*\*(.+?)\*\*/g,'$1')
     .replace(/^[*-] /gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null}) {
+export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null,techniqueCombat=null}) {
   const [overview,setOverview]=useState('');
   const [intent,setIntent]=useState('');
   const [requestStatus,setRequestStatus]=useState('');
@@ -129,6 +129,9 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
   else if(skill.pendingTechnique?.options?.length) trainingNotice='Choose your pending skill technique before training again.';
   const technique=!locked&&active>0?selectedTechnique(skill,active):null;
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
+  const techniqueKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const techniqueOption=techniqueCombat?.options?.find(option=>option.kind==='technique'&&option.id.startsWith('technique:'+techniqueKey(skill.name)+':')&&option.rank===rank[0]&&techniqueKey(option.name)===techniqueKey(techniqueName));
+  const techniqueProblem=techniqueCombat?.unavailable||techniqueOption?.blocked||(!techniqueCombat?.active?'Non-combat technique activation is not yet available.':!techniqueOption?'Technique requires GM adjudication; no executable combat action is defined.':'');
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
     <div className="asteria-mastery-window" style={{'--skill-rank-color':rank[1]}}>
@@ -147,6 +150,10 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
           {loadError?<p role="status">{loadError}</p>:null}
           <h3>Skill Technique</h3>
           <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{skillText(techniqueName)}</b><p>{skillText(techniqueText)}</p></> :skill.techniqueSelectionUnavailable===rank[0]?'No techniques have been defined for this rank in the canonical skill catalog.':'No selected technique is recorded for this rank.'}</div>
+          {techniqueName&&techniqueCombat?<div className="asteria-mastery-actions">
+            <button type="button" className="primary" disabled={Boolean(techniqueProblem)||!techniqueOption} onClick={()=>techniqueCombat.review(techniqueOption)}>Use Technique</button>
+            {techniqueProblem?<p role="status">{techniqueProblem}</p>:null}
+          </div>:null}
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>{restricted?'This rank exceeds the character\'s recorded D100 Skill Affinity limit.':'Rank information becomes available when this rank is achieved.'}</span></div>:null}
       </div>
