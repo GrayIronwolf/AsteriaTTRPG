@@ -207,7 +207,7 @@ export async function universalCheckAction(db,uid,input,stamp=()=>new Date(),cat
             tx.update(snap.ref||db.doc('campaigns/'+campaignId+'/characters/'+row.characterId),patch);
             tx.update(privateRef,patch);
           }
-          tx.update(ref,{resourceCosts:costs,resourcePaid:true,gmUid:uid,status:'pending',dc:input.dc,characteristic:modifier.characteristic,modifiers:modifier.entries,modifierTotal:modifier.total,advantage:modifier.advantage,disadvantage:modifier.disadvantage,advantageSources:modifier.advantageSources,updatedAt:stamp()});
+          tx.update(ref,{earnedRank:resolved.rankName,approvedAt:stamp(),resourceCosts:costs,resourcePaid:true,gmUid:uid,status:'pending',dc:input.dc,characteristic:modifier.characteristic,modifiers:modifier.entries,modifierTotal:modifier.total,advantage:modifier.advantage,disadvantage:modifier.disadvantage,advantageSources:modifier.advantageSources,updatedAt:stamp()});
         }else if(action==='resend'){
           ensure(row.status==='pending','Only pending checks can be resent.');
           tx.update(ref,{notificationRevision:(row.notificationRevision||0)+1,updatedAt:stamp()});
@@ -223,7 +223,8 @@ export async function universalCheckAction(db,uid,input,stamp=()=>new Date(),cat
           const restart=entry=>({
             history:[...(entry.history||[]),{
               attempt:entry.attempt,mode:entry.mode||null,dice:entry.dice||null,result:entry.result||null,
-              gmOutcome:entry.gmOutcome||null,submittedAt:entry.submittedAt||null
+              gmOutcome:entry.gmOutcome||null,gmOverrideReason:entry.gmOverrideReason||null,submittedAt:entry.submittedAt||null,
+              ...(entry.playerInitiated?{skill:entry.skill,earnedRank:entry.earnedRank||null,characteristic:entry.characteristic,modifiers:entry.modifiers||[],modifierTotal:entry.modifierTotal,resourceCosts:entry.resourceCosts||{},resourcePaid:entry.resourcePaid===true}: {})
             }].slice(-30),
             status:'pending',attempt:(entry.attempt||1)+1,dice:null,result:null,mode:null,selfReported:null,
             groupOutcome:null,gmOutcome:null,gmOverrideReason:null,submittedAt:null,notificationRevision:(entry.notificationRevision||0)+1,updatedAt:stamp()
