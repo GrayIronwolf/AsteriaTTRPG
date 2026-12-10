@@ -83,7 +83,7 @@ function skillText(value) {
     .replace(/^\s*---+\s*$/gm,'').replace(/\*\*(.+?)\*\*/g,'$1')
     .replace(/^[*-] /gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trainingUnavailable=''}) {
+export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable=''}) {
   const [overview,setOverview]=useState('');
   const [loadError,setLoadError]=useState('');
   useEffect(()=>{
@@ -138,6 +138,7 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
         {skill.training.exhausted?' Start a new training cycle.':''}
       </p>:null}
+      {onActivate?<div className="asteria-mastery-actions"><button type="button" className="primary" disabled={Boolean(activationUnavailable)||skill.requiresReview} onClick={onActivate}>Use Skill in Combat</button>{activationUnavailable?<p role="status">{activationUnavailable}</p>:null}</div>:null}
       {atCurrentRank?<div className="asteria-mastery-actions">
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('self')}>Self Training</button>
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
