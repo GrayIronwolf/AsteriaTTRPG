@@ -63,3 +63,36 @@ export function recordTechniqueUsage(previous,rules,clock){
   const state=techniqueUsageState(previous,rules,clock);
   return {scope:state.scope,count:state.count+1,encounterId:state.combatId,readyRound:state.combatId?Number(clock.encounter.round||1)+rules.cooldownRounds:0,readyAt:state.now+rules.cooldownMs,usedAt:state.now};
 }
+
+// Validate explicit canonical requirements; never infer mechanical targeting from prose.
+export function techniqueTargetRequirements(definition={}){
+  const fields={...definition,...definition.metadata};
+  const mode=fields.targetMode??null;
+  if(mode!==null&&!['self','single-other','single','multiple','none'].includes(mode))throw Error('Technique targeting requires GM adjudication.');
+  const max=fields.maxTargets??null;
+  if(max!==null&&(!Number.isSafeInteger(max)||max<1))throw Error('Invalid technique target limit.');
+  const conditions=key=>{
+    const value=fields[key]??[];
+    if(!Array.isArray(value)||value.some(item=>typeof item!=='string'||!item.trim()))throw Error('Invalid technique condition requirement.');
+    return value.map(item=>item.trim().toLowerCase());
+  };
+  return {mode,max,requiredActorConditions:conditions('requiredActorConditions'),requiredTargetConditions:conditions('requiredTargetConditions'),forbiddenActorConditions:conditions('forbiddenActorConditions'),forbiddenTargetConditions:conditions('forbiddenTargetConditions')};
+}
+export function validateTechniqueTargets(rules,{actorId,targetIds=[],actorConditions=[],targets=[]}={}){
+  if(!actorId||!Array.isArray(targetIds)||new Set(targetIds).size!==targetIds.length)throw Error('Invalid technique targets.');
+  if(targetIds.some(id=>!targets.some(target=>target.id===id)))throw Error('A selected technique target is unavailable.');
+  if(rules.mode==='none'&&targetIds.length)throw Error('This technique does not accept targets.');
+  if(rules.mode==='self'&&(targetIds.length!==1||targetIds[0]!==actorId))throw Error('This technique targets only the user.');
+  if(['single','single-other'].includes(rules.mode)&&targetIds.length!==1)throw Error('Choose exactly one technique target.');
+  if(rules.mode==='single-other'&&targetIds.includes(actorId))throw Error('Choose a target other than the user.');
+  if(rules.mode==='multiple'&&!targetIds.length)throw Error('Choose technique targets.');
+  if(rules.max!==null&&targetIds.length>rules.max)throw Error('Too many technique targets.');
+  const check=(conditions,required,forbidden)=>{
+    const names=new Set(conditions.map(item=>String(item.name||item).trim().toLowerCase()));
+    if(required.some(name=>!names.has(name)))throw Error('Required technique condition is missing.');
+    if(forbidden.some(name=>names.has(name)))throw Error('A condition prevents this technique.');
+  };
+  check(actorConditions,rules.requiredActorConditions,rules.forbiddenActorConditions);
+  if(rules.requiredTargetConditions.length&&!targetIds.length)throw Error('Choose a target with the required condition.');
+  for(const id of targetIds)check(targets.find(target=>target.id===id).conditions||[],rules.requiredTargetConditions,rules.forbiddenTargetConditions);
+}
