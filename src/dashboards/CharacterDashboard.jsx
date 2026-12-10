@@ -13,14 +13,15 @@ import { reconcileCharacterSystems } from '../state/characterSystems.mjs';
 import { resolveDashboardTab } from '../state/dashboardNavigation.mjs';
 import {dashboardTabs} from '../state/dashboardMenuModel.mjs';
 import { useCharacterSystemsSync } from '../sessions/useCharacterSystemsSync.js';
-import { talentCatalog } from './characterWorkspaceData.js';
+import { talentCatalog, selectedSkills } from './characterWorkspaceData.js';
 import { gmReturnContext, returnToGM } from '../app/gmCharacterNavigation.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AsteriaAppShell, DashboardNavigation, Modal, StatusPill } from '../components/WorkspaceUI.jsx';
 import { DashboardInformationRow } from '../components/DashboardInformation.jsx';
 import { DashboardHeaderFold } from '../components/DashboardHeaderFold.jsx';
 import { firebaseService } from '../firebase/asteriaFirebaseService.js';
-import { pendingLootEvent, pendingMagicRewardEvent, questNoticeEvent, xpNoticeEvent } from '../state/liveEventReducer.mjs';
+import { enqueueNotifications,dismissNotification,readNotifications,saveNotifications,recoverSkillTechniques,skillRankNotifications,campaignNotificationEntries,reconcileCampaignNotifications,notificationPreview } from '../state/notificationQueue.mjs';
+import { SkillTechniqueOffers } from './SkillMasteryUI.jsx';
 import { acknowledgeGameplayNotice } from '../state/gameplayIntegrationView.mjs';
 import { characterKnowsIdentify, normalizeCharacterStorages } from '../state/liveWorkspaceModel.mjs';
 import { questRewardSummary } from '../state/questRewardModel.mjs';
@@ -49,7 +50,7 @@ const CHARACTER_TABS = dashboardTabs('player');
 
 function values(value) { return Array.isArray(value) ? value : []; }
 
-function LootModal({ campaignId, character, event, editable, onResolved }) {
+function LootModal({ campaignId, character, event, editable, onResolved, queuedWindows=[] }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const reward = values(character.pendingItemRewards).find(item => String(item.id) === String(event.id)) || {
@@ -73,7 +74,7 @@ function LootModal({ campaignId, character, event, editable, onResolved }) {
   };
   const identify=async()=>{setBusy(true);const result=await firebaseService.identifyLootReward(campaignId,character.id,reward.id);setMessage(result?.ok?'Item identified.':result?.error||'The item could not be identified.');setBusy(false);};
   const unknown=reward.item?.identified===false;
-  return <Modal title={reward.item?.name || 'Loot Reward'} eyebrow={reward.campaignName || 'Campaign Reward'} busy={busy} onClose={() => {}} footer={<div className="react-modal-actions"><button disabled={!editable || busy} onClick={() => resolve('declined')}>Decline</button>{unknown?<button disabled={!editable||busy||!characterKnowsIdentify(character)} title={characterKnowsIdentify(character)?'Cast Identify':'Identify spell required'} onClick={identify}>Identify</button>:null}<button className="primary" disabled={!editable || busy || !storages.length} title={storages.length?'Add this reward to storage':'Create a storage container first'} onClick={() => resolve('inventory')}>Add to Storage</button>{slots.length ? <button className="primary" disabled={!editable || busy} onClick={() => resolve('equip')}>Equip</button> : null}</div>}>
+  return <Modal queuedWindows={queuedWindows} title={reward.item?.name || 'Loot Reward'} eyebrow={reward.campaignName || 'Campaign Reward'} busy={busy} dismissible={false} onClose={() => {}} footer={<div className="react-modal-actions"><button disabled={!editable || busy} onClick={() => resolve('declined')}>Decline</button>{unknown?<button disabled={!editable||busy||!characterKnowsIdentify(character)} title={characterKnowsIdentify(character)?'Cast Identify':'Identify spell required'} onClick={identify}>Identify</button>:null}<button className="primary" disabled={!editable || busy || !storages.length} title={storages.length?'Add this reward to storage':'Create a storage container first'} onClick={() => resolve('inventory')}>Add to Storage</button>{slots.length ? <button className="primary" disabled={!editable || busy} onClick={() => resolve('equip')}>Equip</button> : null}</div>}>
     <div className="react-loot-hero">{reward.item?.image ? <img src={reward.item.image} alt="" /> : <span>{String(reward.item?.name || '?').charAt(0)}</span>}<div><p>{reward.message || 'The GM awarded an item.'}</p><StatusPill>{unknown?'Unknown':reward.item?.itemClass || 'Common'}</StatusPill><p>Quantity {Number(reward.item?.qty || 1)}</p><p>{unknown?'Description: ???':reward.item?.description||reward.item?.summary||'Information coming soon.'}</p></div></div>
     <label>Inventory Storage<select disabled={!storages.length} value={storageId} onChange={event=>setStorageId(event.target.value)}>{!storages.length?<option value="">Create a storage container first</option>:null}{storages.map(storage=><option key={storage.id} value={storage.id}>{storage.name}</option>)}</select></label>
     {slots.length ? <label>Equipment slot<select value={slot} onChange={event => setSlot(event.target.value)}>{slots.map(value => <option key={value}>{value}</option>)}</select></label> : null}
@@ -81,13 +82,13 @@ function LootModal({ campaignId, character, event, editable, onResolved }) {
   </Modal>;
 }
 
-function XPModal({ event, onClose }) {
-  return <Modal title="XP Received" eyebrow="Campaign Progression" onClose={onClose} footer={<button className="primary" onClick={onClose}>Continue</button>}><div className="react-xp-reward"><strong>+{Number(event.payload?.amount || 0).toLocaleString()} XP</strong><p>{event.payload?.reason || 'Campaign reward'}</p>{event.payload?.leveled ? <StatusPill tone="success">Level {event.payload?.toLevel}</StatusPill> : null}</div></Modal>;
+function XPModal({ event, onClose, queuedWindows=[] }) {
+  return <Modal queuedWindows={queuedWindows} title="XP Received" eyebrow="Campaign Progression" onClose={onClose} footer={<button className="primary" onClick={onClose}>Continue</button>}><div className="react-xp-reward"><strong>+{Number(event.payload?.amount || 0).toLocaleString()} XP</strong><p>{event.payload?.reason || 'Campaign reward'}</p>{event.payload?.leveled ? <StatusPill tone="success">Level {event.payload?.toLevel}</StatusPill> : null}</div></Modal>;
 }
 
-function QuestAssignmentModal({ event, onClose, onOpen }) {
+function QuestAssignmentModal({ event, onClose, onOpen, queuedWindows=[] }) {
   const reward=questRewardSummary(event.payload?.reward||{});
-  return <Modal title={event.payload?.title||'New Quest'} eyebrow={event.type==='quest-updated'?'Quest Updated':'Quest Assigned'} onClose={onClose} footer={<div className="react-modal-actions"><button onClick={onClose}>Dismiss</button><button className="primary" onClick={onOpen}>Open Quest Log</button></div>}>
+  return <Modal queuedWindows={queuedWindows} title={event.payload?.title||'New Quest'} eyebrow={event.type==='quest-updated'?'Quest Updated':'Quest Assigned'} onClose={onClose} footer={<div className="react-modal-actions"><button onClick={onClose}>Dismiss</button><button className="primary" onClick={onOpen}>Open Quest Log</button></div>}>
     <p>{event.payload?.objective||'The GM assigned a new quest to this character.'}</p>
     {event.payload?.status?<p><b>Status:</b> {event.payload.status}</p>:null}
     {event.payload?.questGiver?<p><b>Quest giver:</b> {event.payload.questGiver}</p>:null}
@@ -98,7 +99,7 @@ function QuestAssignmentModal({ event, onClose, onOpen }) {
   </Modal>;
 }
 
-function MagicRewardModal({ campaignId, character, event, onResolved }) {
+function MagicRewardModal({ campaignId, character, event, onResolved, queuedWindows=[] }) {
   const [busy, setBusy] = useState(false);
   const magicType = event.payload?.magicType || 'Unknown Magic';
   const info = window.ASTERIA_MAGIC_LIBRARY?.all?.find(item => item.name === magicType) || {};
@@ -108,7 +109,7 @@ function MagicRewardModal({ campaignId, character, event, onResolved }) {
     setBusy(false);
     if(result?.ok) onResolved?.();
   };
-  return <Modal title={magicType} eyebrow="New Magical Element" busy={busy} onClose={() => {}} footer={<div className="react-modal-actions"><button disabled={busy} onClick={() => respond(false)}>Decline</button><button className="primary" disabled={busy} onClick={() => respond(true)}>Accept Element</button></div>}>
+  return <Modal queuedWindows={queuedWindows} title={magicType} eyebrow="New Magical Element" busy={busy} dismissible={false} onClose={() => {}} footer={<div className="react-modal-actions"><button disabled={busy} onClick={() => respond(false)}>Decline</button><button className="primary" disabled={busy} onClick={() => respond(true)}>Accept Element</button></div>}>
     <div className="react-magic-reward" style={{ '--magic-color':info.color || '#26d9ff' }}><span>{String(info.label || magicType).charAt(0)}</span><div><h3>{magicType}</h3><p>{event.payload?.message || 'The GM granted access to a new magical element.'}</p><p>{info.description || 'Accepting adds this element to the character as a GM-granted affinity.'}</p></div></div>
   </Modal>;
 }
@@ -136,11 +137,40 @@ export function OwnedCharacterDashboard({characterId}) {
 
 function CharacterDashboardContent({campaignId,characterId,live,embedded=false}) {
   const [tab, setTab] = useState('dashboard');
+  const [bookAdvance,setBookAdvance]=useState(null);
+  const bookScope=JSON.stringify([campaignId,characterId]);
+  const currentBookScope=useRef(bookScope);
+  currentBookScope.current=bookScope;
+  const handleBookAdvance=reading=>{
+    if(currentBookScope.current!==bookScope||reading?.kind!=='advance')return;
+    setBookAdvance({...reading,scope:bookScope,token:Date.now()});setTab('skills');
+  };
   const [acknowledged, setAcknowledged] = useState(() => new Set());
   const processedLoot = useRef(new Set());
   const processedMagic = useRef(new Set());
   const pendingNoticeAcknowledgements=useRef(new Set());
   const [noticeError,setNoticeError]=useState('');
+  const [queueState,setQueueState]=useState(()=>({scope:bookScope,queue:readNotifications(window.localStorage,bookScope)}));
+  const queue=queueState.scope===bookScope?queueState.queue:[];
+  const [dashboardReveal,setDashboardReveal]=useState(null);
+  const revealActive=dashboardReveal?.scope===bookScope;
+  const revealTokens=useRef(new Set());
+  const [techniqueBusy,setTechniqueBusy]=useState(false);
+  const setQueue=update=>setQueueState(current=>{const previous=current.scope===bookScope?current.queue:readNotifications(window.localStorage,bookScope);const next=update(previous);return JSON.stringify(next)===JSON.stringify(previous)&&current.scope===bookScope?current:{scope:bookScope,queue:next};});
+  const startReveal=event=>{
+    if(event.scope!==bookScope||currentBookScope.current!==bookScope||revealTokens.current.has(event.token))return;
+    revealTokens.current.add(event.token);
+    setQueue(current=>enqueueNotifications(current,skillRankNotifications(event.id,event.skillName,event.previousRank,event.nextRank,event.hasTechnique)));
+    setDashboardReveal({...event,startedAt:Date.now(),revealed:false});
+  };
+  useEffect(()=>{
+    if(!dashboardReveal||dashboardReveal.scope!==bookScope)return;
+    const token=dashboardReveal.token;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const swap=window.setTimeout(()=>setDashboardReveal(current=>current?.token===token?{...current,revealed:true}:current),reduced?0:1000);
+    const done=window.setTimeout(()=>setDashboardReveal(current=>current?.token===token?null:current),reduced?0:2000);
+    return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
+  },[dashboardReveal?.token,bookScope]);
   const rawCharacter = live.character;
   const catalog = useMemo(()=>rawCharacter?talentCatalog(rawCharacter):[],[rawCharacter]);
   const character = useMemo(()=>rawCharacter?reconcileCharacterSystems(rawCharacter,catalog,{grantIncrease:true,encounter:live.encounter,now:live.clock}):null,[rawCharacter,catalog,live.encounter,live.clock]);
@@ -151,6 +181,8 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
   const gmReturn = gmReturnContext(live.campaign, character, uid, window, live.membership);
   useEffect(()=>{
     setAcknowledged(new Set());
+    setBookAdvance(null);
+    setQueueState({scope:bookScope,queue:readNotifications(window.localStorage,bookScope)});setDashboardReveal(null);revealTokens.current.clear();setTechniqueBusy(false);
     processedLoot.current.clear();
     processedMagic.current.clear();
     pendingNoticeAcknowledgements.current.clear();
@@ -170,10 +202,30 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
     }
   }, [rawCharacter, isOwner, campaignId]);
   const coreSyncError=useCharacterSystemsSync(campaignId,isOwner&&rawCharacter?{[characterId]:rawCharacter}:{},live.encounter,live.session?.editable,live.online&&!live.error);
-  const xpEvent = xpNoticeEvent(live.events.filter(event => !event.targetCharacterId || event.targetCharacterId === characterId), acknowledged);
-  const questEvent = questNoticeEvent(live.events.filter(event => !event.targetCharacterId || event.targetCharacterId === characterId), acknowledged);
-  const lootEvent = pendingLootEvent(live.events.filter(event => (!event.targetCharacterId || event.targetCharacterId === characterId) && !processedLoot.current.has(event.id)));
-  const magicEvent = pendingMagicRewardEvent(live.events.filter(event => (!event.targetCharacterId || event.targetCharacterId === characterId) && !processedMagic.current.has(event.id)));
+  const entries=isOwner?campaignNotificationEntries(live.events,characterId,acknowledged,processedLoot.current,processedMagic.current,editable):[];
+  const skills=useMemo(()=>character?selectedSkills(character):[],[character]);
+  useEffect(()=>{if(queueState.scope===bookScope&&isOwner)saveNotifications(window.localStorage,bookScope,queueState.queue);},[queueState,bookScope,isOwner]);
+  useEffect(()=>{
+    if(!isOwner||live.loading||!character||!live.online||live.error)return;
+    setQueue(previous=>{
+      const next=reconcileCampaignNotifications(previous,entries);
+      return revealActive||bookAdvance||techniqueBusy?next:recoverSkillTechniques(next,skills);
+    });
+  },[live.events,character,isOwner,editable,acknowledged,bookScope,live.loading,live.online,live.error,revealActive,bookAdvance,techniqueBusy]);
+  const head=isOwner&&!revealActive&&!bookAdvance?queue[0]:null;
+  const queuedWindows=queue.slice(1).map(notificationPreview);
+  const event=live.events.find(row=>row.id===head?.eventId);
+  const noticeSkill=skills.find(row=>row.id===head?.skillId);
+  const dismissHead=()=>{if(head)setQueue(current=>dismissNotification(current,head.id));};
+  const resolveTechnique=async id=>{
+    if(!editable||!live.online||live.error||techniqueBusy||head?.type!=='skill-technique'||!noticeSkill)return;
+    setTechniqueBusy(true);setNoticeError('');
+    try{const result=await firebaseService.chooseSkillTechnique(campaignId,characterId,noticeSkill.name,id);
+      if(currentBookScope.current!==bookScope)return;
+      if(!result?.ok)throw Error(result?.error||'Technique selection failed.');
+      dismissHead();
+    }catch(error){setNoticeError(error.message);}finally{if(currentBookScope.current===bookScope)setTechniqueBusy(false);}
+  };
   const acknowledgeNotice=async (event,openQuest=false)=>{
     if(!event || pendingNoticeAcknowledgements.current.has(event.id))return;
     pendingNoticeAcknowledgements.current.add(event.id);
@@ -182,17 +234,15 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
       await acknowledgeGameplayNotice(event,id=>
         firebaseService.acknowledgeEvent(campaignId,id,{status:'acknowledged'}));
       setAcknowledged(previous=>new Set([...previous,event.id]));
-      if(openQuest)setTab('quest');
+      if(currentBookScope.current===bookScope){dismissHead();if(openQuest)setTab('quest');}
     }catch(error){
       setNoticeError(error?.message||'Could not acknowledge this notification. Retry to continue.');
     }finally{
       pendingNoticeAcknowledgements.current.delete(event.id);
     }
   };
-  const closeXP=()=>acknowledgeNotice(xpEvent);
-  const closeQuest=openQuest=>acknowledgeNotice(questEvent,openQuest);
-  const resolvedLoot = () => { if(lootEvent) processedLoot.current.add(lootEvent.id); };
-  const resolvedMagic = () => { if(magicEvent) processedMagic.current.add(magicEvent.id); };
+  const resolvedLoot=()=>{if(event){processedLoot.current.add(event.id);dismissHead();}};
+  const resolvedMagic=()=>{if(event){processedMagic.current.add(event.id);dismissHead();}};
   if(live.error && !character) return <div className="react-route-state" role="alert">{live.error}</div>;
   if(live.loading) return <div className="react-route-state">Connecting Character Dashboard...</div>;
   if(!character) return <div className="react-route-state" role="alert">This character is unavailable. Return to your campaigns and check its link.</div>;
@@ -216,17 +266,17 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
     <DashboardNavigation role="player" storageScope={characterId+":"+uid} tabs={tabs} active={activeTab} onChange={navigate} ariaLabel="Character Dashboard menu" />
     <div className="asteria-dashboard-page-content">
     <CombatDashboardLayout combat={combat}>
-    {activeTab === 'dashboard' ? <><PlayerDashboardOverview combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
+    {activeTab === 'dashboard' ? <><PlayerDashboardOverview rankReveal={revealActive?dashboardReveal:null} resolvedSkills={skills} combat={combat} isGM={window.AsteriaCharacterAccess.isGM(live.campaign,uid,live.membership)} sessionEditable={live.session?.editable} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} abilityEditable={editable && live.online && !live.error} campaignId={campaignId} campaign={live.campaign || {}} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} editable={editable} canEditLayout={isOwner} onNavigate={navigate} /></> : null}
     {activeTab === 'character' ? <CharacterTab campaignId={campaignId} character={character} editable={editable} /> : null}
     {activeTab === 'talents' ? <TalentsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} characters={live.characters} encounter={live.encounter} combat={combat} clock={{encounter:live.encounter,now:live.clock,sessionId:live.session?.id}} /> : null}
-    {activeTab === 'skills' ? <SkillsTab clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
+    {activeTab === 'skills' ? <SkillsTab combat={combat} resolvedSkills={skills} notificationHost={{startReveal,rankReveal:revealActive?dashboardReveal:null}} bookAdvance={bookAdvance?.scope===bookScope?bookAdvance:null} onBookAdvanceConsumed={token=>setBookAdvance(current=>current?.token===token?null:current)} clock={{encounter:live.encounter,now:live.clock}} campaignId={campaignId} character={character} characters={live.characters} editable={editable} online={live.online&&!live.error} /> : null}
     {activeTab === 'spells' ? <SpellsTab campaignId={campaignId} character={character} editable={editable && live.online && !live.error} combat={combat} /> : null}
     {activeTab === 'crafting' && campaignId ? <div className="react-crafting-workspace">
       <PlayerCraftingRecipes campaignId={campaignId} character={character} editable={editable}/>
       <PlayerEnhancementWorkshop campaignId={campaignId} character={character} editable={editable}/>
       <PlayerCraftingServices campaignId={campaignId} character={character} editable={editable}/>
     </div> : null}
-    {activeTab === 'inventory' ? <InventoryWorkspace campaignId={campaignId} character={character} characters={live.characters} ecosystem={live.itemEcosystem} editable={editable} events={live.events} partyLoot={live.partyLoot} combat={combat} online={live.online&&!live.error} /> : null}
+    {activeTab === 'inventory' ? <InventoryWorkspace onSkillBookAdvance={handleBookAdvance} campaignId={campaignId} character={character} characters={live.characters} ecosystem={live.itemEcosystem} editable={editable} events={live.events} partyLoot={live.partyLoot} combat={combat} online={live.online&&!live.error} /> : null}
     {['information','quest'].includes(activeTab) ? <PlayerInformation key={`${character.id}-${activeTab}`} campaignId={campaignId} character={character} partyWorkspace={live.partyWorkspace} events={live.events} editable={editable} isOwner={isOwner} initialTab={activeTab==='quest'?'quests':'news'}/> : null}
     {activeTab === 'journal' ? <JournalTab campaignId={campaignId} character={character} editable={editable} /> : null}
     {activeTab === 'party' ? <PartyTab campaignId={campaignId} character={character} characters={live.characters} partyWorkspace={live.partyWorkspace} messages={live.partyChat} presence={live.presence} editable={editable} /> : null}
@@ -245,7 +295,12 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
     {campaignId?<PlayerItemRequestCenter campaignId={campaignId} character={character} characters={live.characters} ecosystem={live.itemEcosystem} editable={editable} />:null}
     </CombatDashboardLayout>
     {noticeError?<p className="react-action-message" role="alert">{noticeError}</p>:null}
-    {editable && lootEvent ? <LootModal campaignId={campaignId} character={character} event={lootEvent} editable={editable} onResolved={resolvedLoot} /> : editable && magicEvent ? <MagicRewardModal campaignId={campaignId} character={character} event={magicEvent} onResolved={resolvedMagic} /> : isOwner && questEvent ? <QuestAssignmentModal event={questEvent} onClose={()=>closeQuest(false)} onOpen={()=>closeQuest(true)} /> : isOwner && xpEvent ? <XPModal event={xpEvent} onClose={closeXP} /> : null}
+    {head?.type==='skill-rank'?<Modal key={head.id} title="Skill Rank Up" eyebrow="Skill mastery" queuedWindows={queuedWindows} onClose={dismissHead} footer={<button className="primary" onClick={dismissHead}>Continue</button>}><div className="asteria-rank-notice"><strong>{head.skillName}</strong><p>{head.fromRank} → {head.toRank}</p></div></Modal>:
+    head?.type==='skill-technique'?<Modal key={head.id} title="Select Skill Technique" eyebrow="Skill mastery" queuedWindows={queuedWindows} dismissible={false} busy={techniqueBusy} onClose={()=>{}}>{noticeSkill?.pendingTechnique?.rank===head.toRank?<SkillTechniqueOffers skill={noticeSkill} disabled={!editable||!live.online||!!live.error||techniqueBusy} onChooseTechnique={resolveTechnique}/>:<p role="status">Waiting for confirmed technique options…</p>}{noticeError?<p role="alert">{noticeError}</p>:null}</Modal>:
+    event&&head?.type==='loot-reward'&&editable?<LootModal key={head.id} queuedWindows={queuedWindows} campaignId={campaignId} character={character} event={event} editable={editable} onResolved={resolvedLoot}/>:
+    event&&head?.type==='magic-element-reward'&&editable?<MagicRewardModal key={head.id} queuedWindows={queuedWindows} campaignId={campaignId} character={character} event={event} onResolved={resolvedMagic}/>:
+    event&&['quest-assigned','quest-updated'].includes(head?.type)?<QuestAssignmentModal key={head.id} queuedWindows={queuedWindows} event={event} onClose={()=>acknowledgeNotice(event,false)} onOpen={()=>acknowledgeNotice(event,true)}/>:
+    event&&head?.type==='xp-reward'?<XPModal key={head.id} queuedWindows={queuedWindows} event={event} onClose={()=>acknowledgeNotice(event)}/>:null}
     </div>
     </div>
   </AsteriaAppShell>;

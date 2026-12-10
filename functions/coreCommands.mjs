@@ -7,7 +7,7 @@ import { storedResource, writeResource, validateResourceDefinition } from '../sr
 import { resourcePair } from '../src/state/resourceValues.mjs';
 import { effectTimeMs } from '../src/state/effectsEngine.mjs';
 
-const CORE_FIELDS=['hp','sp','mp','bp','zp','resourceDefinitions','resources','resourceState','conditions','activeEffects','effects','talentResourceEffects','talentResourceState','talentStateVersion','talentEffects','talentRestBonus','talentSavingThrows','talentUsage','acModifiers','specialDamage','soulDamage','restState','coreStateVersion'];
+const CORE_FIELDS=['hp','sp','mp','bp','zp','resourceDefinitions','resources','resourceState','conditions','activeEffects','effects','talentResourceEffects','talentResourceState','talentStateVersion','talentEffects','talentRestBonus','talentSavingThrows','talentUsage','techniqueUsage','acModifiers','specialDamage','soulDamage','restState','coreStateVersion'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 export function createCoreCommands(context) {
   const {db,currentUser,doc,collection,runTransaction,serverTimestamp}=context;

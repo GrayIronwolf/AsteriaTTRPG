@@ -189,3 +189,30 @@ test('core synchronization hook does not create a refresh loop on repeated snaps
   assert.equal(resourceSnapshot(character,'bp').allowOverflow,true);
   assert.throws(()=>resourceSnapshot(sheet({hp:undefined}),'hp'));
 });
+
+
+test('M7.2.10: confirmed short and long rests reset learned technique usage on the real character path',()=>{
+  const initial=sheet({skillProgress:{stealth:{rankName:'Master',training:{attempts:2,successes:1},
+    techniquesByRank:{Initiate:{id:'shadow-step',name:'Shadow Step'}}}},
+    affinityRolls:{skills:{stealth:{locked:true,rank:'Expert',value:89}}},
+    techniqueUsage:{
+      'technique:stealth:step':{reset:'short-rest',scope:'short-rest',count:2,readyAt:999999,readyRound:5,usedAt:12345},
+      'technique:stealth:blink':{reset:'long-rest',scope:'long-rest',count:1,readyAt:999999,readyRound:6,usedAt:12345},
+      'technique:stealth:ritual':{reset:'session',scope:'session-1',count:1,readyAt:999999,readyRound:0}
+    }});
+  const original=structuredClone(initial);
+  const short=processCharacterRest(initial,'short',[],clock).entity;
+  assert.equal(short.techniqueUsage['technique:stealth:step'].count,0);
+  assert.equal(short.techniqueUsage['technique:stealth:step'].readyAt,0);
+  assert.equal(short.techniqueUsage['technique:stealth:step'].readyRound,0);
+  assert.equal(short.techniqueUsage['technique:stealth:blink'].count,1);
+  assert.equal(short.techniqueUsage['technique:stealth:ritual'].count,1);
+  const long=processCharacterRest(initial,'long',[],clock).entity;
+  assert.equal(long.techniqueUsage['technique:stealth:step'].count,0);
+  assert.equal(long.techniqueUsage['technique:stealth:blink'].count,0);
+  assert.equal(long.techniqueUsage['technique:stealth:blink'].readyAt,0);
+  assert.equal(long.techniqueUsage['technique:stealth:ritual'].count,1);
+  assert.deepEqual(long.skillProgress,initial.skillProgress);
+  assert.deepEqual(long.affinityRolls,initial.affinityRolls);
+  assert.deepEqual(initial,original,'rest processing must not rewrite the saved character');
+});

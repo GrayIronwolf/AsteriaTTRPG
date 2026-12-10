@@ -1,8 +1,34 @@
 name: Skill mastery redesign - regenerate verified test assets
 on:
   push:
-    branches: [design/skill-cards-window-m1]
+    branches: [design/skill-cards-window-m1, feature/m7-2-skill-cards-activation]
     paths:
+      - 'src/**'
+      - 'functions/**'
+      - 'data/compendium.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.*'
+      - 'src/art/skillEmblem*.mjs'
+      - 'src/state/notificationQueue.mjs'
+      - 'src/state/skillProgressionModel.mjs'
+      - 'src/state/skillAffinityReconciliation.mjs'
+      - 'src/state/skillBook*.mjs'
+      - 'src/state/skillTeacherModel.mjs'
+      - 'src/state/combatRules.mjs'
+      - 'src/state/dashboardLayoutModel.mjs'
+      - 'src/dashboards/PlayerDashboardOverview.jsx'
+      - 'src/dashboards/GMDashboard.jsx'
+      - 'js/asteria-gameplay-systems.js'
+      - 'data/rules.json'
+      - 'scripts/skill-affinity-reconciliation.test.mjs'
+      - 'scripts/skill-books-m4-2.test.mjs'
+      - 'scripts/skill-progression-m1-3.test.mjs'
+      - 'scripts/skill-teachers-m2-2.test.mjs'
+      - 'scripts/new-character-flow.test.mjs'
+      - 'scripts/combat-panel.test.mjs'
+      - 'src/components/WorkspaceUI.jsx'
+      - 'src/dashboards/InventoryWorkspace.jsx'
       - 'src/dashboards/SkillMasteryUI.jsx'
       - 'src/dashboards/CharacterWorkspaceTabs.jsx'
       - 'src/styles/skill-mastery.css'
@@ -10,6 +36,12 @@ on:
       - 'src/state/skillTechniqueModel.mjs'
       - 'src/state/liveWorkspaceModel.mjs'
       - 'src/state/universalCheckModel.mjs'
+      - 'src/dashboards/UniversalCheckWorkspace.jsx'
+      - 'functions/universalCheckCommands.mjs'
+      - 'functions/combatCommands.mjs'
+      - 'functions/index.mjs'
+      - 'functions/handler.mjs'
+      - 'scripts/universal-check*.test.mjs'
       - 'src/dashboards/characterWorkspaceData.js'
       - 'src/dashboards/CharacterDashboard.jsx'
       - 'src/firebase/asteriaFirebaseService.js'
@@ -17,16 +49,19 @@ on:
       - 'functions/commands.mjs'
       - 'scripts/skill-mastery-progression.test.mjs'
       - 'scripts/player-skills-checks-m5.test.mjs'
+      - 'scripts/skill-mastery-release.test.mjs'
+      - 'scripts/core-systems.test.mjs'
+      - 'src/state/characterSystems.mjs'
       - '.github/workflows/rebuild-skill-mastery-pr417.yml'
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: skill-mastery-pr417-build
+  group: skill-mastery-build-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   rebuild:
-    if: github.ref == 'refs/heads/design/skill-cards-window-m1' && github.actor != 'github-actions[bot]'
+    if: (github.ref == 'refs/heads/design/skill-cards-window-m1' || github.ref == 'refs/heads/feature/m7-2-skill-cards-activation') && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -41,7 +76,17 @@ jobs:
       - run: npm run lint
       - run: npm run test:player-skills-checks-m5
       - run: node --test scripts/skill-mastery-progression.test.mjs
+      - run: node --test scripts/skill-affinity-reconciliation.test.mjs scripts/skill-books-m4-2.test.mjs scripts/skill-progression-m1-3.test.mjs scripts/skill-teachers-m2-2.test.mjs scripts/new-character-flow.test.mjs scripts/combat-panel.test.mjs
+      - run: node --test scripts/universal-check-model.test.mjs scripts/universal-check-phase1.test.mjs scripts/universal-check-phase2.test.mjs
+      - name: Milestone 7.2.9 dashboard, combat and live-session regression
+        run: |
+          npm run test:dashboard
+          npm run test:combat
+          npm run test:react
+          node --test scripts/core-systems.test.mjs
       - run: npm run build
+      - name: Milestone 7.2.10 final skill mastery acceptance (after build)
+        run: node --test scripts/skill-mastery-release.test.mjs
       - name: Commit rebuilt frontend assets to PR branch only
         shell: bash
         run: |
@@ -51,4 +96,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "build: regenerate skill mastery frontend assets"
-          git push origin HEAD:design/skill-cards-window-m1
+          git push origin "HEAD:${GITHUB_REF_NAME}"

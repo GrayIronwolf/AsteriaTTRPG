@@ -1,9 +1,9 @@
 import { ownedSpellRecords, describeOwnedSpell, ownedSpellCosts } from '../state/combatRules.mjs';
 import { buildTalentCatalog, characterClasses, ownedTalents, talentRank as savedTalentRank } from '../state/talentModel.mjs';
-import { SKILL_RANKS, normalizeInventoryItems, skillRankNumber, skillRankFromSaved, slug } from '../state/liveWorkspaceModel.mjs';
+import { SKILL_RANKS, normalizeInventoryItems, slug } from '../state/liveWorkspaceModel.mjs';
 import { getMarketPrice, getMarketValue } from '../systems/items/marketPricing.mjs';
 import { magicElementImage } from '../data/magicElementSymbols.mjs';
-import { skillAffinityCap } from '../state/skillProgressionModel.mjs';
+import { skillAffinityCap, earnedSkillRank, ownedRankTechniques } from '../state/skillProgressionModel.mjs';
 import { knownMagicElements } from '../state/characterIntegrityModel.mjs';
 
 export function list(value) {
@@ -20,26 +20,28 @@ export function talentCatalog(character = {}) { return buildTalentCatalog(charac
 export function talentRank(character, talent) { return savedTalentRank(character, talent, talentCatalog(character)); }
 export function unlockedClassTalents(character = {}) { return ownedTalents(character, talentCatalog(character)); }
 
-export function selectedSkills(character = {}) {
+export function selectedSkills(character = {}, catalog=universalEntries('skill')) {
+  const byName=new Map(catalog.map(entry=>[slug(entry.title||entry.name),entry]));
   const raw=character.skills ?? character.selectedSkills ?? character.character?.skills ?? [];
-  return list(raw).map((skill,index)=>{
+  return list(raw).filter(skill=>skill!=null).map((saved,index)=>{
+    const skill=typeof saved==='string'?{name:saved}:saved;
     const name=skill.name || skill.title || String(skill);
-    const entry=universalEntries('skill').find(value=>slug(value.title||value.name)===slug(name));
-    const progress=character.skillProgress?.[slug(name)] || {};
-    const rawRank=progress.rankName||skill.rankName||'';
-    const rank=rawRank?skillRankNumber(rawRank):skillRankFromSaved(progress.rank||skill.rank||1);
+    const entry=byName.get(slug(name));
+    const resolved=earnedSkillRank(character,name);
+    const {progress,rank,rankName,requiresReview}=resolved;
     const affinitySources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills];
     const affinityRecord=affinitySources.map(source=>source?.[slug(name)] || source?.[name]).find(Boolean);
-    let maximumRank=null, affinityNotice='';
+    let maximumRank=null, affinityNotice=requiresReview?'Earned skill rank requires GM review.':'';
     try { maximumRank=skillAffinityCap(character,name); }
-    catch(error) { affinityNotice=error.message; }
+    catch(error) { affinityNotice=[affinityNotice,error.message].filter(Boolean).join(' '); }
     return {
-      id:skill.id || entry?.id || slug(name) || `skill-${index}`, name, rank, rankName:SKILL_RANKS[rank-1],
+      id:entry?.id || skill.id || slug(name) || `skill-${index}`, name, rank, rankName, requiresReview,
       primaryStat:skill.primaryStat||skill.characteristic||skill.stat||entry?.metadata?.primaryStat||
         entry?.metadata?.characteristic||entry?.primaryStat||entry?.characteristic||'',
       successes:Number(progress.successes || 0), target:Number(progress.target ?? (rank>=SKILL_RANKS.length?0:rank*5)),
       maximumRank, affinityNotice, affinityValue:affinityRecord?.locked?affinityRecord.value:null,
-      techniquesByRank:progress.techniquesByRank||skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{},
+      techniquesByRank:Object.fromEntries(ownedRankTechniques(character,name).map(technique=>[technique.rank,technique])),
+      techniqueUsage:character.techniqueUsage||{},
       pendingTechnique:progress.pendingTechnique||null,
       techniqueSelectionUnavailable:progress.techniqueSelectionUnavailable||null,
       training:progress.training||null,

@@ -1,5 +1,5 @@
 import { auditLegacySkillPromotion, correctReviewedLegacySkill } from '../src/state/skillAffinityReconciliation.mjs';
-import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap } from '../src/state/skillProgressionModel.mjs';
+import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap, earnedSkillRank } from '../src/state/skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition, skillBookCatalogue } from '../src/state/skillBookModel.mjs';
 import { readSkillBookForCharacter } from '../src/state/skillBookReadingModel.mjs';
 import { requestNewSkill, reviewNewSkill, closePendingSkillRequests } from '../src/state/skillAcquisitionModel.mjs';
@@ -22,7 +22,7 @@ import { applyResourceChanges, resourceId, resourceSnapshot } from '../src/state
 import { buildTalentCatalog, prerequisiteProblem, rankDefined, reconcileTalentEffects, saveTalentRank, talentRank } from '../src/state/talentModel.mjs';
 import { talentRules, useLearnedTalent } from '../src/state/talentMechanics.mjs';
 import { changeQuestProgress, changeQuestStatus } from '../src/state/questWorkflowModel.mjs';
-import { applyCharacteristicAllocations, applyCharacteristicPoints, characterKnowsIdentify, firstFreeStorageSlot, skillRankFromSaved, SKILL_RANKS, normalizeCharacterStorages, normalizeInventoryItems, normalizeLiveItem, slug as liveSlug, stableInventoryItemId, stackableStorageItem, unidentifiedItemName, structuredCloneSafe, talentRankCost, talentTierUnlocked, timestampMs } from '../src/state/liveWorkspaceModel.mjs';
+import { applyCharacteristicAllocations, applyCharacteristicPoints, characterKnowsIdentify, firstFreeStorageSlot, SKILL_RANKS, normalizeCharacterStorages, normalizeInventoryItems, normalizeLiveItem, slug as liveSlug, stableInventoryItemId, stackableStorageItem, unidentifiedItemName, structuredCloneSafe, talentRankCost, talentTierUnlocked, timestampMs } from '../src/state/liveWorkspaceModel.mjs';
 import { createAsteriaItem, marketPricingStatus, normalizeMarketPricing } from '../src/systems/items/marketPricing.mjs';
 import { shopStockCompatible, shopVariantKey, merchantPriceCopper } from '../src/state/shopTransactionModel.mjs';
 import { validateMerchantProposal, assertMerchantDealMatches } from '../src/state/merchantDealModel.mjs';
@@ -765,11 +765,10 @@ const commands = {
         if(!snapshot.exists())throw new Error('Character not found.');
         const character={id:characterId,...snapshot.data()};
         await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
-        const key=liveSlug(skillName);
-        const owned=ownedSkillRecord(character,skillName);
-        if(!owned)throw new Error('Skill is not owned by this character.');
-        const progress=character.skillProgress?.[key]||{};
-        const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
+        const resolved=earnedSkillRank(character,skillName);
+        if(!resolved.owned)throw new Error('Skill is not owned by this character.');
+        if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+        const rank=resolved.rank;
         const target=SKILL_RANKS[rank];
         if(!target)return [];
         const privateSnapshot=await transaction.get(doc(db,'campaigns',campaignId,'systems','gmWorkspace'));
@@ -794,8 +793,10 @@ const commands = {
         const known=ownedSkillRecord(character,skillName);
         if(!known)throw new Error('Skill is not owned by this character.');
         character.skillProgress={...(character.skillProgress||{})};
-        const progress={...(character.skillProgress[key]||{})};
-        const rank=skillRankFromSaved(progress.rank||known.rank,progress.rankName||known.rankName||'');
+        const resolved=earnedSkillRank(character,skillName);
+        if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+        const progress={...resolved.progress};
+        const rank=resolved.rank;
         const rankName=SKILL_RANKS[rank-1];
         const rule=trainingRequirements(rankName,mode);
         if(!rule)throw new Error('Training rules for this rank and method are not defined.');
@@ -818,8 +819,8 @@ const commands = {
             if(!teacherSnapshot.exists())throw new Error('Teacher character is unavailable.');
             const teacher=teacherSnapshot.data();
             const taughtSkill=ownedSkillRecord(teacher,skillName);
-            const teacherProgress=teacher.skillProgress?.[key]||{};
-            const teacherRank=skillRankFromSaved(teacherProgress.rank||taughtSkill?.rank,teacherProgress.rankName||taughtSkill?.rankName||'');
+            const resolvedTeacher=earnedSkillRank(teacher,skillName);
+            const teacherRank=resolvedTeacher.requiresReview?0:resolvedTeacher.rank;
             if(!taughtSkill||teacherRank<rank+1)throw new Error('Teacher must know this skill at least at the target rank.');
           }
         }
@@ -858,7 +859,8 @@ const commands = {
         const key=liveSlug(skillName),progress=character.skillProgress?.[key];
         const pending=progress?.pendingTechnique;
         if(!pending?.rank||!Array.isArray(pending.options))throw new Error('No pending technique selection exists.');
-        if(pending.rank!==progress.rankName)throw new Error('Pending technique rank no longer matches this character.');
+        const resolved=earnedSkillRank(character,skillName);
+        if(resolved.requiresReview||pending.rank!==resolved.rankName||resolved.rank<=1)throw new Error('Pending technique rank no longer matches this character.');
         const selected=pending.options.find(option=>option.id===techniqueId);
         if(!selected)throw new Error('Technique is not one of the offered choices.');
         const catalogEntry=resolveCanonicalSkill(context.catalog||[],skillName);
@@ -1253,8 +1255,9 @@ const commands = {
           const skillName=skill.title||skill.name;
           const owned=ownedSkillRecord(character,skillName);
           if(owned){
-            const progress=character.skillProgress?.[liveSlug(skillName)]||{};
-            const rank=skillRankFromSaved(progress.rank||owned.rank,progress.rankName||owned.rankName||'');
+            const resolved=earnedSkillRank(character,skillName);
+            if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+            const rank=resolved.rank;
             assertSkillAdvancementAllowed(character,refs.privateData,skillName,rank);
           }
           character.inventory=inventory;

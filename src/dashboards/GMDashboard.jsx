@@ -34,7 +34,8 @@ import {
   normalizeDashboardLayout,normalizeGMCanvasLayout,GM_DASHBOARD_CANVAS_CONFIG
 } from '../state/dashboardLayoutModel.mjs';
 import {dashboardTabs} from '../state/dashboardMenuModel.mjs';
-import { talentCatalog } from './characterWorkspaceData.js';
+import { SkillsSummary } from './PlayerDashboardOverview.jsx';
+import { talentCatalog, selectedSkills } from './characterWorkspaceData.js';
 import { resourceDefinitions, storedResource } from '../state/resourceEngine.mjs';
 import { ManualNumberInput } from '../components/ManualNumberInput.jsx';
 import { isManualNumber, manualNumber } from '../state/manualNumber.mjs';
@@ -915,6 +916,11 @@ export function GMDashboard({ campaignId }) {
       case 'specialDamage':return <SpecialDamageControl campaignId={campaignId} characters={live.characters} encounter={live.encounter}/>;
       case 'loot':return <LootRewards campaignId={campaignId} characters={live.characters} events={live.events} customItems={live.customItems}/>;
       case 'magicRewards':return <MagicElementRewards campaignId={campaignId} characters={live.characters} events={live.events}/>;
+      case 'skillInspector':{
+        const linked=Object.values(live.characters||{}).filter(character=>window.AsteriaCharacterAccess?.canGMView(live.campaign,character,accountUid,live.membership));
+        const inspected=linked.find(character=>character.id===selectedId)||linked[0];
+        return <div className="asteria-gm-skill-inspector"><label>Inspect character<select value={inspected?.id||''} onChange={event=>setSelectedId(event.target.value)}><option value="" disabled>Select character</option>{linked.map(character=><option key={character.id} value={character.id}>{character.name||'Unnamed Character'}</option>)}</select></label>{inspected?<SkillsSummary key={campaignId+':'+inspected.id} readOnly campaignId={campaignId} character={inspected} skills={selectedSkills(inspected)} clock={{encounter:live.encounter,now:live.clock}}/>:<EmptyState title="No linked characters"/>}</div>;
+      }
       case 'acInspector':return <ACInspectionPanel campaignId={campaignId} characters={live.characters} selectedId={selectedId} setSelectedId={setSelectedId}/>;
       case 'playerManagement':return <PlayerManagementTools campaignId={campaignId} characters={live.characters}/>;
       case 'partySummary':return <Panel title="Party Summary"><p className="react-help">{Object.keys(live.characters||{}).length} characters linked to this campaign.</p><div className="react-party-summary-list">{Object.values(live.characters||{}).map(character=><button key={character.id} onClick={()=>setSelectedId(character.id)}>{character.name||'Unnamed Character'} · Level {Number(character.level||0)}</button>)}</div><button type="button" onClick={()=>setTab('tools')}>Open GM Character Tools</button></Panel>;

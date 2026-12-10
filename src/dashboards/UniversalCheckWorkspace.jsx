@@ -44,6 +44,31 @@ function Breakdown({row}){
     <p><strong>Total modifier:</strong> {modifierLabel(row.modifierTotal)}</p>
   </div>;
 }
+function SkillActivityDetails({row}){
+  if(!row.playerInitiated&&!row.earnedRank&&!row.resourcePaid)return null;
+  return <div className="react-skill-activity-details">
+    {row.technique?<p>Learned technique: {row.technique} · {row.techniqueRank}</p>:null}
+    {row.earnedRank?<p>Earned rank: {row.earnedRank}</p>:null}
+    {row.characteristic?<p>Governing characteristic: {row.characteristic}</p>:null}
+    {row.resourcePaid?<p>Resources paid: {Object.entries(row.resourceCosts||{}).map(([key,value])=>value+' '+key.toUpperCase()).join(', ')||'None'}</p>:null}
+    {row.approvedAt?<p>Approved: {timestamp(row.approvedAt)||'Recorded'}</p>:null}
+    {row.usageRecorded?<p>Technique use recorded{row.usageSnapshot?.reset?' · reset: '+row.usageSnapshot.reset:''}{row.usageSnapshot?.readyAt?' · cooldown until '+new Date(row.usageSnapshot.readyAt).toLocaleString():''}</p>:null}
+    {row.targetIds?.length?<p>Approved targets: {row.targetIds.join(', ')}</p>:null}
+    {row.gmApprovalReason?<p>GM approval: {row.gmApprovalReason}</p>:null}
+    {row.effectNotes?<p>GM-adjudicated effect: {row.effectNotes}</p>:null}
+  </div>;
+}
+function PreviousAttempts({row}){
+  if(!row.history?.length)return null;
+  return <details><summary>Previous attempts ({row.history.length})</summary>
+    {row.history.map((entry,index)=><article key={index}>
+      <strong>Attempt {entry.attempt}</strong>
+      <SkillActivityDetails row={entry}/>
+      {entry.modifiers?.length?<Breakdown row={entry}/>:null}
+      <Result row={entry}/>
+    </article>)}
+  </details>;
+}
 function Result({row}){
   const result=row.result;
   if(!result)return null;
@@ -56,6 +81,55 @@ function Result({row}){
     </p>
     {row.groupId?<p>Group: {row.groupOutcome?row.groupOutcome.outcome+(row.groupOutcome.winnerId?' · Winning request: '+row.groupOutcome.winnerId:''):'Awaiting other participants'}</p>:null}
   </div>;
+}
+function TechniqueGMControls({row,roster,online,busy,send}){
+  const [checkType,setCheckType]=useState('fixed'),[characteristic,setCharacteristic]=useState(''),
+    [dc,setDc]=useState(15),[reason,setReason]=useState(''),[costs,setCosts]=useState({hp:0,sp:0,mp:0}),
+    [targetIds,setTargetIds]=useState([]);
+  const confirmedCosts=Object.fromEntries(Object.entries(costs).map(([key,value])=>[key,Number(value)]));
+  const validCosts=Object.values(confirmedCosts).every(value=>Number.isFinite(value)&&value>=0&&value<=1000000000);
+  const validDC=checkType==='none'||dc!==''&&Number.isInteger(Number(dc))&&Number(dc)>=0&&Number(dc)<=1000;
+  return <section className="react-technique-approval" aria-label="Approve technique request">
+    <p>Confirm technique feasibility, targets, HP/SP/MP payment and any canonical limitations. Narrative effects require GM adjudication and are not applied automatically.</p>
+    <label>Resolution <select value={checkType} onChange={event=>setCheckType(event.target.value)}>
+      <option value="fixed">Player d20 check</option><option value="none">GM narrative (no roll)</option>
+    </select></label>
+    {checkType==='fixed'?<>
+      <label>Governing characteristic <select value={characteristic} onChange={event=>setCharacteristic(event.target.value)}>
+        <option value="">Choose characteristic</option>
+        {UNIVERSAL_CHARACTERISTICS.map(name=><option key={name} value={name}>{name}</option>)}
+      </select></label>
+      <label>Difficulty Class <input type="number" min="0" max="1000" value={dc} onChange={event=>setDc(event.target.value)}/></label>
+    </>:null}
+    <fieldset><legend>GM-confirmed resource costs (enter 0 if none)</legend>
+      {['hp','sp','mp'].map(key=><label key={key}>{key.toUpperCase()} <input type="number" min="0" max="1000000000" step="any"
+        value={costs[key]} onChange={event=>setCosts(current=>({...current,[key]:event.target.value}))}/></label>)}
+    </fieldset>
+    <fieldset><legend>Linked-character targets (if applicable)</legend>
+      {roster.map(([id,character])=><label key={id} style={{display:'block'}}>
+        <input type="checkbox" checked={targetIds.includes(id)} onChange={event=>setTargetIds(current=>event.target.checked?[...current,id]:current.filter(value=>value!==id))}/>
+        {character.name||id}
+      </label>)}
+    </fieldset>
+    <label>GM feasibility and source decision <textarea value={reason} maxLength={400} onChange={event=>setReason(event.target.value)}/></label>
+    <button type="button" disabled={!online||busy||!validCosts||!validDC||(checkType==='fixed'&&!characteristic)||reason.trim().length<3}
+      onClick={()=>send({action:'approve-technique',requestId:row.id,checkType,
+        characteristic,dc:Number(dc),resourceCosts:confirmedCosts,targetIds,reason})}>Approve technique use</button>
+    <button type="button" disabled={!online||busy} onClick={()=>send({action:'cancel',requestId:row.id})}>Decline technique request</button>
+  </section>;
+}
+function TechniqueGMResolution({row,online,busy,send}){
+  const [outcome,setOutcome]=useState('narrative'),[effectNotes,setEffectNotes]=useState('');
+  return <section className="react-technique-resolution" aria-label="Resolve technique">
+    <p>Record the outcome and GM-adjudicated effects. Mechanical changes, if any, must use the existing GM controls.</p>
+    <label>Outcome <select value={outcome} onChange={event=>setOutcome(event.target.value)}>
+      {['narrative','success','failure','critical-success','critical-failure'].map(value=><option key={value}>{value}</option>)}
+    </select></label>
+    <label>Adjudicated effects or narrative <textarea value={effectNotes} maxLength={500}
+      onChange={event=>setEffectNotes(event.target.value)}/></label>
+    <button type="button" disabled={!online||busy||effectNotes.trim().length<3}
+      onClick={()=>send({action:'resolve-technique',requestId:row.id,outcome,effectNotes})}>Resolve technique</button>
+  </section>;
 }
 export function GMUniversalCheckManager({campaignId,characters={},online=true}){
   const rows=useRequests(campaignId,true),{send,busy,error}=useAction(campaignId);
@@ -120,19 +194,29 @@ export function GMUniversalCheckManager({campaignId,characters={},online=true}){
     <h4>Request history ({rows.length})</h4>
     {!rows.length?<p>No check requests yet.</p>:null}
     {rows.map(row=><article key={row.id} className="react-panel">
-      <h5>{row.characterName} — {row.skill||row.characteristic}</h5>
+      <h5>{row.characterName} — {row.technique||row.skill||row.characteristic}</h5>
       <p>{row.type} {row.dc!=null?'· DC '+row.dc:''} · {row.status} · Attempt {row.attempt}
         {timestamp(row.createdAt)?' · '+timestamp(row.createdAt):''}</p>
       {sourceLabel(row)?<p><b>Interaction:</b> {sourceLabel(row)}</p>:null}
       {row.description?<p>{row.description}</p>:null}
       <details><summary>Frozen modifiers</summary><Breakdown row={row}/></details>
+      <SkillActivityDetails row={row}/>
       <Result row={row}/>
+      {row.status==='awaiting-approval'&&row.type==='technique'?
+        <TechniqueGMControls key={row.id} row={row} roster={roster} online={online} busy={busy} send={send}/>:null}
+      {row.status==='awaiting-approval'&&row.type!=='technique'?<>
+        <p>Player-requested skill activation. Set the governing characteristic and DC using the controls above.</p>
+        <button type="button" disabled={!online||busy||!characteristic||dc===''||!Number.isInteger(Number(dc))||Number(dc)<0||Number(dc)>1000} onClick={()=>send({action:'approve-skill',requestId:row.id,characteristic,dc:Number(dc)})}>Approve skill request</button>
+        <button type="button" disabled={!online||busy} onClick={()=>send({action:'cancel',requestId:row.id})}>Decline skill request</button>
+      </>:null}
       {row.status==='pending'?<>
         <button type="button" disabled={!online||busy} onClick={()=>send({action:'resend',requestId:row.id})}>Resend notification</button>
         <button type="button" disabled={!online||busy} onClick={()=>send({action:'cancel',requestId:row.id})}>Cancel{row.groupId?' group':''}</button>
       </>:null}
-      {row.status==='submitted'?<button type="button" disabled={!online||busy} onClick={()=>send({action:'acknowledge',requestId:row.id})}>Acknowledge</button>:null}
-      {['submitted','acknowledged'].includes(row.status)?<>
+      {row.type==='technique'&&['submitted','awaiting-adjudication'].includes(row.status)?
+        <TechniqueGMResolution key={row.id} row={row} online={online} busy={busy} send={send}/>:null}
+      {row.status==='submitted'&&row.type!=='technique'?<button type="button" disabled={!online||busy} onClick={()=>send({action:'acknowledge',requestId:row.id})}>Acknowledge</button>:null}
+      {['submitted','acknowledged'].includes(row.status)&&row.type!=='technique'?<>
         <button type="button" disabled={!online||busy} onClick={()=>send({action:'reroll',requestId:row.id})}>Request reroll{row.groupId?' for group':''}</button>
         <label>Override reason <input value={overrideReasons[row.id]||''}
           onChange={event=>setOverrideReasons(previous=>({...previous,[row.id]:event.target.value}))}/></label>
@@ -141,9 +225,7 @@ export function GMUniversalCheckManager({campaignId,characters={},online=true}){
         <button type="button" disabled={!online||busy||(overrideReasons[row.id]||'').trim().length<3}
           onClick={()=>send({action:'override',requestId:row.id,outcome:'failure',reason:overrideReasons[row.id]})}>Override failure</button>
       </>:null}
-      {(row.history||[]).length?<details><summary>Previous attempts ({row.history.length})</summary>
-        <ul>{row.history.map((entry,index)=><li key={index}>Attempt {entry.attempt}: {entry.result?.outcome||'Not submitted'} · {entry.mode||'No dice'} · {entry.result?.total??'Unreported total'}</li>)}</ul>
-      </details>:null}
+      <PreviousAttempts row={row}/>
     </article>)}
   </section>;
 }
@@ -161,8 +243,10 @@ export function GMUniversalCheckNotification({campaignId,onOpen}){
     previous.current=state;
   },[rows]);
   const selected=rows.filter(row=>newResults.includes(row.id));
-  if(!selected.length)return null;
+  const awaiting=rows.filter(row=>row.status==='awaiting-approval');
+  if(!selected.length&&!awaiting.length)return null;
   return <aside className="react-panel" role="status" aria-label="New universal check results">
+    {awaiting.length?<><p>Skill and technique requests awaiting GM approval: {awaiting.length}</p><ul>{awaiting.map(row=><li key={row.id}>{row.characterName}: {row.technique||row.skill}{row.description?' — '+row.description:''}</li>)}</ul></>:null}
     <strong>New player check results ({selected.length})</strong>
     <ul>{selected.map(row=><li key={row.id}>{row.characterName}: {row.skill||row.characteristic} — {row.result?.outcome||'submitted'}
       <button type="button" onClick={()=>setNewResults(previous=>previous.filter(id=>id!==row.id))}>Dismiss</button></li>)}</ul>
@@ -180,6 +264,16 @@ export function PlayerUniversalCheckPopup({campaignId,characterId,online=true,ca
     setHistoryTarget(canvasSettingsAvailable?
       document.getElementById('asteria-player-check-history-setting'):null);
   },[canvasSettingsAvailable,campaignId,characterId]);
+  const awaiting=rows.filter(row=>row.playerInitiated&&row.status==='awaiting-approval');
+  const declined=rows.filter(row=>row.playerInitiated&&row.status==='cancelled'&&!row.resourcePaid);
+  const noticeScope=JSON.stringify([campaignId,characterId]);
+  const [dismissedNotices,setDismissedNotices]=useState({scope:'',ids:[]});
+  const dismissed=dismissedNotices.scope===noticeScope?dismissedNotices.ids:[];
+  useEffect(()=>{
+    let ids=[];try{ids=JSON.parse(localStorage.getItem('asteria:skill-request-notices:'+noticeScope)||'[]');}catch{/* storage unavailable */}
+    setDismissedNotices({scope:noticeScope,ids:Array.isArray(ids)?ids:[]});setHidden([]);setFirst('');setSecond('');
+  },[noticeScope]);
+  const dismissNotice=id=>{const ids=[...new Set([...dismissed,id])].slice(-200);setDismissedNotices({scope:noticeScope,ids});try{localStorage.setItem('asteria:skill-request-notices:'+noticeScope,JSON.stringify(ids));}catch{/* storage unavailable */}};
   const pending=rows.filter(row=>row.status==='pending');
   const row=pending.find(item=>!hidden.includes(item.id+':'+item.attempt+':'+item.notificationRevision));
   const hasDouble=row?.advantage||row?.disadvantage;
@@ -193,19 +287,25 @@ export function PlayerUniversalCheckPopup({campaignId,characterId,online=true,ca
       Check history ({rows.length})</button>
     {showHistory?<div className="react-panel">
       <h4>My Check History</h4>
-      {rows.map(entry=><article key={entry.id}><strong>{entry.skill||entry.characteristic}</strong> · {entry.status} · Attempt {entry.attempt}
+      {rows.map(entry=><article key={entry.id}><strong>{entry.technique||entry.skill||entry.characteristic}</strong> · {entry.status} · Attempt {entry.attempt}
         {sourceLabel(entry)?' · '+sourceLabel(entry):''}
         {entry.dc!=null?' · DC '+entry.dc:''}
+        <SkillActivityDetails row={entry}/>
+        {entry.playerInitiated&&entry.modifiers?.length?<details><summary>Recorded modifiers</summary><Breakdown row={entry}/></details>:null}
         <Result row={entry}/>
+        <PreviousAttempts row={entry}/>
       </article>)}
     </div>:null}
   </div>;
   return <section aria-label="Player check requests">
+    {awaiting.length?<div role="status"><strong>Awaiting GM approval</strong><ul>{awaiting.map(entry=><li key={entry.id}>{entry.technique||entry.skill}{entry.description?' — '+entry.description:''}</li>)}</ul></div>:null}
+    {declined.filter(entry=>!dismissed.includes(entry.id)).map(entry=><div key={entry.id} role="status">GM declined {entry.technique||entry.skill}. No resources were spent. <button type="button" onClick={()=>dismissNotice(entry.id)}>Dismiss</button></div>)}
     {pending.length?<button type="button" onClick={()=>setHidden([])}>Pending GM check requests: {pending.length}</button>:null}
     {!online?<p role="status">Offline — check requests are read-only until synchronization resumes.</p>:null}
     {canvasSettingsAvailable?(historyTarget?createPortal(historyControls,historyTarget):null):historyControls}
     {row?<div role="dialog" aria-modal="true" aria-label="GM check request" className="react-panel">
-      <h3>GM Check Request</h3>
+      <h3>{row.type==='technique'?'Technique Request Approved':row.playerInitiated?'Skill Request Approved':'GM Check Request'}</h3>
+      <SkillActivityDetails row={row}/>
       {sourceLabel(row)?<p><strong>Interaction:</strong> {sourceLabel(row)}</p>:null}
       <p>{row.description}</p>
       <p>{row.npcName?row.npcName+' — ':''}{row.type}: {row.skill||row.characteristic}

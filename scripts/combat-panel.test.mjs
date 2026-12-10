@@ -70,7 +70,7 @@ test('GM can end combat with a disconnected player without modifying the disconn
   assert.deepEqual(h.character('a'),before);assert.ok(!h.encounter().combatants.some(row=>row.characterId==='a'));
 });
 test('characteristic tiers, spell AP and explicit canonical owned costs',()=>{
-  assert.deepEqual([1,19,20,39,40,59,60,79,80,100,120].map(tierBonus),[0,0,1,1,2,2,3,3,4,4,4]);
+  assert.deepEqual([0,1,19,20,39,40,59,60,79,80,99,100,120].map(tierBonus),[0,0,0,1,1,2,2,3,3,4,4,5,5]);
   assert.deepEqual(['Weak','Minor','Greater','Strengthened','Enhanced','Superior','Grand','World'].map(spellAP),[1,1,1,1,2,2,3,3]);
   const spells=combatOptions(sheet('a','alice',{spells:[{name:'Heal — Weak',rank:'Weak'}]}),compendium.entries).filter(row=>row.kind==='spell');
   assert.equal(spells.length,1);assert.equal(spells[0].costs.mp,45);assert.equal(spells[0].fields.healing,'1D10');
@@ -965,3 +965,165 @@ test('Milestone 3.4 pointer picking and snapping round-trip real staggered hex c
   assert.deepEqual(mapCell(mapCellCenter({column:2,row:3},5,5),5,5),
     {column:2,row:3});
 });
+
+import {characteristicTier} from '../src/state/liveWorkspaceModel.mjs';
+import {universalCharacteristicTier} from '../src/state/universalCheckModel.mjs';
+test('M7.2.6.7: approved Option B characteristic tiers agree at every boundary',()=>{
+  for(let score=0;score<=150;score++){
+    const expected=Math.min(5,Math.floor(score/20));
+    assert.equal(characteristicTier(score).modifier,expected);
+    assert.equal(tierBonus(score),expected);
+    assert.equal(universalCharacteristicTier(score),expected);
+  }
+});
+
+import {skillActivationProblem,skillResourceCosts,skillActionPoints} from '../src/state/combatRules.mjs';
+test('M7.2.7.8 explicit skill activation validates owned earned ranks and canonical costs',()=>{
+  const character=sheet('a','alice',{skills:[{name:'Athletics',rankName:'Novice',primaryStat:'strength'}]});
+  const catalog=[{type:'skill',title:'Athletics',metadata:{primaryStat:'strength',resourceCosts:{sp:4},apCost:2}}];
+  const action=combatOptions(character,catalog).find(row=>row.id==='skill:athletics');
+  assert.ok(action);
+  assert.equal(action.ap,2);
+  assert.deepEqual(action.costs,{sp:4});
+  assert.equal(action.blocked,'');
+  assert.equal(skillCheck(character,'Athletics',{catalog}).rankModifier,-2);
+  assert.equal(skillCheck(character,'Athletics',{catalog}).tier,2);
+  assert.match(skillActivationProblem(character,'Stealth'),/not owned/);
+  character.skills[0].rankName='Unknown';
+  assert.match(skillActivationProblem(character,'Athletics'),/GM review/);
+  assert.match(combatOptions(character,catalog).find(row=>row.id==='skill:athletics').blocked,/GM review/);
+  assert.throws(()=>skillResourceCosts({metadata:{resourceCosts:{sp:-1}}}),/Invalid/);
+  assert.throws(()=>skillActionPoints({metadata:{apCost:4}}),/GM review/);
+});
+test('M7.2.7.8 server rejects unowned skill declarations and mismatched approval skill',async()=>{
+  const h=database();
+  await h.command('gm','encounter','save',{encounter:{combatants:[{id:'player-a',characterId:'a',initiative:20,initiativeSet:true},{id:'player-b',characterId:'b',initiative:10,initiativeSet:true}]}});
+  await h.command('gm','encounter','start');
+  const before=structuredClone(h.character('a'));
+  const forged=await h.command('alice','player-a','declare',{optionId:'skill:not-owned'});
+  assert.equal(forged.ok,false);
+  assert.equal((await h.command('alice','player-a','declare',{optionId:'skill:athletics'})).ok,true);
+  const mismatch=await h.command('gm','player-a','approve',{approval:{skill:'Dodging',checkType:'fixed',dc:15}});
+  assert.equal(mismatch.ok,false);
+  assert.equal(h.encounter().combat.participants['player-a'].ap,3);
+  assert.deepEqual(h.character('a').skills,before.skills);
+  assert.deepEqual(h.character('a').sp,before.sp);
+});
+
+import {techniqueUsageRules,techniqueUsageState,recordTechniqueUsage,resetTechniqueRest,techniqueUsageDisplay} from '../src/state/skillTechniqueModel.mjs';
+test('M7.2.8.5: usage limits, cooldowns and rest resets retain independent scopes',()=>{
+  const clock={now:1000,sessionId:'session',encounter:{status:'active',combatId:'one',round:1}};
+  const rules=techniqueUsageRules({uses:1,reset:'short-rest',cooldownRounds:2,cooldownMs:1000});
+  const first=recordTechniqueUsage(undefined,rules,clock);
+  assert.equal(first.count,1);
+  assert.throws(()=>recordTechniqueUsage(first,rules,clock),/No technique uses/);
+  const long=recordTechniqueUsage(undefined,techniqueUsageRules({uses:1,reset:'long-rest'}),clock);
+  const session=recordTechniqueUsage(undefined,techniqueUsageRules({uses:1,reset:'session'}),clock);
+  const character={techniqueUsage:{first,long,session}};
+  assert.deepEqual(resetTechniqueRest(character,'light'),character);
+  const short=resetTechniqueRest(character,'short');
+  assert.equal(short.techniqueUsage.first.count,0);
+  assert.equal(short.techniqueUsage.first.readyAt,0);
+  assert.equal(short.techniqueUsage.long.count,1);
+  assert.equal(resetTechniqueRest(character,'long').techniqueUsage.long.count,0);
+  assert.deepEqual(resetTechniqueRest(character,'long').techniqueUsage.session,session);
+  assert.equal(character.techniqueUsage.first.count,1);
+  assert.equal(techniqueUsageDisplay(first,rules,clock).remaining,0);
+  const cooldown=techniqueUsageRules({cooldownRounds:2,cooldownMs:1000});
+  const use=recordTechniqueUsage(undefined,cooldown,clock);
+  assert.throws(()=>techniqueUsageState(use,cooldown,{...clock,now:2000}),/round 3/);
+  assert.throws(()=>techniqueUsageState(use,cooldown,{...clock,encounter:{...clock.encounter,round:3}}),/cooling down/);
+  assert.doesNotThrow(()=>techniqueUsageState(use,cooldown,{...clock,now:2000,encounter:{...clock.encounter,round:3}}));
+  assert.throws(()=>techniqueUsageRules({uses:1,reset:'unknown'}));
+});
+
+import {techniqueTargetRequirements,validateTechniqueTargets} from '../src/state/skillTechniqueModel.mjs';
+test('M7.2.8.6: canonical target restrictions are rechecked against current conditions',()=>{
+  const rules=techniqueTargetRequirements({targetMode:'single-other',maxTargets:1,requiredActorConditions:['Focused'],requiredTargetConditions:['Prone'],forbiddenTargetConditions:['Protected']});
+  const selection={actorId:'a',targetIds:['b'],actorConditions:[{name:'Focused'}],targets:[{id:'b',conditions:[{name:'Prone'}]}]};
+  assert.doesNotThrow(()=>validateTechniqueTargets(rules,selection));
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targets:[]}),/unavailable/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targetIds:['b','b']}),/Invalid technique targets/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targetIds:['a'],targets:[{id:'a',conditions:[]}]}),/other than/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,actorConditions:[]}),/Required technique condition/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targets:[{id:'b',conditions:[]}]}),/Required technique condition/);
+  assert.throws(()=>validateTechniqueTargets(rules,{...selection,targets:[{id:'b',conditions:[{name:'Prone'},{name:'Protected'}]}]}),/prevents/);
+  assert.throws(()=>techniqueTargetRequirements({targetMode:'unknown'}),/GM adjudication/);
+  assert.throws(()=>techniqueTargetRequirements({maxTargets:0}),/Invalid/);
+  assert.doesNotThrow(()=>validateTechniqueTargets(techniqueTargetRequirements({targetMode:'none'}),{actorId:'a'}));
+});
+
+import {resolveOwnedTechnique} from '../src/state/skillProgressionModel.mjs';
+test('M7.2.8.7 canonical narrative technique activation pays once and applies a GM-confirmed timed condition',async()=>{
+  const h=database();
+  for(const key of ['campaigns/c/characters/a','users/alice/characters/a']){
+    const character=h.store.get(key);
+    character.skills.push({name:'Stealth',rankName:'Initiate',primaryStat:'dexterity'});
+    character.characteristics.dexterity=40;
+    character.skillProgress={stealth:{rankName:'Initiate',techniquesByRank:{Initiate:{id:'shadow-movement',name:'Shadow Movement',description:'Forged text',apCost:0,resourceCosts:{sp:0}}}}};
+  }
+  const id='technique:stealth:shadow-movement';
+  const canonical=resolveOwnedTechnique(h.character('a'),'Stealth','shadow-movement','Initiate',compendium.entries);
+  assert.match(canonical.technique.description,/dim light/i);
+  assert.equal(canonical.technique.apCost,undefined);
+  await h.command('gm','encounter','save',{encounter:{combatants:[{id:'player-a',characterId:'a',initiative:20,initiativeSet:true},{id:'player-b',characterId:'b',initiative:10,initiativeSet:true}]}});
+  await h.command('gm','encounter','start');
+  const check=async(uid,op,details)=>h.command(uid,'player-a',op,details);
+  const before=structuredClone(h.character('a').skillProgress);
+  const declaration=await check('alice','declare',{optionId:id,targetIds:['player-a']});
+  assert.equal(declaration.ok,true,declaration.error);
+  const approval={checkType:'none',sourceReason:'GM confirmed a scene-specific use of the canonical technique.',feasible:true,apOverride:1,resourceCosts:{hp:0,sp:3,mp:0}};
+  assert.equal((await check('alice','approve',{approval})).ok,false);
+  assert.equal((await check('gm','approve',{approval:{...approval,apOverride:4}})).ok,false);
+  assert.equal(h.character('a').sp[0],100);
+  const accepted=await check('gm','approve',{approval});
+  assert.equal(accepted.ok,true,accepted.error);
+  assert.equal(h.character('a').sp[0],97);
+  assert.equal(h.store.get('users/alice/characters/a').sp[0],97);
+  assert.equal(h.encounter().combat.participants['player-a'].ap,2);
+  assert.equal(h.character('a').techniqueUsage[id].count,1);
+  assert.equal((await check('gm','approve',{approval})).ok,false);
+  const resolution={reason:'GM confirmed narrative success and a two-round scene condition.',success:true,techniqueConditions:[{targetId:'player-a',condition:{name:'Technique test condition',duration:{unit:'rounds',value:2}}}]};
+  const resolved=await check('gm','resolve',resolution);
+  assert.equal(resolved.ok,true,resolved.error);
+  assert.equal(h.character('a').conditions.find(row=>row.name==='Technique test condition').untilRound,3);
+  assert.equal((await check('gm','resolve',resolution)).ok,false);
+  assert.equal(h.character('a').sp[0],97);
+  assert.equal(h.character('a').techniqueUsage[id].count,1);
+  assert.deepEqual(h.character('a').skillProgress,before);
+});
+
+test('M7.2.8.7 GM narrative technique damage, healing, failure and expiration',async()=>{
+  for(const scenario of ['damage','healing','failure']){
+    const h=database();
+    for(const key of ['campaigns/c/characters/a','users/alice/characters/a']){
+      const character=h.store.get(key);
+      character.skills.push({name:'Stealth',rankName:'Initiate',primaryStat:'dexterity'});
+      character.characteristics.dexterity=40;
+      character.skillProgress={stealth:{rankName:'Initiate',techniquesByRank:{Initiate:{id:'shadow-movement',name:'Shadow Movement'}}}};
+    }
+    for(const key of ['campaigns/c/characters/b','users/bob/characters/b'])h.store.get(key).hp=[50,100];
+    const call=(uid,op,details)=>h.command(uid,'player-a',op,details);
+    await h.command('gm','encounter','save',{encounter:{combatants:[{id:'player-a',characterId:'a',initiative:20,initiativeSet:true},{id:'player-b',characterId:'b',initiative:10,initiativeSet:true}]}});
+    await h.command('gm','encounter','start');
+    const declared=await call('alice','declare',{optionId:'technique:stealth:shadow-movement',targetIds:['player-b']});
+    assert.equal(declared.ok,true,declared.error);
+    const approved=await call('gm','approve',{approval:{checkType:'none',sourceReason:'Synthetic GM adjudication fixture; not a canonical damage rule.',feasible:true,apOverride:1,resourceCosts:{sp:2}}});
+    assert.equal(approved.ok,true,approved.error);
+    const result=await call('gm','resolve',{reason:'Synthetic resolution test',success:scenario!=='failure',results:[{targetId:'player-b',...(scenario==='healing'?{healing:10}:{damage:[{type:'physical',amount:10}]})}],techniqueConditions:[{targetId:'player-b',condition:{name:'Test timed effect',duration:{unit:'rounds',value:1}}}]});
+    assert.equal(result.ok,true,result.error);
+    const expected=scenario==='healing'?60:scenario==='damage'?40:50;
+    assert.equal(h.character('b').hp[0],expected);
+    assert.equal(h.store.get('users/bob/characters/b').hp[0],expected);
+    assert.equal(h.character('a').sp[0],98);
+    const condition=h.character('b').conditions?.find(row=>row.name==='Test timed effect');
+    if(scenario==='failure')assert.equal(condition,undefined);
+    else {
+      assert.equal(condition.untilRound,2);
+      assert.equal(activeTechniqueTestConditions(h.character('b'),{encounter:{...h.encounter(),round:2}}).some(row=>row.id===condition.id),false);
+    }
+    assert.equal((await call('gm','resolve',{reason:'Duplicate resolution',success:true})).ok,false);
+    assert.equal(h.character('b').hp[0],expected);
+  }
+});
+import {activeConditions as activeTechniqueTestConditions} from '../src/state/conditionModel.mjs';

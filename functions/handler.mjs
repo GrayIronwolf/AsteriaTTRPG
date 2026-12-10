@@ -11,7 +11,7 @@ const progressionContext={window:{}};
 vm.runInNewContext(fs.readFileSync(new URL('../js/asteria-progression.js',import.meta.url),'utf8'),progressionContext);
 const catalogContext={module:{exports:{}}};
 vm.runInNewContext(fs.readFileSync(new URL('../data/compendium.js',import.meta.url),'utf8'),catalogContext);
-const catalog=catalogContext.module.exports.entries;
+export const catalog=catalogContext.module.exports.entries;
 const id=value=>typeof value==='string' && /^[A-Za-z0-9_-]{1,160}$/.test(value);
 
 

@@ -11,11 +11,12 @@ import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { questRewardClaimed, questRewardSummary } from '../state/questRewardModel.mjs';
 import { CHARACTERISTICS, characteristicCap, characteristicTier, characteristicValue, sessionRemainingMs } from '../state/liveWorkspaceModel.mjs';
 import { characterClasses, knownMagic, knownSpells, quests, raceTraits, selectedSkills } from './characterWorkspaceData.js';
-import { MasterySkillCard, MasterySkillWindow } from './SkillMasteryUI.jsx';
+import { MasterySkillCard, MasterySkillWindow, SkillTechniqueOffers } from './SkillMasteryUI.jsx';
 import { trainingRequirements } from '../state/skillTrainingModel.mjs';
 import { qualifiedPlayerTeachers } from '../state/skillTeacherModel.mjs';
 import { SKILL_RANKS } from '../state/liveWorkspaceModel.mjs';
 import '../styles/skill-mastery.css';
+import {enqueueNotifications,dismissNotification,skillRankNotifications,readNotifications,saveNotifications,recoverSkillTechniques} from '../state/notificationQueue.mjs';
 
 function formatDuration(milliseconds) {
   const seconds=Math.max(0,Math.floor(milliseconds/1000));
@@ -167,8 +168,8 @@ export function CharacterTab({ campaignId, character, editable }) {
 
 export { TalentsTab } from './ClassTalentTree.jsx';
 
-export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[] }) {
-  const skills=selectedSkills(character);
+export function SkillsTab({ campaignId, character, editable, online=true, clock={}, characters=[], bookAdvance=null, onBookAdvanceConsumed, notificationHost=null, resolvedSkills, combat }) {
+  const skills=resolvedSkills ?? selectedSkills(character);
   const [details,setDetails]=useState(null);
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState('All');
@@ -190,6 +191,67 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [npcTeachers,setNpcTeachers]=useState([]);
   const [npcTeacherStatus,setNpcTeacherStatus]=useState('');
   const [trainingOutcome,setTrainingOutcome]=useState(null);
+  const [localReveal,setLocalReveal]=useState(null);
+  const rankReveal=notificationHost?notificationHost.rankReveal:localReveal;
+  const setRankReveal=setLocalReveal;
+  const startReveal=event=>{if(notificationHost)notificationHost.startReveal(event);else setLocalReveal(event);};
+  const [noticeState,setNoticeState]=useState(()=>({scope:skillScope,queue:readNotifications(window.localStorage,skillScope)}));
+  const notices=noticeState.scope===skillScope?noticeState.queue:[];
+  const setNotices=update=>setNoticeState(current=>{
+    const queue=current.scope===skillScope?current.queue:readNotifications(window.localStorage,skillScope);
+    return {scope:skillScope,queue:typeof update==='function'?update(queue):update};
+  });
+  const delivered=useRef(new Set());
+  const noticeScope=useRef(skillScope);
+  const head=notificationHost||rankReveal?null:notices[0];
+  const revealScope=useRef(skillScope);
+  revealScope.current=skillScope;
+  const mounted=useRef(false);
+  const galleryRef=useRef(null);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{setRankReveal(null);setTrainingOutcome(null);setNoticeState({scope:skillScope,queue:readNotifications(window.localStorage,skillScope)});delivered.current.clear();noticeScope.current=skillScope;},[skillScope]);
+  useEffect(()=>{
+    if(!notificationHost&&noticeState.scope===skillScope)saveNotifications(window.localStorage,skillScope,noticeState.queue);
+  },[noticeState,skillScope]);
+  useEffect(()=>{
+    if(notificationHost||rankReveal||pending||bookAdvance||!editable||!online)return;
+    setNoticeState(current=>{
+      if(current.scope!==skillScope)return current;
+      const next=recoverSkillTechniques(current.queue,skills);
+      return JSON.stringify(next)===JSON.stringify(current.queue)?current:{scope:skillScope,queue:next};
+    });
+  },[skills,rankReveal,pending,bookAdvance,editable,online,skillScope]);
+  useEffect(()=>{
+    if(notificationHost||!rankReveal||rankReveal.scope!==skillScope)return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const card=Array.from(galleryRef.current?.querySelectorAll('[data-skill-card-id]')||[]).find(node=>node.dataset.skillCardId===String(rankReveal.id));
+    card?.scrollIntoView({block:'nearest',behavior:'instant'});
+    const swap=window.setTimeout(()=>setRankReveal(current=>current?.token===rankReveal.token?{...current,revealed:true}:current),reduced?0:1000);
+    const done=window.setTimeout(()=>{setTrainingOutcome(rankReveal.outcome);const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);const fresh=entries.filter(entry=>!delivered.current.has(entry.id));fresh.forEach(entry=>delivered.current.add(entry.id));setNotices(current=>enqueueNotifications(current,fresh));setRankReveal(null);},reduced?0:2000);
+    return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
+  },[rankReveal?.token,skillScope]);
+  useEffect(()=>{
+    if(notificationHost||!rankReveal||rankReveal.scope!==skillScope)return;
+    const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);
+    setNotices(current=>enqueueNotifications(current,entries));
+  },[rankReveal?.token,skillScope]);
+  useEffect(()=>{
+    if(!notificationHost||!rankReveal||rankReveal.scope!==skillScope)return;
+    const card=Array.from(galleryRef.current?.querySelectorAll('[data-skill-card-id]')||[]).find(node=>node.dataset.skillCardId===String(rankReveal.id));
+    card?.scrollIntoView({block:'nearest',behavior:'instant'});
+  },[rankReveal?.token,skillScope]);
+  const seenBookAdvance=useRef(null);
+  useEffect(()=>{
+    if(!bookAdvance||bookAdvance.scope!==skillScope||seenBookAdvance.current===bookAdvance.token||rankReveal)return;
+    const skill=skills.find(row=>row.name===bookAdvance.skillName);
+    if(!skill||skill.rankName!==bookAdvance.toRank)return;
+    const from=SKILL_RANKS.indexOf(bookAdvance.fromRank),to=SKILL_RANKS.indexOf(bookAdvance.toRank);
+    seenBookAdvance.current=bookAdvance.token;
+    onBookAdvanceConsumed?.(bookAdvance.token);
+    if(from<0||to!==from+1)return;
+    setDetails(null);setPending(null);setQuery('');setCategory('All');setHighlighted(skill.id);setTrainingOutcome(null);
+        startReveal({scope:skillScope,id:skill.id,skillName:skill.name,hasTechnique:bookAdvance.techniquePending,previousRank:bookAdvance.fromRank,nextRank:bookAdvance.toRank,outcome:{completed:true,nextRank:bookAdvance.toRank,source:'book',skillName:skill.name},token:bookAdvance.token,revealed:false});
+  },[bookAdvance,skillScope,skills,rankReveal,onBookAdvanceConsumed]);
   const [showAddSkill,setShowAddSkill]=useState(false);
   const [skillSearch,setSkillSearch]=useState('');
   const [requestedSkill,setRequestedSkill]=useState('');
@@ -226,19 +288,32 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const pendingRequests=(character.skillAcquisitionRequests||[]).filter(row=>row.status==='pending');
   const openedSkill=skills.find(skill=>skill.id===details);
   const recordTraining=async()=>{
-    if(!selected||!trainingRule||!editable||!online||action.busy)return;
+    if(!selected||!trainingRule||!editable||!online||action.busy||rankReveal)return;
     if(trainingMode==='teacher'&&!teacherId)return;
     const result=await action.run(
       ()=>firebaseService.rollSkillTraining(campaignId,character.id,selected.name,trainingMode,trainingMode==='teacher'?teacherId:''),
       'Training roll recorded.'
     );
-    if(result?.ok){setTrainingOutcome(result.training);setPending(null);}
+    if(result?.ok&&mounted.current&&revealScope.current===skillScope){
+      setPending(null);
+      if(result.training?.completed&&result.training.nextRank===trainingRule.next&&SKILL_RANKS.indexOf(result.training.nextRank)>SKILL_RANKS.indexOf(selected.rankName)){
+        setDetails(null);setQuery('');setCategory('All');setHighlighted(selected.id);setTrainingOutcome(null);
+                startReveal({scope:skillScope,id:selected.id,skillName:selected.name,hasTechnique:Boolean(result.progress?.pendingTechnique?.options?.length),previousRank:selected.rankName,nextRank:result.training.nextRank,outcome:result.training,token:Date.now(),revealed:false});
+      }else setTrainingOutcome(result.training);
+    }
   };
   const chooseTechnique=async (skill,techniqueId)=>{
     if(!editable||!online||action.busy)return;
     await action.run(()=>firebaseService.chooseSkillTechnique(campaignId,character.id,skill.name,techniqueId),
       'Skill technique saved.');
   };
+  const noticeSkill=skills.find(skill=>skill.id===head?.skillId);
+  const resolveNoticeTechnique=async id=>{
+    if(head?.type!=='skill-technique'||!noticeSkill||!editable||!online||action.busy)return;
+    const result=await action.run(()=>firebaseService.chooseSkillTechnique(campaignId,character.id,noticeSkill.name,id),'Skill technique saved.');
+    if(result?.ok&&revealScope.current===skillScope)setNotices(current=>dismissNotification(current,head.id));
+  };
+  const closeNotice=()=>{if(head?.type==='skill-rank')setNotices(current=>dismissNotification(current,head.id));};
   const submitSkillRequest=async()=>{
     if(!requestedSkill||!campaignId||!editable||!online||action.busy)return;
     const result=await action.run(()=>firebaseService.requestNewSkill(campaignId,character.id,requestedSkill),'New skill request sent to the GM.');
@@ -253,9 +328,11 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     </div>
     <p className="react-help">Select a card to inspect its skill ranks. Training progress is recorded separately from GM-requested skill checks.</p>
     {skills.some(skill=>newSkillIds.includes(skill.id))?<div role="status" className="react-help"><b>New skills acquired:</b> {skills.filter(skill=>newSkillIds.includes(skill.id)).map(skill=><button type="button" key={skill.id} onClick={()=>{setQuery('');setCategory('All');setHighlighted(skill.id);setDetails(skill.id);setNewSkillIds(current=>current.filter(id=>id!==skill.id));}}>{skill.name}</button>)} <button type="button" onClick={()=>setNewSkillIds([])}>Dismiss</button></div>:null}
-    <div className="asteria-mastery-gallery">{visible.map(skill=>{
+    <div ref={galleryRef} className="asteria-mastery-gallery">{visible.map(skill=>{
       const preview=universalSkillPreview(character,skill,clock);
-      return <MasterySkillCard key={skill.id} skill={skill} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{setHighlighted(skill.id);setDetails(skill.id)}}/>;
+      const reveal=rankReveal?.scope===skillScope&&rankReveal.id===skill.id?rankReveal:null;
+      const displaySkill=reveal?{...skill,rankName:reveal.revealed?reveal.nextRank:reveal.previousRank}:skill;
+      return <MasterySkillCard key={skill.id} skill={displaySkill} rankAnimating={Boolean(reveal)} checkPreview={preview} selected={highlighted===skill.id} onSelect={()=>setHighlighted(skill.id)} onOpen={()=>{if(!rankReveal){setHighlighted(skill.id);setDetails(skill.id)}}}/>;
     })}{!visible.length?<EmptyState title={skills.length?'No matching skills':'No selected skills'}/>:null}</div>
     {pendingRequests.length?<p className="react-help" role="status">Pending GM approval: {pendingRequests.map(row=>row.skillName).join(', ')}</p>:null}
     <p role="status">{action.message}</p>
@@ -270,13 +347,22 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       {!eligibleNewSkills.length?<p className="react-help">No eligible skills match your search.</p>:null}
     </Modal>:null}
     {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
+      onActivate={combat?.active?()=>{const option=combat.options.find(row=>row.kind==='skill'&&row.name===openedSkill.name);if(option&&combat.editable&&!combat.busy){setDetails(null);combat.select(option);}}:undefined}
+      techniqueCombat={{active:combat?.active,options:combat?.options||[],unavailable:!editable||!online||!campaignId?'Technique activation requires a connected owner session.':combat?.active&&(!combat.editable||combat.busy)?'Combat activation unavailable.':'',review:option=>{if(combat?.active&&combat.editable&&!combat.busy&&!option.blocked){setDetails(null);combat.select(option);}}}}
+      requestContext={!combat?.active?{campaignId,characterId:character.id,editable:editable&&online&&Boolean(campaignId)}:null}
+      activationUnavailable={!editable||!online||!campaignId?'Skill activation requires an active connected owner session.':combat?.active?(!combat.editable?'Combat activation unavailable.':combat.busy?'A combat action is in progress.':!combat.options.some(row=>row.kind==='skill'&&row.name===openedSkill.name)?'No combat action is defined for this skill.':''):''}
       trainingUnavailable={!online?'Reconnect to train.':!editable?'Training requires the character owner and an active campaign session.':action.busy?'Wait for the current action to finish.':''}
       onChooseTechnique={id=>chooseTechnique(openedSkill,id)}
       onTrain={type=>{setTrainingMode(type);setTeacherId('');setDetails(null);setPending(openedSkill.id)}}/>:null}
+    {head?<Modal key={head.id} title={head.type==='skill-rank'?'Skill Rank Up':'Select Skill Technique'} eyebrow="Skill mastery" busy={action.busy} dismissible={head.type==='skill-rank'} queuedWindows={notices.slice(1).map(entry=>({id:entry.id,title:entry.type==='skill-technique'?'Select Skill Technique':'Skill Rank Up',summary:entry.skillName+' · '+entry.toRank}))} onClose={closeNotice} footer={head.type==='skill-rank'?<button type="button" className="primary" onClick={closeNotice}>Continue</button>:null}>
+      {notices.length>1?<p className="asteria-notification-queued" aria-label="Queued notifications">{notices.length-1} notification{notices.length===2?'':'s'} waiting · {notices.slice(1).map(entry=>entry.type==='skill-technique'?'Select Skill Technique':'Skill Rank Up').join(' · ')}</p>:null}
+      {head.type==='skill-rank'?<div className="asteria-rank-notice"><strong>{head.skillName}</strong><p>{head.fromRank} → {head.toRank}</p></div>:noticeSkill?.pendingTechnique?.rank===head.toRank?<SkillTechniqueOffers skill={noticeSkill} disabled={!editable||!online||action.busy} onChooseTechnique={resolveNoticeTechnique}/>:<p role="status">Waiting for confirmed technique options…</p>}
+      {head.type==='skill-technique'?<p role="status">{action.message}</p>:null}
+    </Modal>:null}
     {trainingOutcome?<div className="react-help" role="status">
-      Training roll: {trainingOutcome.studentD20}
+      {trainingOutcome.source==='book'?`${trainingOutcome.skillName}: Skill Book consumed.`:<>Training roll: {trainingOutcome.studentD20}
       {trainingOutcome.teacherD20!=null?' versus teacher '+trainingOutcome.teacherD20:''}.
-      {trainingOutcome.success?' Success.':' Failed.'}
+      {trainingOutcome.success?' Success.':' Failed.'}</>}
       {trainingOutcome.completed?' Advanced to '+trainingOutcome.nextRank+'.':''}
       {!trainingOutcome.completed?' '+trainingOutcome.successes+'/3 successes.':''}
     </div>:null}

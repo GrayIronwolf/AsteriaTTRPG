@@ -3,7 +3,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
-import { executeAction } from './handler.mjs';
+import { executeAction, catalog } from './handler.mjs';
 
 export {asteriaCombatProjection,asteriaBattleMapProjection,asteriaCharacterVisionProjection} from './livePresentationProjectionTriggers.mjs';
 if(!getApps().length) initializeApp();
@@ -19,7 +19,7 @@ export const asteriaUniversalCheck=onCall({region:'us-central1',maxInstances:3,t
   if(!request.auth)throw new HttpsError('unauthenticated','Sign in to continue.');
   try{
     const {universalCheckAction}=await import('./universalCheckCommands.mjs');
-    return await universalCheckAction(getFirestore(),request.auth.uid,request.data||{},()=>FieldValue.serverTimestamp());
+    return await universalCheckAction(getFirestore(),request.auth.uid,request.data||{},()=>FieldValue.serverTimestamp(),catalog);
   }catch(error){throw new HttpsError('failed-precondition',error.message||'Check request failed.');}
 });
 

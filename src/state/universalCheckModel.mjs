@@ -1,11 +1,10 @@
 // Universal Check Requests: frozen, auditable modifiers for the approved eight-rank system.
-// Does not reinterpret the older seven-rank numeric progression used by combat.
+// Earned rank resolution is shared with combat and advancement.
 import {CHARACTERISTIC_ALIASES,baseCharacteristicValue,effectiveCharacteristicValue,characterCheck} from './effectsEngine.mjs';
 
-export const UNIVERSAL_CHECK_RANKS=Object.freeze({
-  Novice:-2,Initiate:-1,Apprentice:0,Journeyman:1,
-  Adept:2,Expert:3,Master:4,Grandmaster:5
-});
+import {earnedSkillRank} from './skillProgressionModel.mjs';
+import {SKILL_RANKS,characteristicTier} from './liveWorkspaceModel.mjs';
+export const UNIVERSAL_CHECK_RANKS=Object.freeze(Object.fromEntries(SKILL_RANKS.map((rank,index)=>[rank,index-2])));
 export const UNIVERSAL_CHECK_TYPES=Object.freeze(['skill','characteristic','social','saving','opposed','crafting','group']);
 export const UNIVERSAL_CHARACTERISTICS=Object.freeze(Object.keys(CHARACTERISTIC_ALIASES));
 const slug=value=>String(value||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -17,29 +16,17 @@ export function universalSkillRankModifier(rank){
   return UNIVERSAL_CHECK_RANKS[key];
 }
 export function universalSkillProgress(character={},skill=''){
-  const key=slug(skill);
-  const matches=row=>slug(row?.name||row?.title||row?.skill||row?.id)===key;
-  let owned=null;
-  for(const source of [character.skills,character.selectedSkills]){
-    if(Array.isArray(source)){owned=source.find(matches);if(owned)break;}
-    else if(source&&typeof source==='object'){
-      const entry=Object.entries(source).find(([name,value])=>slug(name)===key||matches(value));
-      if(entry){owned=typeof entry[1]==='object'?entry[1]:{rank:entry[1]};break;}
-    }
-  }
-  const progress=Object.entries(character.skillProgress||{}).find(([name])=>slug(name)===key)?.[1]||{};
-  const choices=[progress?.rankName,owned?.rankName,progress?.rank,owned?.rank];
-  const named=choices.find(value=>approvedRank(value));
-  const legacy=choices.some(value=>value!==undefined&&value!==null&&value!==''&&!approvedRank(value));
-  return {rank:named?approvedRank(named):null,legacy,owned:owned||{},progress};
+  const resolved=earnedSkillRank(character,skill);
+  return {rank:resolved.rankName,legacy:resolved.legacy,requiresReview:resolved.requiresReview,owned:resolved.owned||{},progress:resolved.progress};
 }
+
 export function universalCharacteristicName(input){
   const normalized=String(input??'').trim().toLowerCase();
   return UNIVERSAL_CHARACTERISTICS.find(name=>CHARACTERISTIC_ALIASES[name].includes(normalized))||'';
 }
 export function universalCharacteristicTier(score){
   if(!Number.isFinite(score)||score<0)throw new Error('Invalid characteristic score.');
-  return Math.min(5,Math.max(0,Math.floor(score/20)));
+  return characteristicTier(score).modifier;
 }
 export function universalCheckModifierBreakdown(parts=[]){
   if(!Array.isArray(parts)||parts.length>30)throw new Error('Invalid modifier breakdown.');
@@ -70,8 +57,8 @@ export function universalAutomaticModifiers(character,{type='skill',skill='',cha
   if(skillName&&type!=='characteristic'&&type!=='saving'){
     const conversion=rankOverride?approvedRank(rankOverride):null;
     if(rankOverride&&!conversion)throw new Error('Invalid approved skill rank override.');
-    const rank=record.rank||(record.legacy?conversion:null);
-    if(!rank&&record.legacy)throw new Error('This skill has a legacy numeric rank. GM must select its approved rank.');
+    const rank=record.rank||(record.requiresReview?conversion:null);
+    if(!rank&&record.requiresReview)throw new Error('Earned skill rank requires GM review. GM must select its approved rank.');
     // Never overwrite an approved named skill rank with a legacy conversion.
     const selected=rank||'Novice';
     entries.push({label:'Skill rank ('+selected+')',value:universalSkillRankModifier(selected)});
@@ -154,7 +141,7 @@ export function universalSkillPreview(character={},skill={},clock={}) {
     reason:'Governing characteristic is not defined; the GM selects it when requesting a check.'};
   try{
     const result=universalAutomaticModifiers(character,{type:'skill',skill:name,characteristic},clock);
-    return {available:true,rank:progress.rank||'Untrained',...result};
+    return {available:true,rank:progress.rank||'Novice',...result};
   }catch(error){
     return {available:false,rank:progress.rank,reason:error.message||'Check modifier is unavailable.'};
   }

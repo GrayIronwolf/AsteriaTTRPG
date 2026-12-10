@@ -1,3 +1,7 @@
+import {techniqueTargetRequirements,validateTechniqueTargets} from '../src/state/skillTechniqueModel.mjs';
+import {measureGridDistance} from '../src/state/battleMapFogModel.mjs';
+import {techniqueUsageRules,techniqueUsageState,recordTechniqueUsage} from '../src/state/skillTechniqueModel.mjs';
+import {resolveOwnedTechnique} from '../src/state/skillProgressionModel.mjs';
 import {enemyCombatOptions} from '../src/state/enemyProfileModel.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -25,7 +29,7 @@ import {applyLiveTimerCommand,resetLiveTurnTimer}
 import {
   stageEncounterSchedule,releaseEncounterWave,triggerEncounterEvent
 } from '../src/state/encounterWaveModel.mjs';
-import { currentCombatant, initiativeResult, initiativeOrder, combatOptions, combatRestriction, optionProblem, skillCheck, rollD20, checkResult, attackResult, counterspellResult, validateReactionEquipment, payCombatCosts, changeCombatHP, deathSave, feedback, mixedDamage, rows, SPELL_RANKS, SPELL_SKILL_ACCESS } from '../src/state/combatRules.mjs';
+import { currentCombatant, initiativeResult, initiativeOrder, combatOptions, combatRestriction, optionProblem, skillActivationProblem, skillCheck, rollD20, checkResult, attackResult, counterspellResult, validateReactionEquipment, payCombatCosts, changeCombatHP, deathSave, feedback, mixedDamage, rows, SPELL_RANKS, SPELL_SKILL_ACCESS } from '../src/state/combatRules.mjs';
 
 import {mapCell,mapCellCenter,mapCellKey,mapReachableRoutes} from '../src/state/battleMapRoutes.mjs';
 import {MAP_MOVE_AP,approvedMapMovementAward,spendMapMovement,validateMapOpportunity,walkingAllowance}
@@ -38,7 +42,7 @@ const text=(value,max=1000)=>String(value||'').trim().slice(0,max);
 const bounded=(value,min=0,max=1e9)=>{const n=Number(value);if(!Number.isFinite(n)||n<min||n>max)throw new Error('Choose a numeric value within range.');return n;};
 const roll=()=>randomInt(1,21);
 const numberDie=()=> (roll()-1)/20;
-const combatCharacterFields=new Set(['hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState','conditions','downed','activeEffects','effects','talentResourceEffects','talentResourceState','talentStateVersion','talentEffects','talentRestBonus','talentSavingThrows','talentUsage','acModifiers','specialDamage','soulDamage','coreStateVersion','inventory','equipment']);
+const combatCharacterFields=new Set(['hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState','conditions','downed','activeEffects','effects','talentResourceEffects','talentResourceState','talentStateVersion','talentEffects','talentRestBonus','talentSavingThrows','talentUsage','techniqueUsage','acModifiers','specialDamage','soulDamage','coreStateVersion','inventory','equipment']);
 const ENCOUNTER_INITIATIVE_MODES=new Set(['automatic','manual','mixed']);
 const initiativeMode=value=>ENCOUNTER_INITIATIVE_MODES.has(value)?value:'automatic';
 const needsManualInitiative=(row,mode)=>mode==='manual'||(mode==='mixed'&&Boolean(row.characterId));
@@ -270,7 +274,45 @@ export function createCombatCommands(context) {
         log(`${current.name}'s turn · round ${encounter.round}. AP refreshed to 3; bonus available.`);
       };
       const validateTargets=p=>{for(const id of p.targetIds)if(!entry(id))throw new Error('A selected target has left the encounter.');};
-      const findOption=(id,optionId)=>{
+      const validateTechniqueSelection=(option,p,approval=null)=>{
+        if(option.kind!=='technique')return;
+        const actor=get(p.actorId);
+        const canonical=resolveOwnedTechnique(actor,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+        const rules=techniqueTargetRequirements(canonical.technique);
+        validateTargets(p);
+        validateTechniqueTargets(rules,{actorId:p.actorId,targetIds:p.targetIds,actorConditions:activeConditions(actor,{now,encounter}),targets:p.targetIds.map(id=>({id,conditions:activeConditions(get(id),{now,encounter})}))});
+        const linked=boundMap&&boundMap.combatId===encounter.combatId&&encounter.battleMapId===boundMapId;
+        if(linked&&p.actorKind==='player'){
+          const projection=boundMap.visibility==='players'?publicPresentationBattleMap(boundMap,campaignId,boundMapId,encounter,characters):null;
+          const visible=new Set(projection?.tokens.map(token=>token.id)||[]);
+          if(p.targetIds.some(id=>id!==p.actorId&&!boundMap.tokens.some(token=>token.combatantId===id&&visible.has(token.id))))throw Error('Choose an authorised visible technique target.');
+        }
+        const fields={...canonical.technique,...canonical.technique.metadata};
+        const range=fields.rangeMetres??fields.reachMetres;
+        if(range!==undefined){
+          if(typeof range!=='number'||!Number.isFinite(range)||range<0)throw Error('Technique range requires GM adjudication.');
+          for(const id of p.targetIds.filter(id=>id!==p.actorId)){
+            const a=linked?boundMap.tokens.filter(token=>token.combatantId===p.actorId):[];
+            const b=linked?boundMap.tokens.filter(token=>token.combatantId===id):[];
+            if(a.length!==1||b.length!==1)throw Error('Technique range cannot be verified on the linked map.');
+            const distance=measureGridDistance(a[0],b[0],boundMap.gridColumns,boundMap.gridRows,boundMap.metresPerCell,boundMap.gridType);
+            if(distance.metres>range)throw Error('Technique target is outside its defined range.');
+          }
+        }
+        if(approval&&(p.targetIds.length||rules.mode===null)&&approval.feasible!==true)throw Error('The GM must confirm technique target range, reach and feasibility.');
+        if(approval&&rules.mode===null&&!text(approval.sourceReason))throw Error('Record the canonical source and GM narrative targeting decision.');
+      };
+      const requireTechniqueEligibility=(character,option,narrativeReview=false)=>{
+        if(option.kind!=='technique')return;
+        if(option.eligibilityProblem)throw new Error(option.eligibilityProblem);
+        const canonical=resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+        const rules=techniqueUsageRules(canonical.technique);
+        techniqueUsageState(character.techniqueUsage?.[option.id],rules,{now,encounter,sessionId:session.id});
+        // Until canonical executable mechanics or the explicit GM narrative route
+        // are implemented, no generic sourceReason may bypass this guard.
+        if(!narrativeReview)throw new Error('Use the ordinary GM-reviewed technique declaration.');
+      };
+      const findOption=(id,optionId,inspectTechnique=false)=>{
         const actor=get(id),creature=entry(id)?.kind==='enemy';
         if(String(optionId).startsWith('enemy:')&&(!gm||!creature))
           throw new Error('Creature-only actions require the campaign GM.');
@@ -278,14 +320,30 @@ export function createCombatCommands(context) {
         if(gm&&creature)options.push(...enemyCombatOptions(actor));
         const option=options.find(row=>row.id===optionId);
         if(!option)throw new Error('Choose an owned action or a defined combat action.');
+        if(option.kind==='skill'){const problem=skillActivationProblem(actor,option.name);if(problem)throw new Error(problem);}
+        if(!inspectTechnique)requireTechniqueEligibility(actor,option);
         return option;
       };
       const validateAction=(id,option,p,approval={})=>{
         const character=get(id),s=state(id),restriction=combatRestriction(character,{now,encounter});
         if(restriction)throw new Error(`${restriction}: voluntary actions are unavailable.`);
         if(s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
+        if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)throw new Error(problem);}
+        validateTechniqueSelection(option,p,approval);
+        requireTechniqueEligibility(character,option,true);
+        if(option.kind==='technique'){
+          if(!gm||!text(approval.sourceReason)||approval.feasible!==true)throw Error('GM must confirm the canonical technique, feasibility and narrative decision.');
+          if(!Number.isInteger(approval.apOverride)||approval.apOverride<0||approval.apOverride>3)throw Error('GM must explicitly confirm technique AP (0–3).');
+          if(!approval.resourceCosts||typeof approval.resourceCosts!=='object'||Array.isArray(approval.resourceCosts)||Object.entries(approval.resourceCosts).some(([key,value])=>!['hp','sp','mp'].includes(key)||typeof value!=='number'||!Number.isFinite(value)||value<0||value>1e9))throw Error('GM must explicitly confirm HP, SP and MP costs; use an empty object for no cost.');
+          if(approval.hpPayment||approval.consume?.length||approval.mapTravel||approval.voluntaryLeavesReach)throw Error('Unspecified technique mechanics require separate GM adjudication.');
+          if(!option.costProblem&&(approval.apOverride!==option.ap||JSON.stringify(Object.entries(approval.resourceCosts).filter(([,v])=>v).sort())!==JSON.stringify(Object.entries(option.costs).filter(([,v])=>v).sort())))throw Error('Use the canonical technique costs.');
+        }
+        if(option.kind==='skill'&&option.costProblem&&approval.resourceCosts===undefined)throw new Error(option.costProblem);
+        if(option.kind==='skill'&&option.apProblem&&approval.apOverride===undefined)throw new Error(option.apProblem);
         if(option.blocked&&!approval.sourceReason)throw new Error(option.blocked);
+        if(option.kind==='skill'&&approval.apOverride!==undefined&&(!Number.isInteger(approval.apOverride)||approval.apOverride<0||approval.apOverride>3))throw new Error('Skill AP override must be a whole number from 0 to 3.');
         const ap=p.mapMove?.ap??(approval.apOverride===undefined?option.ap:bounded(approval.apOverride,0,3));
+        if(['skill','technique'].includes(option.kind))option.bonus=ap===0;
         if(approval.apOverride!==undefined&&!approval.sourceReason)throw new Error('An explicit AP override needs its source and reason.');
         if(!Number.isInteger(ap)||(!p.ambush&&s.ap+(p.prepaidAP?.ap||0)<ap))throw new Error('Not enough AP.');
         if(option.bonus&&!s.bonus&&!p.prepaidAP?.bonus)throw new Error('The shared bonus action has already been used.');
@@ -347,7 +405,20 @@ export function createCombatCommands(context) {
         return ap;
       };
       const begin=(p,approval)=>{
-        const option=findOption(p.actorId,p.optionId),s=state(p.actorId),ap=validateAction(p.actorId,option,p,approval);
+        const option=findOption(p.actorId,p.optionId,true),s=state(p.actorId);
+        if(option.kind==='skill'){
+          if(approval.skill&&slug(approval.skill)!==slug(option.name))throw new Error('Use the declared owned skill for this action.');
+          if(!['fixed','opposed','attack','none'].includes(approval.checkType))throw new Error('Choose a GM-adjudicated check type for the declared skill.');
+          approval={...approval,skill:option.name};
+          if(approval.checkType==='none'&&!approval.sourceReason)throw new Error('Record why this skill action requires no roll.');
+        }
+        if(option.kind==='technique'){
+          if(!['fixed','opposed','attack','none'].includes(approval.checkType))throw Error('Choose the technique check type.');
+          if(approval.skill&&slug(approval.skill)!==slug(option.skillIdentity))throw Error('Use the learned technique’s parent skill.');
+          if(approval.checkType!=='none')approval={...approval,skill:option.skillIdentity};
+          else approval={...approval,skill:''};
+        }
+        const ap=validateAction(p.actorId,option,p,approval);
         if(p.mapMove)validatePlayerMapMove(entry(p.actorId),p.mapMove);
         if(approval.mapTravel){
           if(!boundMap||boundMap.combatId!==encounter.combatId||p.reaction)
@@ -365,6 +436,7 @@ export function createCombatCommands(context) {
         if(option.key==='disarm'&&approval.checkType!=='opposed')throw new Error('Disarm requires the opposing weapon skill / Athletics contest.');
         let character=get(p.actorId),costs={...option.costs};
         if(approval.resourceCosts!==undefined){if(!approval.sourceReason)throw new Error('A cost adjustment needs its source.');costs=parseResourceCosts(approval.resourceCosts,'mp',true);}
+        if(['skill','technique'].includes(option.kind)&&Object.keys(costs).some(key=>!['hp','sp','mp'].includes(key)))throw new Error('Skill and technique costs must use HP, SP or MP.');
         if(option.kind==='spell'&&approval.personalMP!==undefined)costs.mp=bounded(approval.personalMP);
         if(approval.checkType==='fixed'&&(!approval.skill||!Number.isFinite(approval.dc)))throw new Error('Set the named skill and numeric DC before beginning.');
         if(['opposed','attack'].includes(approval.checkType)&&(!approval.skill||!p.targetIds.length))throw new Error('A named skill and target are required.');
@@ -382,7 +454,7 @@ export function createCombatCommands(context) {
         if(option.kind==='talent'){
           const used=useLearnedTalent(character,option.talent,{choice:option.choice,triggerConfirmed:approval.triggerConfirmed},{catalog:buildTalentCatalog(character,context.catalog),encounter,now,sessionId:session.id,spellCosts:option.spellCosts,deferEffects:true});
           character=used.character;p.costs=used.costs;p.deferred={restore:{...used.restored,...(used.bpGain?{bp:used.bpGain}:{})},effect:used.effect};
-        }else{const paid=payCombatCosts(character,costs,approval.hpPayment===true);character=paid.character;p.paid=paid.paid;}
+        }else{const paid=payCombatCosts(character,costs,!['skill','technique'].includes(option.kind)&&approval.hpPayment===true);character=paid.character;p.paid=paid.paid;}
         const consumptions=[...(approval.consume||[])];
         if(option.kind==='scroll'||option.kind==='item'&&(/potion|consumable/i.test(option.item.type||'')||option.item.consumable===true))consumptions.push({itemId:option.itemId,quantity:1});
         if(consumptions.length){character.inventory=copy(rows(character.inventory));for(const c of consumptions){const item=character.inventory.find(row=>row.id===c.itemId),quantity=bounded(c.quantity,1,100000);if(!Number.isInteger(quantity)||!item||Number(item.qty??1)<quantity)throw new Error('A required component, scroll or ammunition is missing.');item.qty=Number(item.qty??1)-quantity;}character.inventory=character.inventory.filter(row=>row.qty!==0);}
@@ -390,6 +462,11 @@ export function createCombatCommands(context) {
         if(option.kind==='item'){const effect=option.item.effect||option.item.effects||{};p.deferred={restore:effect.resource?{[effect.resource]:Number(effect.amount)}:parseResourceCosts(effect)};}
         if(!p.ambush)setState(p.actorId,{ap:Math.min(3,s.ap-ap+(p.prepaidAP?.ap||0)),bonus:option.bonus?false:s.bonus,prepared:p.prepared?null:s.prepared});
         if(option.key==='first-aid')encounter.combat.firstAid={...encounter.combat.firstAid,[`${p.actorId}:${p.targetIds[0]}`]:encounter.round};
+        if(option.kind==='technique'){
+          const canonical=resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
+          const rules=techniqueUsageRules(canonical.technique);
+          character={...character,techniqueUsage:{...character.techniqueUsage,[option.id]:recordTechniqueUsage(character.techniqueUsage?.[option.id],rules,{now,encounter,sessionId:session.id})}};
+        }
         put(p.actorId,character);
         p.status=['attack','spell','scroll','creature-attack','creature-spell'].includes(option.key||option.kind)||approval.voluntaryLeavesReach?'reactions':'awaiting-roll';p.window=[];p.windowIndex=0;
         if(p.failedBeforeManifestation){p.status='awaiting-resolution';p.result={success:false,channel:p.channelResult};}
@@ -818,7 +895,7 @@ export function createCombatCommands(context) {
         log(`${entry(actorId).name} spends ${ap} AP${bonus?' · bonus used':''}: ${spend.name}.`);
       }else if(input.operation==='declare'||input.operation==='prepare'||input.operation==='ambush'){
         if(input.operation!=='ambush')requireActive();controlled();noPending();
-        const option=findOption(actorId,input.optionId),s=state(actorId);
+        const option=findOption(actorId,input.optionId,true),s=state(actorId);
         if(input.operation==='ambush'){
           if(encounter.status==='active'||s.ambushUsed||!input.approval?.feasible||!input.approval?.unnoticed||option.key!=='attack')throw new Error('An opening ambush requires GM approval, an unnoticed attacker and one attack before initiative.');
         }
@@ -830,7 +907,9 @@ export function createCombatCommands(context) {
           validateMapOpportunity(encounter,actorId);
         }
         if(combatRestriction(get(actorId),{now,encounter}))throw new Error('This participant cannot act.');
-        const p=makePending(actorId,option,input);validateTargets(p);
+        if(option.kind==='skill'&&s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
+        if(option.kind==='skill'&&input.operation==='prepare'&&(option.apProblem||option.costProblem))throw new Error('Resolve skill cost definitions with the GM before preparing this action.');
+        const p=makePending(actorId,option,input);if(option.kind==='technique'){p.kind='technique';p.skillIdentity=option.skillIdentity;}validateTargets(p);validateTechniqueSelection(option,p);requireTechniqueEligibility(get(actorId),option,input.operation==='declare'&&!input.spendId&&!offTurn);
         if(offTurn){
           if(!gm&&boundMap&&boundMap.combatId===encounter.combatId){
             const share=boundMap.visibility==='players'?
@@ -936,6 +1015,7 @@ export function createCombatCommands(context) {
         if((p.windowIndex||0)<(p.window||[]).length&&!text(input.reason))throw new Error('Record why remaining reactions are closed or invalidated.');p.status='awaiting-roll';
       }else if(input.operation==='roll'){
         const p=privateState.pending;if(!p||p.status!=='awaiting-roll')throw new Error('Close pre-roll reactions before rolling.');
+        if(p.kind==='technique')validateTechniqueSelection(findOption(p.actorId,p.optionId,true),p,p.approval||{});
         const a=p.approval||{},character=get(p.actorId);
         const manualDice=validateHybridPhysicalDice(input.physicalDice);
         const consumedDice=new Set();
@@ -967,7 +1047,14 @@ export function createCombatCommands(context) {
       }else if(input.operation==='resolve'){
         const p=privateState.pending;if(!p||!['awaiting-resolution','awaiting-roll'].includes(p.status))throw new Error('Handle reactions and rolls before resolving.');
         const reason=text(input.reason);if(!p.result&&!reason)throw new Error('Record the GM adjudication for an unresolved source effect.');
-        validateTargets(p);const success=p.result?.success??input.success===true;
+        validateTargets(p);
+        if(p.kind==='technique')validateTechniqueSelection(findOption(p.actorId,p.optionId,true),p,p.approval||{});
+        if(p.kind==='technique'){
+          if(!reason)throw Error('Record the GM technique adjudication.');
+          if(p.approval.checkType!=='none'&&!p.result)throw Error('Resolve the technique check before applying effects.');
+          if(input.durability?.length||['feedback','failed-before-manifestation'].includes(input.outcome))throw Error('Unspecified technique effects require separate GM adjudication.');
+        }
+        const success=p.result?.success??input.success===true;
         if(p.paymentShortfall)put(p.actorId,payCombatCosts(get(p.actorId),{mp:p.paymentShortfall},p.approval.hpPayment===true).character);
         if(!['manifested','failed-before-manifestation','feedback','countered'].includes(input.outcome||'manifested'))throw new Error('Choose the casting outcome.');
         if(p.kind==='spell'&&!p.failedBeforeManifestation&&input.outcome==='failed-before-manifestation'){
@@ -1015,11 +1102,20 @@ export function createCombatCommands(context) {
             if(p.key==='hand'){const target=copy(get(p.targetIds[0]));target.inventory=[...rows(target.inventory),{...item,location:'held'}];character.inventory=character.inventory.filter(row=>row.id!==item.id);put(p.targetIds[0],target);}
             put(ownerId,character);
           }
+          if(p.kind==='technique'){
+            const conditions=input.techniqueConditions??[];
+            if(!Array.isArray(conditions)||conditions.length>20)throw Error('Invalid technique condition list.');
+            for(const [index,record] of conditions.entries()){
+              if(!record||![p.actorId,...p.targetIds].includes(record.targetId)||!record.condition?.duration?.unit)throw Error('Choose a declared target and explicit condition duration.');
+              const condition=makeCondition({...record.condition,source:p.name,description:reason,allowPlayerRemoval:false},currentUser.uid,{now,encounter},'technique-'+p.id+'-'+index);
+              put(record.targetId,applyCondition(get(record.targetId),condition,{now,encounter}));
+            }
+          }
           for(const result of input.results||[]){if(!p.targetIds.includes(result.targetId)&&result.targetId!==p.actorId)throw new Error('Results must use the declared targets.');let target=get(result.targetId);const amount=result.damage?mixedDamage(result.damage,target.damageDefences):bounded(result.healing||0);target=changeCombatHP(target,amount,{damage:Boolean(result.damage),nonlethal:p.approval.nonlethal===true,now});put(result.targetId,target);}
         }
         // Interception resolves before the selected item's durability is changed.
         for(const hit of input.durability||[]){const target=copy(get(hit.targetId)),item=rows(target.inventory).find(row=>row.id===hit.itemId);if(!item||item.durability===undefined)throw new Error('Select the struck item with recorded durability.');const [current,max]=resourcePair(item.durability);item.durability=[Math.max(0,current-bounded(hit.amount)),max];if(item.durability[0]===0){item.destroyed=true;item.equipped=false;for(const [slot,value]of Object.entries(target.equipment||{}))if(value?.id===item.id)delete target.equipment[slot];}put(hit.targetId,target);}
-        log(`${p.actorName}: ${p.actorKind==='player'?p.name:'action'} ${manifests?'resolved':'failed / prevented'}.${reason?` ${reason}`:''}`);
+        log(`${p.actorName}: ${p.actorKind==='player'?p.name:'action'} ${manifests?'resolved':'failed / prevented'}.${reason?` ${reason}`:''}`,p.kind==='skill'&&p.actorKind==='player'?{skillActivity:{actionId:p.id,actorId:p.actorId,skill:p.name,ap:p.ap,costs:p.paid||p.costs||{},outcome:manifests?'resolved':'failed',checkType:p.approval?.checkType||'none'}}:{});
         privateState.lastResult={id:p.id,name:p.name,result:p.result||null,reason,outcome:input.outcome||'manifested'};privateState.pending=null;
       }else throw new Error('Unsupported combat operation.');
 

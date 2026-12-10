@@ -1,41 +1,72 @@
-import React, { useEffect, useState } from 'react';
+import {techniqueUsageRules,techniqueUsageDisplay} from '../state/skillTechniqueModel.mjs';
+import React, { useEffect, useRef, useState } from 'react';
+import { firebaseService } from '../firebase/asteriaFirebaseService.js';
 import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
+import { skillEmblemArtwork } from '../art/skillEmblems.mjs';
 
-export const MASTERY_RANKS=[
-  ['Novice','#8C8175',-2],['Initiate','#B48A72',-1],
-  ['Apprentice','#79A9A5',0],['Journeyman','#538FBA',1],
-  ['Adept','#64B7A6',2],['Expert','#B08AD5',3],
-  ['Master','#E2C18A',4],['Grandmaster','#D1EDFA',5]
-];
-const symbolForSkill=name=>{
-  const s=String(name||'').toLowerCase();
-  if(/arcana|magic|mana|spell|rune|enchant|ritual/.test(s)) return 'spells';
-  if(/sword|weapon|archery|bow|dagger|combat|parry|grappl|brawl/.test(s)) return 'weapon';
-  if(/armor|shield|defen|dodge/.test(s)) return 'armour';
-  if(/craft|smith|forge|mine|hammer|engineer/.test(s)) return 'equipment';
-  if(/history|lore|research|knowledge|language|memory/.test(s)) return 'journal';
-  if(/navigation|travel|sail|track|survival|hunt|climb|swim/.test(s)) return 'location';
-  if(/stealth|decep|disguise|sneak|lock|sleight/.test(s)) return 'search';
-  return 'skills';
-};
-const rankIndex=rank=>Math.max(0,MASTERY_RANKS.findIndex(r=>r[0].toLowerCase()===String(rank||'').toLowerCase()));
-function SkillEmblem({name}) {
-  return <div className="asteria-skill-emblem" aria-hidden="true">
-    <span className="asteria-skill-rune-ring">ᚨ · ᚱ · ᛟ · ᚾ · ᛉ · ᚷ</span>
-    <AsteriaIcon name={symbolForSkill(name)} size={52}/>
+import { MASTERY_RANKS, rankIndex, emblemPresentation } from '../art/skillEmblemRanks.mjs';
+export { MASTERY_RANKS };
+
+function SkillEmblem({skill}) {
+  const evolution=emblemPresentation(skill);
+  return <div className="asteria-skill-emblem" aria-hidden="true" data-emblem-rank={evolution.index+1}
+    style={{'--emblem-glow':evolution.glow+'px'}}>
+    <svg className="asteria-emblem-ornaments" viewBox="0 0 100 100" focusable="false">
+      {Array.from({length:evolution.rings},(_,i)=><circle key={'ring-'+i} cx="50" cy="50" r={47-i*3.5} className={'emblem-ring emblem-ring-'+i}/>)}
+      {Array.from({length:evolution.accents},(_,i)=><path key={'accent-'+i} d="M50 4L53 9L50 14L47 9Z" transform={'rotate('+i*360/evolution.accents+' 50 50)'} className="emblem-accent"/>)}
+      {Array.from({length:evolution.runes},(_,i)=><path key={'rune-'+i} d="M48 16V23M48 17L52 19L48 21" transform={'rotate('+(i+.5)*360/evolution.runes+' 50 50)'} className="emblem-rune"/>)}
+    </svg>
+    <svg className="asteria-icon" width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false" dangerouslySetInnerHTML={{__html:skillEmblemArtwork(skill)}}/>
   </div>;
 }
-export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false}) {
-  const index=rankIndex(skill.rankName),rank=MASTERY_RANKS[index];
+export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false,rankAnimating=false}) {
+  const index=rankIndex(skill.rankName),rank=skill.requiresReview?['GM Review','#92999E',null]:MASTERY_RANKS[index];
+  const lastTap=useRef(null);
+  const touchOpenAt=useRef(0);
+  const touchStart=useRef(null);
+  const onPointerDown=event=>{
+    touchStart.current=event.pointerType==='touch'&&event.isPrimary?{x:event.clientX,y:event.clientY,id:event.pointerId}:null;
+  };
+  const onPointerUp=event=>{
+    const start=touchStart.current;
+    touchStart.current=null;
+    if(!start||start.id!==event.pointerId||Math.hypot(event.clientX-start.x,event.clientY-start.y)>12){lastTap.current=null;return;}
+    const now=Date.now(),previous=lastTap.current;
+    onSelect?.();
+    if(previous&&now-previous.time<=350&&Math.hypot(event.clientX-previous.x,event.clientY-previous.y)<=24){
+      lastTap.current=null;touchOpenAt.current=now;onOpen?.();
+    }else lastTap.current={time:now,x:event.clientX,y:event.clientY};
+  };
   const checkText=checkPreview?.available?`GM check total: ${checkPreview.total>=0?'+':''}${checkPreview.total}`:checkPreview?.reason||'GM check unavailable';
-  return <article title={checkText} className={'asteria-mastery-card'+(selected?' is-selected':'')}
+  return <article title={checkText} className={'asteria-mastery-card'+(selected?' is-selected':'')+(rankAnimating?' is-rank-revealing':'')}
     style={{'--skill-rank-color':rank[1]}} tabIndex={0} role="button"
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
-    onClick={onSelect} onDoubleClick={onOpen} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onOpen();}else if(e.key===' '){e.preventDefault();onSelect();}}}>
+    aria-pressed={selected} aria-busy={rankAnimating} data-skill-card-id={skill.id}
+    onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={()=>{lastTap.current=null;touchStart.current=null;}}
+    onClick={()=>{if(Date.now()-touchOpenAt.current>500)onSelect?.();}}
+    onDoubleClick={()=>{if(Date.now()-touchOpenAt.current>500)onOpen?.();}}
+    onKeyDown={e=>{if(e.repeat)return;if(e.key==='Enter'){e.preventDefault();onOpen?.();}else if(e.key===' '){e.preventDefault();onSelect?.();}}}>
+    <svg className="asteria-mastery-frame" viewBox="0 0 140 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path className="mastery-frame-shadow" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
+      <path className="mastery-frame-edge" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
+      <path className="mastery-frame-inset" d="M22 10H118L130 22V178L118 190H22L10 178V22Z"/>
+      <path className="mastery-frame-line" d="M25 14H115L126 25V175L115 186H25L14 175V25Z"/>
+      <g className="mastery-corner-bezels">
+        <path d="M14 39V25L25 14H39L32 20H27L20 27V32Z"/>
+        <path d="M101 14H115L126 25V39L120 32V27L113 20H108Z"/>
+        <path d="M126 161V175L115 186H101L108 180H113L120 173V168Z"/>
+        <path d="M39 186H25L14 175V161L20 168V173L27 180H32Z"/>
+      </g>
+    </svg>
+    {rankAnimating?<span className="asteria-rank-reveal-light" aria-hidden="true"/>:null}
     <span className="asteria-mastery-name">{skill.name}</span>
-    <SkillEmblem name={skill.name}/>
-    <span className="asteria-mastery-footer"><span>{rank[0]}</span><strong>{rank[2]>0?'+':''}{rank[2]}</strong></span>
+    <SkillEmblem skill={skill}/>
+    <span className="asteria-mastery-footer">
+      <span className="asteria-mastery-rank-name">{rank[0]}</span>
+      <span className="asteria-mastery-divider" aria-hidden="true"/>
+      <strong className="asteria-mastery-modifier">{skill.requiresReview?'—':`${rank[2]>0?'+':''}${rank[2]}`}</strong>
+    </span>
   </article>;
 }
 function resourceValue(record,key) {
@@ -45,8 +76,7 @@ function resourceValue(record,key) {
 }
 function selectedTechnique(skill,index) {
   const key=MASTERY_RANKS[index][0];
-  const source=skill.techniquesByRank||skill.selectedTechniques||skill.techniques||{};
-  return (Array.isArray(source)?source[index-1]:source[key]||source[key.toLowerCase()]||source[index+1])||null;
+  return skill.techniquesByRank?.[key]||null;
 }
 // Render the text conventions used in the skill vault without injecting HTML.
 function skillText(value) {
@@ -55,8 +85,28 @@ function skillText(value) {
     .replace(/^\s*---+\s*$/gm,'').replace(/\*\*(.+?)\*\*/g,'$1')
     .replace(/^[*-] /gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trainingUnavailable=''}) {
+export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null,techniqueCombat=null}) {
   const [overview,setOverview]=useState('');
+  const [intent,setIntent]=useState('');
+  const [requestStatus,setRequestStatus]=useState('');
+  const [requestBusy,setRequestBusy]=useState(false);
+  const requestLock=useRef(false),receipt=useRef(null);
+  const submitActivationRequest=async(payload,confirmation)=>{
+    if(!requestContext?.editable||activationUnavailable||skill.requiresReview||requestLock.current||
+      requestStatus.endsWith('request sent to GM.'))return;
+    requestLock.current=true;setRequestBusy(true);setRequestStatus('');
+    const fingerprint=JSON.stringify(payload);
+    if(receipt.current?.fingerprint!==fingerprint)receipt.current={fingerprint,operationId:crypto.randomUUID()};
+    try{
+      const result=await firebaseService.universalCheckAction({...payload,operationId:receipt.current.operationId});
+      if(!result?.ok)throw Error(result?.error||'Activation request failed.');
+      setRequestStatus(confirmation);
+    }catch(error){setRequestStatus(error.message||'Activation request failed. Retry with the same request.');}
+    finally{requestLock.current=false;setRequestBusy(false);}
+  };
+  const requestSkill=()=>submitActivationRequest({campaignId:requestContext?.campaignId,
+    characterId:requestContext?.characterId,action:'request-skill',skill:skill.name,
+    description:intent.trim()},'Skill request sent to GM.');
   const [loadError,setLoadError]=useState('');
   useEffect(()=>{
     if(!skill.catalogId||!window.AsteriaContent) return;
@@ -69,25 +119,39 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
   const currentIndex=rankIndex(skill.rankName);
   const [active,setActive]=useState(currentIndex);
   useEffect(()=>setActive(currentIndex),[currentIndex]);
-  const locked=active>currentIndex;
+  const locked=skill.requiresReview||active>currentIndex;
   const restricted=skill.maximumRank!=null&&active>=skill.maximumRank;
   const rank=MASTERY_RANKS[active];
-  const atCurrentRank=active===currentIndex;
+  const atCurrentRank=!skill.requiresReview&&active===currentIndex;
   const atAffinityLimit=skill.maximumRank!=null&&currentIndex+1>=skill.maximumRank;
   let trainingNotice=trainingUnavailable;
-  if(!atCurrentRank) trainingNotice='Select your current rank to train.';
+  if(skill.requiresReview) trainingNotice='Earned skill rank requires GM review. No rank has been assigned or changed.';
+  else if(!atCurrentRank) trainingNotice='Select your current rank to train.';
   else if(currentIndex===MASTERY_RANKS.length-1) trainingNotice='Grandmaster is the highest skill rank.';
   else if(skill.affinityNotice) trainingNotice=skill.affinityNotice;
   else if(atAffinityLimit) trainingNotice=`Your D100 Skill Affinity limits this skill to ${MASTERY_RANKS[skill.maximumRank-1][0]}.`;
   else if(skill.pendingTechnique?.options?.length) trainingNotice='Choose your pending skill technique before training again.';
   const technique=!locked&&active>0?selectedTechnique(skill,active):null;
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
+  const requestTechnique=()=>submitActivationRequest({campaignId:requestContext?.campaignId,
+    characterId:requestContext?.characterId,action:'request-technique',skill:skill.name,
+    technique:technique?.id||techniqueName,rank:rank[0],description:intent.trim()},
+    'Technique request sent to GM.');
+  const techniqueKey=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const techniqueOption=techniqueCombat?.options?.find(option=>option.kind==='technique'&&option.id.startsWith('technique:'+techniqueKey(skill.name)+':')&&option.rank===rank[0]&&techniqueKey(option.name)===techniqueKey(techniqueName));
+  const usageId=techniqueOption?.id||'technique:'+techniqueKey(skill.name)+':'+(technique?.id||techniqueKey(techniqueName));
+  const usage=skill.techniqueUsage?.[usageId];
+  let usageDisplay=null;
+  try{if(techniqueOption)usageDisplay=techniqueUsageDisplay(usage,techniqueUsageRules(techniqueOption.fields),{encounter:techniqueCombat?.encounter,sessionId:techniqueCombat?.sessionId});}catch{}
+  const techniqueProblem=techniqueCombat?.active?
+    techniqueCombat.unavailable||techniqueOption?.blocked||(!techniqueOption?'Technique requires GM adjudication; no executable combat action is defined.':''):
+    !requestContext?.editable?'Technique activation requires a connected character owner.':'';
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
   return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
     <div className="asteria-mastery-window" style={{'--skill-rank-color':rank[1]}}>
       <div className="asteria-mastery-ranks" role="tablist" aria-label="Skill ranks">
-        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} data-current-rank={index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
-          <span>{name}</span>{index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
+        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} data-current-rank={!skill.requiresReview&&index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
+          <span>{name}</span>{skill.requiresReview||index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
         </button>)}
       </div>
       <div className="asteria-mastery-content"><h3>Resource Costs</h3>
@@ -100,23 +164,33 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
           {loadError?<p role="status">{loadError}</p>:null}
           <h3>Skill Technique</h3>
           <div className="asteria-mastery-technique">{active===0?'No skill technique is awarded at Novice rank.':techniqueName?<><b>{skillText(techniqueName)}</b><p>{skillText(techniqueText)}</p></> :skill.techniqueSelectionUnavailable===rank[0]?'No techniques have been defined for this rank in the canonical skill catalog.':'No selected technique is recorded for this rank.'}</div>
+          {techniqueName&&techniqueCombat?<div className="asteria-mastery-actions">
+            <button type="button" className="primary"
+              disabled={Boolean(techniqueProblem)||requestBusy||requestStatus.endsWith('request sent to GM.')||
+                Boolean(techniqueCombat?.active&&!techniqueOption)}
+              onClick={()=>techniqueCombat?.active?techniqueCombat.review(techniqueOption):requestTechnique()}>
+              {requestBusy?'Sending…':techniqueCombat?.active?'Use Technique':'Request Technique Use'}
+            </button>
+            {usage?<p>Recorded uses: {usage.count||0}{usage.reset?' · '+usage.reset.replaceAll('-',' '):''}</p>:null}
+            {usageDisplay?.remaining!=null?<p>Remaining uses: {usageDisplay.remaining}</p>:null}
+            {Number(usage?.readyAt||0)>Date.now()?<p>Time cooldown active until {new Date(usage.readyAt).toLocaleTimeString()}</p>:null}
+            {usageDisplay?.readyRound!=null?<p>Available in round {usageDisplay.readyRound}</p>:null}
+            {techniqueProblem?<p role="status">{techniqueProblem}</p>:null}
+          </div>:null}
         </div>:<div className="asteria-mastery-content asteria-mastery-concealed" aria-hidden="true"><div/><div/><div/><div/></div>}
         {locked?<div className="asteria-mastery-lock" role="status"><AsteriaIcon name="lock" size={54}/><b>Rank locked</b><span>{restricted?'This rank exceeds the character\'s recorded D100 Skill Affinity limit.':'Rank information becomes available when this rank is achieved.'}</span></div>:null}
       </div>
-      {active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
-        <section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
-          <h3>Choose one {skill.rankName} Skill Technique</h3>
-          <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
-          <div className="asteria-skill-offer-list">{skill.pendingTechnique.options.map(option=>
-            <button key={option.id} type="button" disabled={Boolean(trainingUnavailable)} onClick={()=>onChooseTechnique?.(option.id)}>
-              <strong>{skillText(option.name)}</strong><span>{skillText(option.description)}</span>
-            </button>
-          )}</div>
-        </section>:null}
+      {!skill.requiresReview&&active===currentIndex&&skill.pendingTechnique?.rank===skill.rankName&&skill.pendingTechnique.options?.length?
+        <SkillTechniqueOffers skill={skill} disabled={Boolean(trainingUnavailable)} onChooseTechnique={onChooseTechnique}/>:null}
       {active===currentIndex&&skill.training?<p role="status" className="asteria-skill-training-progress">
         Training: {skill.training.successes||0}/3 successes in {skill.training.attempts||0} attempts.
         {skill.training.exhausted?' Start a new training cycle.':''}
       </p>:null}
+      {onActivate||requestContext?<div className="asteria-mastery-actions">
+        {requestContext?<label>What are you attempting? <textarea maxLength={500} value={intent} disabled={Boolean(activationUnavailable)||requestBusy||requestStatus.endsWith('request sent to GM.')} onChange={event=>setIntent(event.target.value)}/></label>:null}
+        <button type="button" className="primary" disabled={!atCurrentRank||Boolean(activationUnavailable)||requestBusy||requestStatus.endsWith('request sent to GM.')} onClick={onActivate||requestSkill}>{requestBusy?'Sending…':onActivate?'Use Skill in Combat':'Request Skill Use'}</button>
+        {activationUnavailable||requestStatus?<p role="status">{activationUnavailable||requestStatus}</p>:null}
+      </div>:null}
       {atCurrentRank?<div className="asteria-mastery-actions">
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('self')}>Self Training</button>
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
@@ -124,4 +198,17 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,trai
       {trainingNotice?<p className="asteria-mastery-training-notice" role="status">{trainingNotice}</p>:null}
     </div>
   </Modal>;
+}
+
+export function SkillTechniqueOffers({skill,disabled=false,onChooseTechnique}) {
+  if(skill.requiresReview||skill.pendingTechnique?.rank!==skill.rankName||!skill.pendingTechnique?.options?.length)return null;
+  return (<section className="asteria-skill-offers" aria-label="Choose unlocked skill technique">
+          <h3>Choose one {skill.rankName} Skill Technique</h3>
+          <p>Choose one of the randomly offered techniques. The selection is saved permanently for this rank.</p>
+          <div className="asteria-skill-offer-list">{skill.pendingTechnique.options.map(option=>
+            <button key={option.id} type="button" disabled={disabled} onClick={()=>onChooseTechnique?.(option.id)}>
+              <strong>{skillText(option.name)}</strong><span>{skillText(option.description)}</span>
+            </button>
+          )}</div>
+        </section>);
 }

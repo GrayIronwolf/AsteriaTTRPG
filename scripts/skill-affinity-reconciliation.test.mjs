@@ -50,3 +50,33 @@ test('ambiguous rank names, numeric encodings and recorded activity need investi
     assert.throws(()=>correctReviewedLegacySkill(c,review));
   }
 });
+
+import {earnedSkillRank,grantNoviceSkill,skillAffinityCap} from '../src/state/skillProgressionModel.mjs';
+test('M7.2.6: all affinity caps remain independent of newly granted earned ranks',()=>{
+  for(const cap of ['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster']){
+    const character={skills:[],affinityRolls:{skills:{alchemy:{value:99,rank:cap,locked:true}}}};
+    const original=structuredClone(character.affinityRolls);
+    grantNoviceSkill(character,{domain:'skill',id:'skill:alchemy',title:'Alchemy'});
+    assert.equal(earnedSkillRank(character,'Alchemy').rankName,'Novice');
+    assert.equal(earnedSkillRank(character,'Alchemy').modifier,-2);
+    assert.deepEqual(character.affinityRolls,original);
+  }
+});
+test('M7.2.6: named earned rank is preserved regardless of affinity or historical numeric value',()=>{
+  const character={skills:[{name:'Alchemy',rank:6,rankName:'Expert'}],skillProgress:{alchemy:{rank:6,rankName:'Expert',training:{successes:2},techniquesByRank:{Initiate:{id:'a'}}}},affinityRolls:{skills:{alchemy:{value:50,rank:'Journeyman',locked:true}}}};
+  const before=structuredClone(character);
+  assert.equal(earnedSkillRank(character,'Alchemy').rankName,'Expert');
+  assert.equal(earnedSkillRank(character,'Alchemy').modifier,3);
+  assert.equal(skillAffinityCap(character,'Alchemy'),4);
+  assert.deepEqual(character,before);
+});
+test('M7.2.6: invalid numeric or named rank requires review without mutation',()=>{
+  for(const rank of ['Unknown',-1,99,2.5]){
+    const character={skills:[{name:'Alchemy',rank}]};
+    const before=structuredClone(character);
+    const result=earnedSkillRank(character,'Alchemy');
+    assert.equal(result.requiresReview,true);
+    assert.equal(result.modifier,null);
+    assert.deepEqual(character,before);
+  }
+});

@@ -1,17 +1,20 @@
-import { characterCheck, effectiveCharacteristicValue, collectCharacterEffects, evaluateEffects } from './effectsEngine.mjs';
+import {techniqueUsageRules,techniqueUsageState} from './skillTechniqueModel.mjs';
+import { CHARACTERISTIC_ALIASES, characterCheck, effectiveCharacteristicValue, collectCharacterEffects, evaluateEffects } from './effectsEngine.mjs';
 import { activeConditions } from './conditionModel.mjs';
 import { applyResourceChanges, parseResourceCosts, resourceSnapshot, writeResource } from './resourceEngine.mjs';
 import { resourcePair } from './resourceValues.mjs';
 import { buildTalentCatalog, ownedTalents, talentMeta } from './talentModel.mjs';
 import { talentRules, talentUsageState } from './talentMechanics.mjs';
 import { characterClasses } from './characterClasses.mjs';
-import { skillRankNumber, slug } from './liveWorkspaceModel.mjs';
+import { slug, characteristicTier } from './liveWorkspaceModel.mjs';
+
+import { earnedSkillRank, ownedRankTechniques, resolveOwnedTechnique } from './skillProgressionModel.mjs';
 
 export const SPELL_RANKS=['Weak','Minor','Greater','Strengthened','Enhanced','Superior','Grand','World'];
 export const SPELL_SKILL_ACCESS=['Novice','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster','Grandmaster'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 export const rows=value=>Array.isArray(value)?value.map(row=>typeof row==='string'?{name:row}:row):Object.entries(value||{}).map(([name,row])=>typeof row==='object'?{name,...row}:{name,rank:row});
-export const tierBonus=value=>Math.min(4,Math.max(0,Math.floor(Math.min(100,Number(value)||0)/20)));
+export const tierBonus=value=>characteristicTier(Math.max(0,Number(value)||0)).modifier;
 export const currentCombatant=encounter=>encounter?.status==='active'&&encounter.turnIndex!==null?(encounter.combatants||[])[Number(encounter.turnIndex||0)]:undefined;
 export const participantFor=(encounter,characterId)=>characterId?(encounter?.combatants||[]).find(row=>row.characterId===characterId&&row.active!==false):undefined;
 export const combatActive=(encounter,characterId)=>encounter?.status==='active'&&encounter.combat?.version===1&&Boolean(participantFor(encounter,characterId));
@@ -77,13 +80,18 @@ export function rollD20({advantage=false,disadvantage=false}={},random=Math.rand
 }
 export function skillCheck(character,skillName,{catalog=[],characteristic,secondaryApproved=false,modifier=0,advantage=false,disadvantage=false,clock={}}={}) {
   const source=catalog.find(row=>row.type?.toLowerCase()==='skill'&&slug(row.title)===slug(skillName));
-  const owned=rows(character.skills||character.selectedSkills).find(row=>slug(row.name||row.title)===slug(skillName));
-  const primary=source?.metadata?.primaryStat || owned?.primaryStat;
-  if(!primary) throw new Error(`Choose the governing characteristic for ${skillName} with the GM.`);
-  if(characteristic&&slug(characteristic)!==slug(primary)&&(!secondaryApproved||slug(characteristic)!==slug(source?.metadata?.secondaryStat||owned?.secondaryStat))) throw new Error('A secondary characteristic needs a justified GM approval.');
-  const stat=characteristic||primary,progress=character.skillProgress?.[slug(skillName)]||{};
-  const rank=skillRankNumber(progress.rank||progress.rankName||owned?.rank||owned?.rankName||1);
-  const rankModifier=rank-3; // The existing canonical skill rank table: Novice −2 … Grandmaster +4.
+  const resolved=earnedSkillRank(character,skillName);
+  const owned=resolved.owned;
+  const normalizeStat=value=>Object.keys(CHARACTERISTIC_ALIASES).find(key=>CHARACTERISTIC_ALIASES[key].includes(String(value??'').trim().toLowerCase()));
+  const primary=normalizeStat(source?.metadata?.primaryStat||source?.metadata?.characteristic||source?.primaryStat||owned?.primaryStat||owned?.characteristic||owned?.stat);
+  const secondary=normalizeStat(source?.metadata?.secondaryStat||source?.secondaryStat||owned?.secondaryStat);
+  const requested=characteristic?normalizeStat(characteristic):null;
+  if(characteristic&&!requested)throw new Error('Unknown governing characteristic.');
+  if(!primary)throw new Error(`Choose the governing characteristic for ${skillName} with the GM.`);
+  if(requested&&requested!==primary&&(!secondaryApproved||requested!==secondary))throw new Error('A secondary characteristic needs a justified GM approval.');
+  const stat=requested||primary;
+  if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+  const rankModifier=resolved.modifier;
   const tier=tierBonus(effectiveCharacteristicValue(character,stat,clock));
   const check=characterCheck(character,`skills.${slug(skillName)}`,rankModifier+tier+Number(modifier||0),clock);
   const effects=check.effects||[];
@@ -181,6 +189,51 @@ export function spellPaymentProblem(character,spell) {
   try{applyResourceChanges(character,{costs:spell.costs});}catch(error){return error.message;}
   return '';
 }
+// Explicit skill activation is distinct from GM-adjudicated generic checks.
+export function skillActivationProblem(character,skillName){
+  const resolved=earnedSkillRank(character,skillName);
+  if(!resolved.owned)return 'Skill is not owned by this character.';
+  if(resolved.requiresReview)return 'Earned skill rank requires GM review.';
+  return '';
+}
+// Resolve explicit catalogue costs without guessing a resource or interpreting narrative text.
+export function skillResourceCosts(source){
+  const fields={...source,...source?.metadata};
+  const raw=fields.resourceCosts??fields.costs??fields.resources??fields.cost;
+  let costs={};
+  if(raw!==undefined&&raw!==null&&raw!==''){
+    if(typeof raw==='boolean'||typeof raw==='number'||typeof raw==='string'&&raw.trim()!==''&&Number.isFinite(Number(raw)))throw new Error('Skill resource cost needs a named resource.');
+    costs=parseResourceCosts(raw,'mp',true);
+  }
+  for(const key of ['hp','sp','mp']){
+    const value=fields[key+'Cost'];
+    if(value!==undefined&&value!==null&&value!==''){
+      if(typeof value==='boolean'||!Number.isFinite(Number(value))||Number(value)<0||Number(value)>1e9)throw new Error('Invalid skill resource cost.');
+      const amount=Number(value);
+      if(Object.hasOwn(costs,key)&&costs[key]!==amount)throw new Error('Conflicting skill resource costs require GM review.');
+      if(amount)costs[key]=amount;
+    }
+  }
+  if(Object.keys(costs).some(key=>!['hp','sp','mp'].includes(key)))throw new Error('Skill resource cost requires GM review.');
+  return costs;
+}
+export function skillActionPoints(source){
+  const fields={...source,...source?.metadata};
+  const raw=fields.apCost??fields.actionPoints??1;
+  if(typeof raw==='boolean'||raw===''||!Number.isInteger(Number(raw))||Number(raw)<0||Number(raw)>3)throw new Error('Skill AP cost requires GM review.');
+  const ap=Number(raw);
+  return {ap,bonus:ap===0};
+}
+// Technique costs are explicit; missing costs are not interpreted as free.
+export function techniqueActivationCosts(definition){
+  const fields={...definition,...definition?.metadata};
+  if(fields.apCost===undefined&&fields.actionPoints===undefined)throw new Error('Technique AP cost requires GM adjudication.');
+  if(fields.resourceCosts===undefined&&fields.costs===undefined&&fields.resources===undefined&&fields.cost===undefined&&!['hp','sp','mp'].some(key=>fields[key+'Cost']!==undefined))throw new Error('Technique resource costs require GM adjudication.');
+  const raw=fields.resourceCosts??fields.costs??fields.resources??fields.cost;
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.values(raw).some(value=>typeof value==='boolean'||value===null))throw new Error('Invalid technique resource cost.');
+  const {ap,bonus}=skillActionPoints(fields);
+  return {ap,bonus,costs:skillResourceCosts(fields)};
+}
 export function combatOptions(character,catalog=[]) {
   const result=DEFAULT_COMBAT_ACTIONS.map(row=>({...row,checks:manoeuvres[row.key]?.join(' vs ')||'None / GM-defined task'}));
   const talents=ownedTalents(character,buildTalentCatalog(character,catalog));
@@ -215,11 +268,39 @@ export function combatOptions(character,catalog=[]) {
     catch(error){blocked=error.message;}
     result.push({id:key,kind:'spell',sourceId:identity,name,rank,element:owned.element||owned.magicType||fields.magicalElement||fields.element,ap,costs,baseMP:costs.mp||0,description:source?.summary||owned.summary||'',fields,owned,blocked,reaction:fields.reaction===true||fields.spellType==='Counterspell'});
   }
-  for(const skill of rows(character.skills||character.selectedSkills)) {
+  for(const skill of rows(character.skills??character.selectedSkills??character.character?.skills)) {
     const source=sourceFor(catalog,'skill',skill);
-    result.push({id:`skill:${slug(skill.name||skill.title)}`,kind:'skill',name:skill.name||skill.title,ap:1,costs:{},fields:source?.metadata||{},description:source?.summary||''});
-    // Techniques are owned records, not invented from a heading or a skill's name.
-    for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)) result.push({id:`technique:${slug(skill.name)}:${technique.id||slug(technique.name)}`,kind:'technique',name:technique.name,ap:Number(technique.apCost??2),costs:parseResourceCosts(technique.resourceCosts||{}),fields:technique,description:technique.description||'',reaction:technique.reaction===true,bonus:technique.bonusAction===true,blocked:technique.defined===false?'Technique rules are not defined.':''});
+    const name=skill.name||skill.title;
+    if(!name)continue;
+    let costs={},costProblem='',apProblem='',ap=1,bonus=false;
+    try{costs=skillResourceCosts(source);}catch(error){costProblem=error.message;}
+    try{({ap,bonus}=skillActionPoints(source));}catch(error){apProblem=error.message;}
+    result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap,bonus,costs,costProblem,apProblem,fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)||costProblem||apProblem});
+    // Saved selections prove ownership, never executable costs or effects.
+    const resolved=earnedSkillRank(character,name);
+    const learned=ownedRankTechniques(character,name);
+    const seen=new Set();
+    for(const technique of learned){
+      const id=technique.id||slug(technique.name);
+      const optionId=`technique:${slug(name)}:${id}`;
+      if(seen.has(optionId))continue;
+      seen.add(optionId);
+      let canonical=null,eligibilityProblem='';
+      try{canonical=resolveOwnedTechnique(character,name,id,technique.rank,catalog);}catch(error){eligibilityProblem=error.message;}
+      // The current canonical Markdown parser returns descriptions, not executable rules.
+      // Keep narrative techniques visible and fail closed until GM adjudication is wired.
+      let payment={ap:0,bonus:false,costs:{}},costProblem='';
+      if(canonical)try{payment=techniqueActivationCosts(canonical.technique);}catch(error){costProblem=error.message;}
+      result.push({id:optionId,kind:'technique',name:canonical?.technique.name||technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank,...payment,costProblem,fields:canonical?.technique||{},description:canonical?.technique.description||'',eligibilityProblem,narrativeReview:true,blocked:eligibilityProblem});
+    }
+    // Preserve historical selections, but do not execute unverified saved mechanics.
+    if(resolved.owned&&!resolved.requiresReview)for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)){
+      const id=technique.id||slug(technique.name),optionId=`technique:${slug(name)}:${id}`;
+      if(seen.has(optionId))continue;
+      seen.add(optionId);
+      const eligibilityProblem='Historical technique ownership and canonical rank require GM review.';
+      result.push({id:optionId,kind:'technique',name:technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank||'',ap:0,costs:{},fields:{},description:'',eligibilityProblem,blocked:eligibilityProblem});
+    }
   }
   for(const item of rows(character.inventory).filter(row=>Number(row.qty??row.quantity??1)>0)) {
     const type=String(item.type||item.itemType||item.category||''),scroll=/scroll/i.test(type),potion=/potion/i.test(type);
@@ -232,6 +313,8 @@ export function combatOptions(character,catalog=[]) {
   return result;
 }
 export function optionProblem(option,character,encounter,actorId,{reaction=false,prepaid=null,sessionId}={}) {
+  if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)return problem;}
+  if(option.kind==='technique'&&!option.eligibilityProblem)try{techniqueUsageState(character.techniqueUsage?.[option.id],techniqueUsageRules(option.fields),{encounter,sessionId});}catch(error){return error.message;}
   if(option.blocked)return option.blocked;
   const restriction=combatRestriction(character,{encounter});if(restriction)return restriction;
   if(encounter?.status!=='active')return 'Combat is not active.';
