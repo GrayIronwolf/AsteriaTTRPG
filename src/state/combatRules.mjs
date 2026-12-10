@@ -216,6 +216,13 @@ export function skillResourceCosts(source){
   if(Object.keys(costs).some(key=>!['hp','sp','mp'].includes(key)))throw new Error('Skill resource cost requires GM review.');
   return costs;
 }
+export function skillActionPoints(source){
+  const fields={...source,...source?.metadata};
+  const raw=fields.apCost??fields.actionPoints??1;
+  if(typeof raw==='boolean'||raw===''||!Number.isInteger(Number(raw))||Number(raw)<0||Number(raw)>3)throw new Error('Skill AP cost requires GM review.');
+  const ap=Number(raw);
+  return {ap,bonus:ap===0};
+}
 export function combatOptions(character,catalog=[]) {
   const result=DEFAULT_COMBAT_ACTIONS.map(row=>({...row,checks:manoeuvres[row.key]?.join(' vs ')||'None / GM-defined task'}));
   const talents=ownedTalents(character,buildTalentCatalog(character,catalog));
@@ -254,9 +261,10 @@ export function combatOptions(character,catalog=[]) {
     const source=sourceFor(catalog,'skill',skill);
     const name=skill.name||skill.title;
     if(!name)continue;
-    let costs={},costProblem='';
+    let costs={},costProblem='',apProblem='',ap=1,bonus=false;
     try{costs=skillResourceCosts(source);}catch(error){costProblem=error.message;}
-    result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap:1,costs,costProblem,fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)||costProblem});
+    try{({ap,bonus}=skillActionPoints(source));}catch(error){apProblem=error.message;}
+    result.push({id:`skill:${slug(name)}`,kind:'skill',name,ap,bonus,costs,costProblem,apProblem,fields:source?.metadata||{},description:source?.summary||'',blocked:skillActivationProblem(character,name)||costProblem||apProblem});
     // Rank-associated selections are authoritative ownership, not pending offers.
     const resolved=earnedSkillRank(character,skill.name||skill.title);
     const learned=ownedRankTechniques(character,skill.name||skill.title);
