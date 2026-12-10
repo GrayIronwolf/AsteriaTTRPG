@@ -267,7 +267,7 @@ function SpellSummary({ campaignId, character, spells, editable, busy, onNavigat
 }
 
 function SelectorHeading({combat}) {return <div className="combat-selector-close"><p>Select an action to review, or double-click to spend its AP.</p><button autoFocus onClick={()=>combat.setSelector('')}>Close · Esc</button></div>;}
-export function SkillsSummary({ skills, character, campaignId, clock, onNavigate, style, combat, readOnly=false }) {
+export function SkillsSummary({ skills, character, campaignId, clock, onNavigate, style, combat, readOnly=false, rankReveal=null }) {
   const [selected,setSelected]=useState(null);
   const [opened,setOpened]=useState(null);
   const [query,setQuery]=useState('');
@@ -276,10 +276,14 @@ export function SkillsSummary({ skills, character, campaignId, clock, onNavigate
   const categories=['All',...new Set(skills.map(skill=>skill.category).filter(Boolean))];
   const visible=skills.filter(skill=>(category==='All'||skill.category===category)&&[skill.name,skill.rankName,skill.category].join(' ').toLowerCase().includes(query.toLowerCase()));
   const openedSkill=skills.find(skill=>skill.id===opened);
+  const galleryRef=useRef(null);
+  const reveal=rankReveal?.scope===JSON.stringify([campaignId,character.id])&&!readOnly?rankReveal:null;
+  useEffect(()=>{if(!reveal)return;setQuery('');setCategory('All');setSelected(reveal.id);setOpened(null);},[reveal?.token]);
+  useEffect(()=>{if(!reveal)return;const card=Array.from(galleryRef.current?.querySelectorAll('[data-skill-card-id]')||[]).find(node=>node.dataset.skillCardId===String(reveal.id));card?.scrollIntoView({block:'nearest',behavior:'instant'});},[reveal?.token,query,category]);
   const expanded=['skill','technique'].includes(combat?.selector);
   return <DashboardPanel icon="skills" title={combat?.selector==='technique'?'Skill Techniques':'Skills'} compact className={`react-overview-skills ${expanded?'combat-selector-open':''}`} style={style}>
     {expanded?<><SelectorHeading combat={combat}/><div className="react-dashboard-skill-grid">{combat.options.filter(option=>option.kind===combat.selector).map(option=><CombatActionButton className="combat-selection-card" key={option.id} combat={combat} option={option}><b>{option.name}</b><small>{option.ap} AP · {costText(option.costs)}</small></CombatActionButton>)}{!combat.options.some(option=>option.kind===combat.selector)?<p>No learned techniques with defined rules are recorded.</p>:null}</div></>:null}
-    {!expanded&&skills.length?<><div className="asteria-dashboard-skill-filters"><input type="search" aria-label="Search skills" placeholder="Search skills" value={query} onChange={event=>setQuery(event.target.value)}/><select aria-label="Filter skills by category" value={category} onChange={event=>setCategory(event.target.value)}>{categories.map(value=><option key={value}>{value}</option>)}</select>{!readOnly?<button type="button" onClick={()=>onNavigate('skills')}>Open Skills</button>:null}</div><div className="asteria-mastery-gallery asteria-dashboard-mastery-gallery">{visible.map(skill=><MasterySkillCard key={skill.id} skill={skill} selected={selected===skill.id} checkPreview={universalSkillPreview(character,skill,clock)} onSelect={()=>setSelected(skill.id)} onOpen={()=>{setSelected(skill.id);setOpened(skill.id);}}/>)}</div>{!visible.length?<p role="status">No matching skills.</p>:null}</>:!expanded?<DashboardEmpty title="No Selected Skills" description="Starting skills selected in the Character Forge will appear here." actionLabel={readOnly?undefined:"Open Skills"} onAction={readOnly?undefined:()=>onNavigate('skills')}/>:null}
+    {!expanded&&skills.length?<><div className="asteria-dashboard-skill-filters"><input type="search" aria-label="Search skills" placeholder="Search skills" value={query} onChange={event=>setQuery(event.target.value)}/><select aria-label="Filter skills by category" value={category} onChange={event=>setCategory(event.target.value)}>{categories.map(value=><option key={value}>{value}</option>)}</select>{!readOnly?<button type="button" onClick={()=>onNavigate('skills')}>Open Skills</button>:null}</div><div ref={galleryRef} className="asteria-mastery-gallery asteria-dashboard-mastery-gallery">{visible.map(skill=>{const active=reveal?.id===skill.id?reveal:null;const displaySkill=active?{...skill,rankName:active.revealed?active.nextRank:active.previousRank}:skill;return <MasterySkillCard key={skill.id} skill={displaySkill} rankAnimating={Boolean(active)} selected={selected===skill.id} checkPreview={universalSkillPreview(character,skill,clock)} onSelect={()=>{if(!reveal)setSelected(skill.id);}} onOpen={()=>{if(!reveal){setSelected(skill.id);setOpened(skill.id);}}}/>;})}</div>{!visible.length?<p role="status">No matching skills.</p>:null}</>:!expanded?<DashboardEmpty title="No Selected Skills" description="Starting skills selected in the Character Forge will appear here." actionLabel={readOnly?undefined:"Open Skills"} onAction={readOnly?undefined:()=>onNavigate('skills')}/>:null}
     {openedSkill&&!expanded?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setOpened(null)} trainingUnavailable={readOnly?"GM inspection is read-only. The character owner manages training and technique selection.":"Open the Skills tab to train or choose techniques."}/>:null}
   </DashboardPanel>;
 }
@@ -340,7 +344,7 @@ function SummaryPanels({ character, characters, partyWorkspace, onNavigate, only
   return <div className="react-dashboard-summary-grid">{panels.quests}{panels.journal}{panels.party}</div>;
 }
 
-export function PlayerDashboardOverview({ campaignId, campaign, character, characters, partyWorkspace, editable, abilityEditable=editable, canEditLayout=editable, isGM=false, sessionEditable=editable, clock={}, onNavigate, combat, resolvedSkills }) {
+export function PlayerDashboardOverview({ campaignId, campaign, character, characters, partyWorkspace, editable, abilityEditable=editable, canEditLayout=editable, isGM=false, sessionEditable=editable, clock={}, onNavigate, combat, resolvedSkills, rankReveal=null }) {
   const {message,busy,run}=useAsyncAction();
   const talents = unlockedClassTalents(character);
   const spells = knownSpells(character);
@@ -374,7 +378,7 @@ export function PlayerDashboardOverview({ campaignId, campaign, character, chara
       case 'quick':return <QuickItemsPanel campaignId={campaignId} character={character} editable={abilityEditable} combat={combat} busy={busy} onNavigate={onNavigate} run={run}/>;
       case 'talents':return <TalentSummary key={character.id} combat={combat} talents={talents} campaignId={campaignId} character={character} characters={characters} clock={clock} editable={abilityEditable} onNavigate={onNavigate}/>;
       case 'spells':return <SpellSummary combat={combat} campaignId={campaignId} character={character} spells={spells} editable={abilityEditable} busy={busy} onNavigate={onNavigate} run={run}/>;
-      case 'skills':return <SkillsSummary key={campaignId+':'+character.id} combat={combat} skills={skills} character={character} campaignId={campaignId} clock={clock} onNavigate={onNavigate}/>;
+      case 'skills':return <SkillsSummary key={campaignId+':'+character.id} combat={combat} rankReveal={rankReveal} skills={skills} character={character} campaignId={campaignId} clock={clock} onNavigate={onNavigate}/>;
       case 'conditions':return <ConditionsPanel campaignId={campaignId} character={character} isGM={isGM} editable={abilityEditable} online={abilityEditable} clock={clock}/>;
       case 'effects':return <EffectsSummary character={character} clock={clock}/>;
       case 'specialDamage':return <SpecialDamagePanel character={character}/>;
