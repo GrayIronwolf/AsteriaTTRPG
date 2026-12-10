@@ -123,3 +123,21 @@ export function ownedRankTechniques(character,identity){
   }
   return result;
 }
+
+/** Resolve a learned rank selection against its canonical skill and rank.
+ * Saved technique descriptions and effect fields never authorize execution.
+ * Missing historical definitions remain on the sheet for GM review.
+ */
+export function resolveOwnedTechnique(character,skillIdentity,techniqueIdentity,rank,catalog=[]){
+  const resolved=earnedSkillRank(character,skillIdentity);
+  if(!resolved.owned||resolved.requiresReview)throw new Error('Skill ownership or earned rank requires GM review.');
+  const key=slug(techniqueIdentity);
+  const matches=ownedRankTechniques(character,skillIdentity).filter(row=>row.rank===rank&&key&&[row.id,row.name].some(value=>value&&slug(value)===key));
+  if(matches.length!==1)throw new Error('Choose a learned technique at an earned rank.');
+  const source=resolveCanonicalSkill(catalog,resolved.owned.id)||resolveCanonicalSkill(catalog,resolved.owned.name||resolved.owned.title||skillIdentity);
+  if(!source)throw new Error('Canonical skill definition requires GM review.');
+  const selected=matches[0],selectionKey=slug(selected.id||selected.name);
+  const definitions=rankTechniqueOptions(source.body||source.content||'',rank).filter(row=>slug(row.id)===selectionKey||(!selected.id&&slug(row.name)===slug(selected.name)));
+  if(definitions.length!==1)throw new Error('Canonical technique definition requires GM review.');
+  return {skill:source.title||source.name,skillId:source.id||slug(source.title||source.name),earnedRank:resolved.rankName,rank,technique:definitions[0]};
+}
