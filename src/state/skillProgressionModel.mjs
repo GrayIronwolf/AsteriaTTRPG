@@ -108,3 +108,17 @@ export function advanceOwnedSkill(character,canonicalSkill,{random=Math.random}=
   ]));
   return {skill:name,rank:next,rankName,progress,techniquePending:Boolean(progress.pendingTechnique)};
 }
+
+// Read-only projection of earned, rank-associated technique ownership.
+export function ownedRankTechniques(character,identity){
+  const resolved=earnedSkillRank(character,identity);
+  if(!resolved.owned||resolved.requiresReview)return [];
+  const source=resolved.progress.techniquesByRank??resolved.owned.techniquesByRank??resolved.owned.selectedTechniques??{};
+  const result=[];
+  for(let index=1;index<resolved.rank;index++){
+    const rank=SKILL_RANKS[index];
+    const selected=Array.isArray(source)?source[index-1]:source[rank]??source[rank.toLowerCase()]??source[index+1];
+    if(selected&&typeof selected==='object'&&selected.learned!==false&&selected.name)result.push({...selected,rank});
+  }
+  return result;
+}
