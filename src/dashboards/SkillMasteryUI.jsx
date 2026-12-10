@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal } from '../components/WorkspaceUI.jsx';
 import { AsteriaIcon } from '../components/AsteriaIcons.jsx';
 import { skillEmblemArtwork } from '../art/skillEmblems.mjs';
@@ -20,11 +20,31 @@ function SkillEmblem({skill}) {
 }
 export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false}) {
   const index=rankIndex(skill.rankName),rank=MASTERY_RANKS[index];
+  const lastTap=useRef(null);
+  const touchOpenAt=useRef(0);
+  const touchStart=useRef(null);
+  const onPointerDown=event=>{
+    touchStart.current=event.pointerType==='touch'&&event.isPrimary?{x:event.clientX,y:event.clientY,id:event.pointerId}:null;
+  };
+  const onPointerUp=event=>{
+    const start=touchStart.current;
+    touchStart.current=null;
+    if(!start||start.id!==event.pointerId||Math.hypot(event.clientX-start.x,event.clientY-start.y)>12){lastTap.current=null;return;}
+    const now=Date.now(),previous=lastTap.current;
+    onSelect?.();
+    if(previous&&now-previous.time<=350&&Math.hypot(event.clientX-previous.x,event.clientY-previous.y)<=24){
+      lastTap.current=null;touchOpenAt.current=now;onOpen?.();
+    }else lastTap.current={time:now,x:event.clientX,y:event.clientY};
+  };
   const checkText=checkPreview?.available?`GM check total: ${checkPreview.total>=0?'+':''}${checkPreview.total}`:checkPreview?.reason||'GM check unavailable';
   return <article title={checkText} className={'asteria-mastery-card'+(selected?' is-selected':'')}
     style={{'--skill-rank-color':rank[1]}} tabIndex={0} role="button"
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
-    onClick={onSelect} onDoubleClick={onOpen} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onOpen();}else if(e.key===' '){e.preventDefault();onSelect();}}}>
+    aria-pressed={selected} data-skill-card-id={skill.id}
+    onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={()=>{lastTap.current=null;touchStart.current=null;}}
+    onClick={()=>{if(Date.now()-touchOpenAt.current>500)onSelect?.();}}
+    onDoubleClick={()=>{if(Date.now()-touchOpenAt.current>500)onOpen?.();}}
+    onKeyDown={e=>{if(e.repeat)return;if(e.key==='Enter'){e.preventDefault();onOpen?.();}else if(e.key===' '){e.preventDefault();onSelect?.();}}}>
     <svg className="asteria-mastery-frame" viewBox="0 0 140 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <path className="mastery-frame-shadow" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
       <path className="mastery-frame-edge" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
