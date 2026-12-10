@@ -18,7 +18,7 @@ function SkillEmblem({skill}) {
     <svg className="asteria-icon" width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false" dangerouslySetInnerHTML={{__html:skillEmblemArtwork(skill)}}/>
   </div>;
 }
-export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false}) {
+export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false,rankAnimating=false}) {
   const index=rankIndex(skill.rankName),rank=MASTERY_RANKS[index];
   const lastTap=useRef(null);
   const touchOpenAt=useRef(0);
@@ -37,10 +37,10 @@ export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=fa
     }else lastTap.current={time:now,x:event.clientX,y:event.clientY};
   };
   const checkText=checkPreview?.available?`GM check total: ${checkPreview.total>=0?'+':''}${checkPreview.total}`:checkPreview?.reason||'GM check unavailable';
-  return <article title={checkText} className={'asteria-mastery-card'+(selected?' is-selected':'')}
+  return <article title={checkText} className={'asteria-mastery-card'+(selected?' is-selected':'')+(rankAnimating?' is-rank-revealing':'')}
     style={{'--skill-rank-color':rank[1]}} tabIndex={0} role="button"
     aria-label={skill.name+', '+rank[0]+'. Double click to view skill details.'}
-    aria-pressed={selected} data-skill-card-id={skill.id}
+    aria-pressed={selected} aria-busy={rankAnimating} data-skill-card-id={skill.id}
     onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={()=>{lastTap.current=null;touchStart.current=null;}}
     onClick={()=>{if(Date.now()-touchOpenAt.current>500)onSelect?.();}}
     onDoubleClick={()=>{if(Date.now()-touchOpenAt.current>500)onOpen?.();}}
@@ -57,6 +57,7 @@ export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=fa
         <path d="M39 186H25L14 175V161L20 168V173L27 180H32Z"/>
       </g>
     </svg>
+    {rankAnimating?<span className="asteria-rank-reveal-light" aria-hidden="true"/>:null}
     <span className="asteria-mastery-name">{skill.name}</span>
     <SkillEmblem skill={skill}/>
     <span className="asteria-mastery-footer">
