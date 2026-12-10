@@ -223,6 +223,16 @@ export function skillActionPoints(source){
   const ap=Number(raw);
   return {ap,bonus:ap===0};
 }
+// Technique costs are explicit; missing costs are not interpreted as free.
+export function techniqueActivationCosts(definition){
+  const fields={...definition,...definition?.metadata};
+  if(fields.apCost===undefined&&fields.actionPoints===undefined)throw new Error('Technique AP cost requires GM adjudication.');
+  if(fields.resourceCosts===undefined&&fields.costs===undefined&&fields.resources===undefined&&fields.cost===undefined&&!['hp','sp','mp'].some(key=>fields[key+'Cost']!==undefined))throw new Error('Technique resource costs require GM adjudication.');
+  const raw=fields.resourceCosts??fields.costs??fields.resources??fields.cost;
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.values(raw).some(value=>typeof value==='boolean'||value===null))throw new Error('Invalid technique resource cost.');
+  const {ap,bonus}=skillActionPoints(fields);
+  return {ap,bonus,costs:skillResourceCosts(fields)};
+}
 export function combatOptions(character,catalog=[]) {
   const result=DEFAULT_COMBAT_ACTIONS.map(row=>({...row,checks:manoeuvres[row.key]?.join(' vs ')||'None / GM-defined task'}));
   const talents=ownedTalents(character,buildTalentCatalog(character,catalog));
@@ -278,7 +288,9 @@ export function combatOptions(character,catalog=[]) {
       try{canonical=resolveOwnedTechnique(character,name,id,technique.rank,catalog);}catch(error){eligibilityProblem=error.message;}
       // The current canonical Markdown parser returns descriptions, not executable rules.
       // Keep narrative techniques visible and fail closed until GM adjudication is wired.
-      result.push({id:optionId,kind:'technique',name:canonical?.technique.name||technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank,ap:0,costs:{},fields:canonical?.technique||{},description:canonical?.technique.description||'',eligibilityProblem,blocked:eligibilityProblem||'Technique requires GM adjudication; executable rules are not defined.'});
+      let payment={ap:0,bonus:false,costs:{}},costProblem='';
+      if(canonical)try{payment=techniqueActivationCosts(canonical.technique);}catch(error){costProblem=error.message;}
+      result.push({id:optionId,kind:'technique',name:canonical?.technique.name||technique.name,skillIdentity:name,techniqueIdentity:id,rank:technique.rank,...payment,costProblem,fields:canonical?.technique||{},description:canonical?.technique.description||'',eligibilityProblem,blocked:eligibilityProblem||'Technique requires GM adjudication; executable rules are not defined.'});
     }
     // Preserve historical selections, but do not execute unverified saved mechanics.
     if(resolved.owned&&!resolved.requiresReview)for(const technique of rows(skill.techniques).filter(row=>row.learned!==false)){
