@@ -44,6 +44,26 @@ function Breakdown({row}){
     <p><strong>Total modifier:</strong> {modifierLabel(row.modifierTotal)}</p>
   </div>;
 }
+function SkillActivityDetails({row}){
+  if(!row.playerInitiated&&!row.earnedRank&&!row.resourcePaid)return null;
+  return <div className="react-skill-activity-details">
+    {row.earnedRank?<p>Earned rank: {row.earnedRank}</p>:null}
+    {row.characteristic?<p>Governing characteristic: {row.characteristic}</p>:null}
+    {row.resourcePaid?<p>Resources paid: {Object.entries(row.resourceCosts||{}).map(([key,value])=>value+' '+key.toUpperCase()).join(', ')||'None'}</p>:null}
+    {row.approvedAt?<p>Approved: {timestamp(row.approvedAt)||'Recorded'}</p>:null}
+  </div>;
+}
+function PreviousAttempts({row}){
+  if(!row.history?.length)return null;
+  return <details><summary>Previous attempts ({row.history.length})</summary>
+    {row.history.map((entry,index)=><article key={index}>
+      <strong>Attempt {entry.attempt}</strong>
+      <SkillActivityDetails row={entry}/>
+      {entry.modifiers?.length?<Breakdown row={entry}/>:null}
+      <Result row={entry}/>
+    </article>)}
+  </details>;
+}
 function Result({row}){
   const result=row.result;
   if(!result)return null;
@@ -126,6 +146,7 @@ export function GMUniversalCheckManager({campaignId,characters={},online=true}){
       {sourceLabel(row)?<p><b>Interaction:</b> {sourceLabel(row)}</p>:null}
       {row.description?<p>{row.description}</p>:null}
       <details><summary>Frozen modifiers</summary><Breakdown row={row}/></details>
+      <SkillActivityDetails row={row}/>
       <Result row={row}/>
       {row.status==='awaiting-approval'?<>
         <p>Player-requested skill activation. Set the governing characteristic and DC using the controls above.</p>
@@ -146,9 +167,7 @@ export function GMUniversalCheckManager({campaignId,characters={},online=true}){
         <button type="button" disabled={!online||busy||(overrideReasons[row.id]||'').trim().length<3}
           onClick={()=>send({action:'override',requestId:row.id,outcome:'failure',reason:overrideReasons[row.id]})}>Override failure</button>
       </>:null}
-      {(row.history||[]).length?<details><summary>Previous attempts ({row.history.length})</summary>
-        <ul>{row.history.map((entry,index)=><li key={index}>Attempt {entry.attempt}: {entry.result?.outcome||'Not submitted'} · {entry.mode||'No dice'} · {entry.result?.total??'Unreported total'}</li>)}</ul>
-      </details>:null}
+      <PreviousAttempts row={row}/>
     </article>)}
   </section>;
 }
@@ -213,7 +232,10 @@ export function PlayerUniversalCheckPopup({campaignId,characterId,online=true,ca
       {rows.map(entry=><article key={entry.id}><strong>{entry.skill||entry.characteristic}</strong> · {entry.status} · Attempt {entry.attempt}
         {sourceLabel(entry)?' · '+sourceLabel(entry):''}
         {entry.dc!=null?' · DC '+entry.dc:''}
+        <SkillActivityDetails row={entry}/>
+        {entry.playerInitiated&&entry.modifiers?.length?<details><summary>Recorded modifiers</summary><Breakdown row={entry}/></details>:null}
         <Result row={entry}/>
+        <PreviousAttempts row={entry}/>
       </article>)}
     </div>:null}
   </div>;
@@ -225,7 +247,7 @@ export function PlayerUniversalCheckPopup({campaignId,characterId,online=true,ca
     {canvasSettingsAvailable?(historyTarget?createPortal(historyControls,historyTarget):null):historyControls}
     {row?<div role="dialog" aria-modal="true" aria-label="GM check request" className="react-panel">
       <h3>{row.playerInitiated?'Skill Request Approved':'GM Check Request'}</h3>
-      {row.playerInitiated&&row.resourcePaid?<p>Resources paid: {Object.entries(row.resourceCosts||{}).map(([key,value])=>value+' '+key.toUpperCase()).join(', ')||'None'}</p>:null}
+      <SkillActivityDetails row={row}/>
       {sourceLabel(row)?<p><strong>Interaction:</strong> {sourceLabel(row)}</p>:null}
       <p>{row.description}</p>
       <p>{row.npcName?row.npcName+' — ':''}{row.type}: {row.skill||row.characteristic}
