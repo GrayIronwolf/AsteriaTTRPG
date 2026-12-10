@@ -302,7 +302,7 @@ export function createCombatCommands(context) {
         if(approval&&(p.targetIds.length||rules.mode===null)&&approval.feasible!==true)throw Error('The GM must confirm technique target range, reach and feasibility.');
         if(approval&&rules.mode===null&&!text(approval.sourceReason))throw Error('Record the canonical source and GM narrative targeting decision.');
       };
-      const requireTechniqueEligibility=(character,option)=>{
+      const requireTechniqueEligibility=(character,option,narrativeReview=false)=>{
         if(option.kind!=='technique')return;
         if(option.eligibilityProblem)throw new Error(option.eligibilityProblem);
         const canonical=resolveOwnedTechnique(character,option.skillIdentity,option.techniqueIdentity,option.rank,context.catalog);
@@ -310,7 +310,7 @@ export function createCombatCommands(context) {
         techniqueUsageState(character.techniqueUsage?.[option.id],rules,{now,encounter,sessionId:session.id});
         // Until canonical executable mechanics or the explicit GM narrative route
         // are implemented, no generic sourceReason may bypass this guard.
-        throw new Error('Technique requires GM adjudication; executable rules are not defined.');
+        if(!narrativeReview)throw new Error('Use the ordinary GM-reviewed technique declaration.');
       };
       const findOption=(id,optionId,inspectTechnique=false)=>{
         const actor=get(id),creature=entry(id)?.kind==='enemy';
@@ -330,13 +330,20 @@ export function createCombatCommands(context) {
         if(s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)throw new Error(problem);}
         validateTechniqueSelection(option,p,approval);
-        requireTechniqueEligibility(character,option);
+        requireTechniqueEligibility(character,option,true);
+        if(option.kind==='technique'){
+          if(!gm||!text(approval.sourceReason)||approval.feasible!==true)throw Error('GM must confirm the canonical technique, feasibility and narrative decision.');
+          if(!Number.isInteger(approval.apOverride)||approval.apOverride<0||approval.apOverride>3)throw Error('GM must explicitly confirm technique AP (0–3).');
+          if(!approval.resourceCosts||typeof approval.resourceCosts!=='object'||Array.isArray(approval.resourceCosts)||Object.entries(approval.resourceCosts).some(([key,value])=>!['hp','sp','mp'].includes(key)||typeof value!=='number'||!Number.isFinite(value)||value<0||value>1e9))throw Error('GM must explicitly confirm HP, SP and MP costs; use an empty object for no cost.');
+          if(approval.hpPayment||approval.consume?.length||approval.mapTravel||approval.voluntaryLeavesReach)throw Error('Unspecified technique mechanics require separate GM adjudication.');
+          if(!option.costProblem&&(approval.apOverride!==option.ap||JSON.stringify(Object.entries(approval.resourceCosts).filter(([,v])=>v).sort())!==JSON.stringify(Object.entries(option.costs).filter(([,v])=>v).sort())))throw Error('Use the canonical technique costs.');
+        }
         if(option.kind==='skill'&&option.costProblem&&approval.resourceCosts===undefined)throw new Error(option.costProblem);
         if(option.kind==='skill'&&option.apProblem&&approval.apOverride===undefined)throw new Error(option.apProblem);
         if(option.blocked&&!approval.sourceReason)throw new Error(option.blocked);
         if(option.kind==='skill'&&approval.apOverride!==undefined&&(!Number.isInteger(approval.apOverride)||approval.apOverride<0||approval.apOverride>3))throw new Error('Skill AP override must be a whole number from 0 to 3.');
         const ap=p.mapMove?.ap??(approval.apOverride===undefined?option.ap:bounded(approval.apOverride,0,3));
-        if(option.kind==='skill')option.bonus=ap===0;
+        if(['skill','technique'].includes(option.kind))option.bonus=ap===0;
         if(approval.apOverride!==undefined&&!approval.sourceReason)throw new Error('An explicit AP override needs its source and reason.');
         if(!Number.isInteger(ap)||(!p.ambush&&s.ap+(p.prepaidAP?.ap||0)<ap))throw new Error('Not enough AP.');
         if(option.bonus&&!s.bonus&&!p.prepaidAP?.bonus)throw new Error('The shared bonus action has already been used.');
@@ -404,6 +411,12 @@ export function createCombatCommands(context) {
           if(!['fixed','opposed','attack','none'].includes(approval.checkType))throw new Error('Choose a GM-adjudicated check type for the declared skill.');
           approval={...approval,skill:option.name};
           if(approval.checkType==='none'&&!approval.sourceReason)throw new Error('Record why this skill action requires no roll.');
+        }
+        if(option.kind==='technique'){
+          if(!['fixed','opposed','attack','none'].includes(approval.checkType))throw Error('Choose the technique check type.');
+          if(approval.skill&&slug(approval.skill)!==slug(option.skillIdentity))throw Error('Use the learned technique’s parent skill.');
+          if(approval.checkType!=='none')approval={...approval,skill:option.skillIdentity};
+          else approval={...approval,skill:''};
         }
         const ap=validateAction(p.actorId,option,p,approval);
         if(p.mapMove)validatePlayerMapMove(entry(p.actorId),p.mapMove);
@@ -896,7 +909,7 @@ export function createCombatCommands(context) {
         if(combatRestriction(get(actorId),{now,encounter}))throw new Error('This participant cannot act.');
         if(option.kind==='skill'&&s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'&&input.operation==='prepare'&&(option.apProblem||option.costProblem))throw new Error('Resolve skill cost definitions with the GM before preparing this action.');
-        const p=makePending(actorId,option,input);validateTargets(p);validateTechniqueSelection(option,p);requireTechniqueEligibility(get(actorId),option);
+        const p=makePending(actorId,option,input);validateTargets(p);validateTechniqueSelection(option,p);requireTechniqueEligibility(get(actorId),option,input.operation==='declare'&&!input.spendId&&!offTurn);
         if(offTurn){
           if(!gm&&boundMap&&boundMap.combatId===encounter.combatId){
             const share=boundMap.visibility==='players'?
@@ -1036,6 +1049,11 @@ export function createCombatCommands(context) {
         const reason=text(input.reason);if(!p.result&&!reason)throw new Error('Record the GM adjudication for an unresolved source effect.');
         validateTargets(p);
         if(p.kind==='technique')validateTechniqueSelection(findOption(p.actorId,p.optionId,true),p,p.approval||{});
+        if(p.kind==='technique'){
+          if(!reason)throw Error('Record the GM technique adjudication.');
+          if(p.approval.checkType!=='none'&&!p.result)throw Error('Resolve the technique check before applying effects.');
+          if(input.durability?.length||['feedback','failed-before-manifestation'].includes(input.outcome))throw Error('Unspecified technique effects require separate GM adjudication.');
+        }
         const success=p.result?.success??input.success===true;
         if(p.paymentShortfall)put(p.actorId,payCombatCosts(get(p.actorId),{mp:p.paymentShortfall},p.approval.hpPayment===true).character);
         if(!['manifested','failed-before-manifestation','feedback','countered'].includes(input.outcome||'manifested'))throw new Error('Choose the casting outcome.');
