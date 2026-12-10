@@ -77,7 +77,7 @@ export const GM_CANVAS_DEFAULT_IDS=Object.freeze([
   'quickNotes','questTracker','calendarWeather','sessionOverview'
 ]);
 const GM_CANVAS_NEW_OPTIONALS=Object.freeze([
-  'diceQuick','npcQuick','soundboardQuick','worldQuick','playerDisplayQuick','focusModes','playerManagerQuick','worldContext'
+  'diceQuick','npcQuick','soundboardQuick','worldQuick','playerDisplayQuick','focusModes','playerManagerQuick','worldContext','skillInspector'
 ]);
 const GM_CORE_POSITIONS=Object.freeze({
   // Four compact desktop columns; the party-resource monitor occupies a double
@@ -105,6 +105,7 @@ const GM_CANVAS_LABEL_EXTRAS=Object.freeze({
   playerDisplayQuick:'Player Display',
   focusModes:'GM Focus Modes',
   playerManagerQuick:'Player Manager Quick Access',
+  skillInspector:'GM Skills',
   worldContext:'Calendar & Weather'
 });
 const gmCanvasIds=[...GM_CANVAS_DEFAULT_IDS,
@@ -129,7 +130,7 @@ export const GM_DASHBOARD_CANVAS_CONFIG=Object.freeze({
     {id:'core',label:'Core GM Windows',panels:GM_CANVAS_DEFAULT_IDS},
     {id:'tools',label:'GM Controls & Rewards',panels:[
       'restRequests','encounter','xp','specialDamage','loot','magicRewards',
-      'acInspector','playerManagement','partySummary','focusModes','playerManagerQuick'
+      'acInspector','playerManagement','partySummary','focusModes','playerManagerQuick','skillInspector'
     ]},
     {id:'overviews',label:'Quick Reference',panels:[
       'diceQuick','npcQuick','soundboardQuick','worldQuick','playerDisplayQuick',
