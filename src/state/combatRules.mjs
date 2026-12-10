@@ -1,3 +1,4 @@
+import {techniqueUsageRules,techniqueUsageState} from './skillTechniqueModel.mjs';
 import { CHARACTERISTIC_ALIASES, characterCheck, effectiveCharacteristicValue, collectCharacterEffects, evaluateEffects } from './effectsEngine.mjs';
 import { activeConditions } from './conditionModel.mjs';
 import { applyResourceChanges, parseResourceCosts, resourceSnapshot, writeResource } from './resourceEngine.mjs';
@@ -313,6 +314,7 @@ export function combatOptions(character,catalog=[]) {
 }
 export function optionProblem(option,character,encounter,actorId,{reaction=false,prepaid=null,sessionId}={}) {
   if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)return problem;}
+  if(option.kind==='technique'&&!option.eligibilityProblem)try{techniqueUsageState(character.techniqueUsage?.[option.id],techniqueUsageRules(option.fields),{encounter,sessionId});}catch(error){return error.message;}
   if(option.blocked)return option.blocked;
   const restriction=combatRestriction(character,{encounter});if(restriction)return restriction;
   if(encounter?.status!=='active')return 'Combat is not active.';
