@@ -132,3 +132,13 @@
 @keyframes mastery-rank-shake {0%,30%,100%{transform:none} 5%,15%,25%{transform:translateX(-1px) rotate(-1deg)} 10%,20%{transform:translateX(1px) rotate(1deg)}}
 @keyframes mastery-rank-light {0%,25%,100%{opacity:0} 48%,55%{opacity:1} 80%{opacity:.15}}
 @media(prefers-reduced-motion:reduce){.asteria-mastery-card.is-rank-revealing,.asteria-rank-reveal-light{animation:none!important}.asteria-rank-reveal-light{display:none}}
+
+/* M7.2.4.5: decorative queued windows share the existing modal skin.
+   Only the real foreground dialog participates in focus and pointer handling. */
+.asteria-notification-backstack {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;overflow:hidden}
+.asteria-notification-backstack .asteria-notification-backcard {grid-area:1/1;position:relative;width:min(82vw,540px);height:min(48dvh,300px);max-height:65dvh;overflow:hidden;transform:translate(calc(var(--notification-depth)*10px),calc(var(--notification-depth)*-22px));opacity:.85;pointer-events:none;box-sizing:border-box}
+.asteria-notification-foreground {position:relative;z-index:4;isolation:isolate;margin-top:48px}
+.asteria-rank-notice {text-align:center;padding:18px;font-family:Georgia,serif}
+.asteria-rank-notice strong {font-size:1.4rem;color:#e0d7b0}
+.asteria-notification-queued {font-size:.8rem;color:#bdc6ce}
+@media(max-width:600px){.asteria-notification-backstack .asteria-notification-backcard {width:min(86vw,540px);transform:translate(calc(var(--notification-depth)*4px),calc(var(--notification-depth)*-16px))}.asteria-notification-foreground {margin-top:28px;max-height:calc(100dvh - 64px)}}
