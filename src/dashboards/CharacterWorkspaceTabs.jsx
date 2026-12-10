@@ -191,7 +191,10 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
   const [npcTeachers,setNpcTeachers]=useState([]);
   const [npcTeacherStatus,setNpcTeacherStatus]=useState('');
   const [trainingOutcome,setTrainingOutcome]=useState(null);
-  const [rankReveal,setRankReveal]=useState(null);
+  const [localReveal,setLocalReveal]=useState(null);
+  const rankReveal=notificationHost?notificationHost.rankReveal:localReveal;
+  const setRankReveal=setLocalReveal;
+  const startReveal=event=>{if(notificationHost)notificationHost.startReveal(event);else setLocalReveal(event);};
   const [noticeState,setNoticeState]=useState(()=>({scope:skillScope,queue:readNotifications(window.localStorage,skillScope)}));
   const notices=noticeState.scope===skillScope?noticeState.queue:[];
   const setNotices=update=>setNoticeState(current=>{
@@ -219,18 +222,23 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     });
   },[skills,rankReveal,pending,bookAdvance,editable,online,skillScope]);
   useEffect(()=>{
-    if(!rankReveal||rankReveal.scope!==skillScope)return;
+    if(notificationHost||!rankReveal||rankReveal.scope!==skillScope)return;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const card=Array.from(galleryRef.current?.querySelectorAll('[data-skill-card-id]')||[]).find(node=>node.dataset.skillCardId===String(rankReveal.id));
     card?.scrollIntoView({block:'nearest',behavior:'instant'});
     const swap=window.setTimeout(()=>setRankReveal(current=>current?.token===rankReveal.token?{...current,revealed:true}:current),reduced?0:1000);
-    const done=window.setTimeout(()=>{setTrainingOutcome(rankReveal.outcome);const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);const fresh=entries.filter(entry=>!delivered.current.has(entry.id));fresh.forEach(entry=>delivered.current.add(entry.id));if(notificationHost)notificationHost.enqueue(fresh);else setNotices(current=>enqueueNotifications(current,fresh));setRankReveal(null);notificationHost?.setRevealActive(false);},reduced?0:2000);
-    return()=>{window.clearTimeout(swap);window.clearTimeout(done);notificationHost?.setRevealActive(false);};
+    const done=window.setTimeout(()=>{setTrainingOutcome(rankReveal.outcome);const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);const fresh=entries.filter(entry=>!delivered.current.has(entry.id));fresh.forEach(entry=>delivered.current.add(entry.id));setNotices(current=>enqueueNotifications(current,fresh));setRankReveal(null);},reduced?0:2000);
+    return()=>{window.clearTimeout(swap);window.clearTimeout(done);};
   },[rankReveal?.token,skillScope]);
   useEffect(()=>{
-    if(!rankReveal||rankReveal.scope!==skillScope)return;
+    if(notificationHost||!rankReveal||rankReveal.scope!==skillScope)return;
     const entries=skillRankNotifications(rankReveal.id,rankReveal.skillName,rankReveal.previousRank,rankReveal.nextRank,rankReveal.hasTechnique);
-    if(notificationHost)notificationHost.enqueue(entries);else setNotices(current=>enqueueNotifications(current,entries));
+    setNotices(current=>enqueueNotifications(current,entries));
+  },[rankReveal?.token,skillScope]);
+  useEffect(()=>{
+    if(!notificationHost||!rankReveal||rankReveal.scope!==skillScope)return;
+    const card=Array.from(galleryRef.current?.querySelectorAll('[data-skill-card-id]')||[]).find(node=>node.dataset.skillCardId===String(rankReveal.id));
+    card?.scrollIntoView({block:'nearest',behavior:'instant'});
   },[rankReveal?.token,skillScope]);
   const seenBookAdvance=useRef(null);
   useEffect(()=>{
@@ -242,8 +250,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
     onBookAdvanceConsumed?.(bookAdvance.token);
     if(from<0||to!==from+1)return;
     setDetails(null);setPending(null);setQuery('');setCategory('All');setHighlighted(skill.id);setTrainingOutcome(null);
-    notificationHost?.setRevealActive(true);
-    setRankReveal({scope:skillScope,id:skill.id,skillName:skill.name,hasTechnique:bookAdvance.techniquePending,previousRank:bookAdvance.fromRank,nextRank:bookAdvance.toRank,outcome:{completed:true,nextRank:bookAdvance.toRank,source:'book',skillName:skill.name},token:bookAdvance.token,revealed:false});
+        startReveal({scope:skillScope,id:skill.id,skillName:skill.name,hasTechnique:bookAdvance.techniquePending,previousRank:bookAdvance.fromRank,nextRank:bookAdvance.toRank,outcome:{completed:true,nextRank:bookAdvance.toRank,source:'book',skillName:skill.name},token:bookAdvance.token,revealed:false});
   },[bookAdvance,skillScope,skills,rankReveal,onBookAdvanceConsumed]);
   const [showAddSkill,setShowAddSkill]=useState(false);
   const [skillSearch,setSkillSearch]=useState('');
@@ -291,8 +298,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       setPending(null);
       if(result.training?.completed&&result.training.nextRank===trainingRule.next&&SKILL_RANKS.indexOf(result.training.nextRank)>SKILL_RANKS.indexOf(selected.rankName)){
         setDetails(null);setQuery('');setCategory('All');setHighlighted(selected.id);setTrainingOutcome(null);
-        notificationHost?.setRevealActive(true);
-        setRankReveal({scope:skillScope,id:selected.id,skillName:selected.name,hasTechnique:Boolean(result.progress?.pendingTechnique?.options?.length),previousRank:selected.rankName,nextRank:result.training.nextRank,outcome:result.training,token:Date.now(),revealed:false});
+                startReveal({scope:skillScope,id:selected.id,skillName:selected.name,hasTechnique:Boolean(result.progress?.pendingTechnique?.options?.length),previousRank:selected.rankName,nextRank:result.training.nextRank,outcome:result.training,token:Date.now(),revealed:false});
       }else setTrainingOutcome(result.training);
     }
   };
