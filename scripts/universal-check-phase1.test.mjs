@@ -228,3 +228,30 @@ test('skill request and approval reject active combat and lost ownership',async(
   await assert.rejects(approveSkill(db,request.id),/ownership or earned rank/);
   assert.equal(row(db,request.id).status,'awaiting-approval');
 });
+
+test('skill activity history retains earned rank, paid costs and GM adjudication across rerolls',async()=>{
+  const db=activationFixture(),request=await requestSkill(db);
+  await approveSkill(db,request.id);
+  const approved=row(db,request.id);
+  assert.equal(approved.earnedRank,'Expert');
+  assert.ok(approved.approvedAt);
+  assert.equal(approved.characteristic,'dexterity');
+  assert.deepEqual(approved.resourceCosts,{sp:3});
+  await skillCommand(db,'alice','submit',{requestId:request.id,mode:'physical',die:12});
+  await skillCommand(db,'gm','override',{requestId:request.id,outcome:'failure',reason:'Obstruction'});
+  await skillCommand(db,'gm','reroll',{requestId:request.id});
+  const saved=row(db,request.id),attempt=saved.history[0];
+  assert.equal(attempt.earnedRank,'Expert');
+  assert.equal(attempt.characteristic,'dexterity');
+  assert.deepEqual(attempt.modifiers,approved.modifiers);
+  assert.equal(attempt.modifierTotal,6);
+  assert.equal(attempt.result.total,18);
+  assert.equal(attempt.gmOutcome,'failure');
+  assert.equal(attempt.gmOverrideReason,'Obstruction');
+  assert.deepEqual(attempt.resourceCosts,{sp:3});
+  assert.equal(attempt.resourcePaid,true);
+  await skillCommand(db,'alice','submit',{requestId:request.id,mode:'physical',die:20});
+  assert.equal(row(db,request.id).result.outcome,'critical-success');
+  assert.deepEqual(db.store.get(sharedSkillSheet).sp,[7,20]);
+  assert.deepEqual(db.store.get(privateSkillSheet).sp,[7,20]);
+});
