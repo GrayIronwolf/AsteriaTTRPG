@@ -340,11 +340,11 @@ function SummaryPanels({ character, characters, partyWorkspace, onNavigate, only
   return <div className="react-dashboard-summary-grid">{panels.quests}{panels.journal}{panels.party}</div>;
 }
 
-export function PlayerDashboardOverview({ campaignId, campaign, character, characters, partyWorkspace, editable, abilityEditable=editable, canEditLayout=editable, isGM=false, sessionEditable=editable, clock={}, onNavigate, combat }) {
+export function PlayerDashboardOverview({ campaignId, campaign, character, characters, partyWorkspace, editable, abilityEditable=editable, canEditLayout=editable, isGM=false, sessionEditable=editable, clock={}, onNavigate, combat, resolvedSkills }) {
   const {message,busy,run}=useAsyncAction();
   const talents = unlockedClassTalents(character);
   const spells = knownSpells(character);
-  const skills = selectedSkills(character);
+  const skills = resolvedSkills ?? selectedSkills(character);
   // Resource/condition clocks can refresh the reconciled character every second.
   // Layout preferences are independent of that clock: reuse the normalized
   // panel settings unless their saved Firestore preference data actually changes.
