@@ -40,3 +40,35 @@ test('teacher training uses opposed margin and a three-success cycle',()=>{
   assert.equal(progress.completed,true);
   assert.equal(progress.successes,3);
 });
+
+import {readFileSync} from 'node:fs';
+import {skillEmblems,skillEmblemArtwork,temporarySkillEmblem} from '../src/art/skillEmblems.mjs';
+import {combatEmblems} from '../src/art/skillEmblemsCombat.mjs';
+import {craftEmblems} from '../src/art/skillEmblemsCraft.mjs';
+import {worldEmblems} from '../src/art/skillEmblemsWorld.mjs';
+
+test('M7.2.1: every canonical skill has exactly one distinct emblem',()=>{
+  const compendium=readFileSync(new URL('../data/compendium.js',import.meta.url),'utf8');
+  const ids=[...new Set([...compendium.matchAll(/"id":"(skill:[^"]+)","title":/g)].map(match=>match[1]))].sort();
+  const keys=[...Object.keys(combatEmblems),...Object.keys(craftEmblems),...Object.keys(worldEmblems)];
+  assert.equal(ids.length,154);
+  assert.equal(keys.length,154);
+  assert.equal(new Set(keys).size,154);
+  assert.deepEqual(Object.keys(skillEmblems).sort(),ids);
+  assert.equal(new Set(Object.values(skillEmblems).map(svg=>svg.replace(/\s+/g,''))).size,154);
+  for(const id of ids){
+    const svg=skillEmblemArtwork({catalogId:id});
+    assert.notEqual(svg,temporarySkillEmblem,id);
+    assert.equal(svg,skillEmblemArtwork(id));
+    assert.match(svg,/<(?:path|circle|ellipse|line|polyline|polygon|rect)\b/);
+    assert.doesNotMatch(svg,/<(?:script|foreignObject|image|use)\b|\bon\w+\s*=|\b(?:href|src)\s*=/i);
+  }
+  assert.equal(skillEmblemArtwork({catalogId:'unknown',name:'Archery'}),temporarySkillEmblem);
+});
+
+test('M7.2.1: shared mastery card renders canonical artwork instead of keyword icons',()=>{
+  const source=readFileSync(new URL('../src/dashboards/SkillMasteryUI.jsx',import.meta.url),'utf8');
+  assert.match(source,/<SkillEmblem skill=\{skill\}\/>/);
+  assert.match(source,/skillEmblemArtwork\(skill\)/);
+  assert.doesNotMatch(source,/symbolForSkill/);
+});
