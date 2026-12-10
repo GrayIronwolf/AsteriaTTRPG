@@ -287,8 +287,11 @@ export function createCombatCommands(context) {
         if(s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
         if(option.kind==='skill'){const problem=skillActivationProblem(character,option.name);if(problem)throw new Error(problem);}
         if(option.kind==='skill'&&option.costProblem&&approval.resourceCosts===undefined)throw new Error(option.costProblem);
+        if(option.kind==='skill'&&option.apProblem&&approval.apOverride===undefined)throw new Error(option.apProblem);
         if(option.blocked&&!approval.sourceReason)throw new Error(option.blocked);
+        if(option.kind==='skill'&&approval.apOverride!==undefined&&(!Number.isInteger(approval.apOverride)||approval.apOverride<0||approval.apOverride>3))throw new Error('Skill AP override must be a whole number from 0 to 3.');
         const ap=p.mapMove?.ap??(approval.apOverride===undefined?option.ap:bounded(approval.apOverride,0,3));
+        if(option.kind==='skill')option.bonus=ap===0;
         if(approval.apOverride!==undefined&&!approval.sourceReason)throw new Error('An explicit AP override needs its source and reason.');
         if(!Number.isInteger(ap)||(!p.ambush&&s.ap+(p.prepaidAP?.ap||0)<ap))throw new Error('Not enough AP.');
         if(option.bonus&&!s.bonus&&!p.prepaidAP?.bonus)throw new Error('The shared bonus action has already been used.');
@@ -841,6 +844,8 @@ export function createCombatCommands(context) {
           validateMapOpportunity(encounter,actorId);
         }
         if(combatRestriction(get(actorId),{now,encounter}))throw new Error('This participant cannot act.');
+        if(option.kind==='skill'&&s.pendingDeathSave)throw new Error('Resolve the turn-start death save first.');
+        if(option.kind==='skill'&&input.operation==='prepare'&&(option.apProblem||option.costProblem))throw new Error('Resolve skill cost definitions with the GM before preparing this action.');
         const p=makePending(actorId,option,input);validateTargets(p);
         if(offTurn){
           if(!gm&&boundMap&&boundMap.combatId===encounter.combatId){
