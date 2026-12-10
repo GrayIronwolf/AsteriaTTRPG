@@ -84,3 +84,33 @@ test('M7.2.2: shared skill card retains the approved frame and modifier structur
   assert.match(source,/rankIndex\(skill\.rankName\)/);
   assert.match(source,/<SkillEmblem skill=\{skill\}\/>/);
 });
+
+import {MASTERY_RANKS,EMBLEM_EVOLUTION,emblemPresentation} from '../src/art/skillEmblemRanks.mjs';
+
+test('M7.2.3: approved rank names, colours and modifiers remain exact',()=>{
+  assert.deepEqual(MASTERY_RANKS.map(r=>r[0]),SKILL_RANKS);
+  assert.deepEqual(MASTERY_RANKS.map(r=>r[1]),['#92999E','#B38C70','#69A8A2','#628FC8','#65BCA4','#A68CCE','#C9A65E','#E0D7B0']);
+  assert.deepEqual(MASTERY_RANKS.map(r=>r[2]),[-2,-1,0,1,2,3,4,5]);
+  assert.equal(new Set(EMBLEM_EVOLUTION.map(e=>JSON.stringify(e))).size,8);
+  for(let i=1;i<8;i++)for(const key of ['rings','accents','runes','glow'])assert.ok(EMBLEM_EVOLUTION[i][key]>=EMBLEM_EVOLUTION[i-1][key],key);
+});
+
+test('M7.2.3: all 1232 skill and earned rank combinations preserve the individual artwork',()=>{
+  let count=0;
+  for(const id of Object.keys(skillEmblems))for(const [rankName] of MASTERY_RANKS){
+    const skill={catalogId:id,rankName,maximumRank:8};
+    const presentation=emblemPresentation(skill);
+    assert.equal(presentation.rank[0],rankName);
+    assert.equal(skillEmblemArtwork(skill),skillEmblems[id]);
+    assert.deepEqual(emblemPresentation({...skill,maximumRank:1}),presentation);
+    count++;
+  }
+  assert.equal(count,1232);
+  assert.equal(emblemPresentation({maximumRank:8}).rank[0],'Novice');
+});
+
+test('M7.2.3: rendered emblem uses shared earned-rank evolution',()=>{
+  const source=readFileSync(new URL('../src/dashboards/SkillMasteryUI.jsx',import.meta.url),'utf8');
+  assert.match(source,/emblemPresentation\(skill\)/);
+  for(const key of ['rings','accents','runes','glow'])assert.ok(source.includes('evolution.'+key),key);
+});
