@@ -501,21 +501,44 @@ const commands = {
         const legacy=structuredCloneSafe(legacySnapshot.exists()?legacySnapshot.data():{});
         const pending=Array.isArray(legacy.playerItemRequests)?legacy.playerItemRequests:[];
         const previousTrades=Array.isArray(legacy.directTrades)?legacy.directTrades:[];
-        const uniqueRows=[...new Map([...pending,...previousTrades]
-          .filter(row=>row&&typeof row.id==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(row.id))
-          .map(row=>[row.id,row])).values()];
-        const ready=uniqueRows.filter(row=>row.fromOwnerUid && row.toOwnerUid &&
-          typeof row.fromCharacterId==='string' && typeof row.toCharacterId==='string').slice(0,60);
+        const rows=[...pending,...previousTrades];
+        const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(value);
+        const groups=new Map();
+        for(const row of rows) if(row&&validId(row.id)){
+          if(!groups.has(row.id))groups.set(row.id,[]);
+          groups.get(row.id).push(row);
+        }
+        const candidates=[...groups.values()].filter(group=>
+          group.every(row=>isDeepStrictEqual(row,group[0])) &&
+          validId(group[0].fromCharacterId)&&validId(group[0].toCharacterId));
+        const owners=new Map();
+        const ready=[];
+        for(const [row] of candidates){
+          if(ready.length>=60)break;
+          for(const id of [row.fromCharacterId,row.toCharacterId]){
+            if(!owners.has(id)){
+              const snapshot=await transaction.get(doc(db,'campaigns',campaignId,'characters',id));
+              owners.set(id,snapshot.exists()?snapshot.data().ownerUid:null);
+            }
+          }
+          const from=owners.get(row.fromCharacterId),to=owners.get(row.toCharacterId);
+          if(!from||!to||(row.fromOwnerUid&&row.fromOwnerUid!==from)||
+            (row.toOwnerUid&&row.toOwnerUid!==to))continue;
+          ready.push({...row,fromOwnerUid:from,toOwnerUid:to});
+        }
         const references=ready.map(row=>itemRequestRef(campaignId,row.id));
         const existing=await Promise.all(references.map(ref=>transaction.get(ref)));
-        for(let i=0;i<ready.length;i++) if(!existing[i].exists()){
-          transaction.set(references[i],ready[i]);
+        const migratedIds=new Set();
+        for(let i=0;i<ready.length;i++){
+          if(existing[i].exists()){
+            if(!isDeepStrictEqual(existing[i].data(),ready[i]))continue;
+          }else transaction.set(references[i],ready[i]);
+          migratedIds.add(ready[i].id);
         }
-        const migratedIds=new Set(ready.map(row=>row.id));
         if(migratedIds.size){
           transaction.update(ecosystemRef,{
-            playerItemRequests:pending.filter(row=>!migratedIds.has(row.id)),
-            directTrades:previousTrades.filter(row=>!migratedIds.has(row.id)),
+            playerItemRequests:pending.filter(row=>!migratedIds.has(row?.id)),
+            directTrades:previousTrades.filter(row=>!migratedIds.has(row?.id)),
             updatedAt:serverTimestamp()
           });
         }
@@ -523,7 +546,7 @@ const commands = {
         if(!publicSnapshot.exists() || Object.keys(projected).some(key=>!isDeepStrictEqual(projected[key],publicSnapshot.data()[key]))){
           transaction.set(publicRef,{...projected,updatedAt:serverTimestamp()},{merge:true});
         }
-        return {migrated:migratedIds.size,remaining:uniqueRows.length-migratedIds.size};
+        return {migrated:migratedIds.size,remaining:rows.filter(row=>!migratedIds.has(row?.id)).length};
       });
       return {ok:true,...result};
     }catch(error){return {ok:false,error:error.message||String(error)};}
