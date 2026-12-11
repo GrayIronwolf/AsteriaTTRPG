@@ -750,30 +750,39 @@ export function GMDashboard({ campaignId }) {
   // One-time server-authorized migration of legacy shared trade arrays into
   // owner-restricted request documents; also seeds the public shop view.
   const itemPrivacyScope=useRef('');
+  const [tradeMigrationError,setTradeMigrationError]=useState('');
+  const [tradeMigrationBusy,setTradeMigrationBusy]=useState(false);
+  const [tradeMigrationRetry,setTradeMigrationRetry]=useState(0);
   useEffect(()=>{
     if(!campaignId || !accountUid || !live.campaign) return;
     const firstCharacterId=Object.keys(rawLive.characters||{})[0];
     if(!firstCharacterId) return;
-    const scope=campaignId+':'+accountUid;
+    const scope=campaignId+':'+accountUid+':'+tradeMigrationRetry;
     if(itemPrivacyScope.current===scope) return;
     itemPrivacyScope.current=scope;
+    setTradeMigrationError('');
+    setTradeMigrationBusy(true);
     const migrate=async()=>{
-      for(let attempt=0;attempt<6;attempt++){
-        const result=await firebaseService.syncCampaignItemPrivacy(campaignId,firstCharacterId);
-        if(itemPrivacyScope.current!==scope)return;
-        if(!result?.ok){
-          setActionError(result?.error||'Private trade migration could not finish.');
-          return;
+      try{
+        for(let attempt=0;attempt<6;attempt++){
+          const result=await firebaseService.syncCampaignItemPrivacy(campaignId,firstCharacterId);
+          if(itemPrivacyScope.current!==scope)return;
+          if(!result?.ok)throw Error(result?.error||'Private trade migration could not finish.');
+          if(!result.remaining)return;
+          if(!result.migrated){
+            setTradeMigrationError(result.remaining+' legacy trade record(s) require GM review before private migration can finish.');
+            return;
+          }
         }
-        if(!result.remaining)return;
-        if(!result.migrated){
-          setActionError('Some legacy trades require GM review before their private migration can finish.');
-          return;
-        }
+        if(itemPrivacyScope.current===scope)setTradeMigrationError('More legacy trades remain. Retry migration to continue.');
+      }catch(error){
+        if(itemPrivacyScope.current===scope)setTradeMigrationError(error.message||String(error));
+      }finally{
+        if(itemPrivacyScope.current===scope)setTradeMigrationBusy(false);
       }
     };
-    migrate().catch(error=>{if(itemPrivacyScope.current===scope)setActionError(error.message||String(error));});
-  },[campaignId,accountUid,live.campaign,rawLive.characters]);
+    migrate();
+  },[campaignId,accountUid,live.campaign,rawLive.characters,tradeMigrationRetry]);
   // Migrate bounded batches on the trusted server. Each batch copies records
   // transactionally before removing legacy source rows; no client-side rewrite.
   const itemStoresMigrationScope=useRef('');
@@ -960,7 +969,7 @@ export function GMDashboard({ campaignId }) {
     eyebrow="GM Dashboard"
     title={live.campaign?.name || 'Campaign'}
     subtitle="Live campaign control, party resources, rewards, encounters, and session tools."
-    actions={<><SessionActions campaignId={campaignId} session={live.session} busy={busy} run={run} /><LiveSyncStatus online={live.online} connectionState={live.connectionState} error={live.error || actionError || coreSyncError} loading={live.loading} session={live.session} /></>}
+    actions={<><SessionActions campaignId={campaignId} session={live.session} busy={busy} run={run} /><LiveSyncStatus online={live.online} connectionState={live.connectionState} error={live.error || tradeMigrationError || actionError || coreSyncError} loading={live.loading} session={live.session} />{tradeMigrationError||tradeMigrationBusy?<button type="button" disabled={tradeMigrationBusy} onClick={()=>setTradeMigrationRetry(value=>value+1)}>{tradeMigrationBusy?'Migrating legacy trades…':'Retry Legacy Trade Migration'}</button>:null}</>}
   >
     <DashboardHeaderFold scope="gm"/>
     {tab!=='combat'&&tab!=='main'?<section className="react-gm-party-strip" aria-label="GM Player Resources"
