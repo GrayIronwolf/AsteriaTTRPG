@@ -480,7 +480,14 @@
   }
   function polishCharacterForge(){
     const root=$('phase3GameplayShell');
-    if(!root?.classList.contains('phase3-forge-shell')||$('aaaForgeSideMenu'))return;
+    if(!root?.classList.contains('phase3-forge-shell'))return;
+    // New Character Forge pages render their own shared sidebar. Never add
+    // the legacy horizontal menu above the page content.
+    if(root.querySelector('.forge-page-sidebar')){
+      root.querySelector('#aaaForgeSideMenu')?.remove();
+      return;
+    }
+    if($('aaaForgeSideMenu'))return;
     const nav=document.createElement('nav');
     nav.id='aaaForgeSideMenu';nav.className='aaa-forge-side-menu';
     nav.setAttribute('aria-label','Character Forge sections');

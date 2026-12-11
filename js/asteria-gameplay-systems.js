@@ -1127,7 +1127,23 @@
       if(forgeMode !== 'hub') d.activeTab = activeTab;
       root.classList.add('phase3-forge-shell');
       root.classList.toggle('phase3-forge-hub-shell', forgeMode === 'hub');
-      root.innerHTML = forgeMode === 'hub' ? renderCharacterForgeHub() : renderCharacterCreator();
+      root.innerHTML = `
+        <section class="forge-page-frame">
+          <header class="forge-page-heading"><h1>Character Forge</h1></header>
+          <div class="forge-page-layout">
+            <aside class="forge-page-sidebar clean-nav" aria-label="Character Forge navigation">
+              <h2>Character Forge</h2>
+              <nav class="forge-page-navigation clean-buttons" aria-label="Character Forge sections">
+                <button type="button" class="cat ${forgeMode === 'hub' ? '' : 'active'}" data-forge-new-character>Forge a Character</button>
+                <button type="button" class="cat ${forgeMode === 'hub' ? 'active' : ''}" data-forge-my-characters>My Characters</button>
+              </nav>
+            </aside>
+            <main class="forge-page-content">
+              ${forgeMode === 'hub' ? renderCharacterForgeHub() : renderCharacterCreator()}
+            </main>
+          </div>
+        </section>
+      `;
       bind();
       return;
     }
@@ -1305,7 +1321,6 @@
             <p class="forge-character-campaign">${esc(characterCampaignName(character))}</p>
           </div>
         </div>
-        <button type="button" class="forge-character-open" data-forge-open-character="${esc(id)}" aria-label="Open ${esc(title)} dashboard">Open Character</button>
       </article>
     `;
   }
@@ -1393,13 +1408,16 @@
     return `
       <section class="character-forge-hub">
         <header class="character-forge-hub-head">
-          <div><p class="eyebrow">Character Forge</p><h2>My Characters</h2></div>
+          <h2>My Characters</h2>
           <span class="forge-character-count">${ids.length} character${ids.length === 1 ? '' : 's'}</span>
         </header>
         ${ids.length ? `
           <div class="forge-gallery-controls">
-            <label>Search characters <input type="search" data-forge-gallery-search placeholder="Search by name"></label>
-            <label>Sort <select data-forge-gallery-sort><option value="default">Recently added</option><option value="name">Name</option><option value="level">Level</option></select></label>
+            <label>Sort <select data-forge-gallery-sort aria-label="Sort characters">
+              <option value="default">Recently added</option>
+              <option value="name">Name</option>
+              <option value="level">Level</option>
+            </select></label>
           </div>
           <section class="forge-character-gallery" aria-label="Character Forge character gallery">
             ${ids.map(renderCharacterForgeCard).join('')}
@@ -2474,6 +2492,11 @@
     byId('phase3GameplayShell')?.addEventListener('input', handleInput);
     root.addEventListener('click', handleClick);
     root.addEventListener('dblclick', handleDoubleClick);
+    qsa('[data-forge-character-id]', root).forEach(card => card.addEventListener('keydown', event => {
+      if(event.target !== card || !['Enter',' '].includes(event.key)) return;
+      event.preventDefault();
+      openCharacterDashboardFromForge(card.dataset.forgeCharacterId);
+    }));
   }
 
   function handleInput(event){
@@ -2548,7 +2571,7 @@
   function updateForgeGallery(){
     const root = document.querySelector('.character-forge-hub');
     if(!root) return;
-    const query = String(root.querySelector('[data-forge-gallery-search]')?.value || '').trim().toLowerCase();
+
     const sort = root.querySelector('[data-forge-gallery-sort]')?.value || 'default';
     const gallery = root.querySelector('.forge-character-gallery');
     if(!gallery) return;
@@ -2558,13 +2581,9 @@
       if(sort === 'level') return Number(b.querySelector('.forge-character-level span')?.textContent || 0)-Number(a.querySelector('.forge-character-level span')?.textContent || 0);
       return 0;
     }).forEach(card => {
-      card.hidden = !String(card.querySelector('h3')?.textContent || '').toLowerCase().includes(query);
       gallery.appendChild(card);
     });
   }
-  document.addEventListener('input', event => {
-    if(event.target.matches('[data-forge-gallery-search]')) updateForgeGallery();
-  });
   document.addEventListener('change', event => {
     if(event.target.matches('[data-forge-gallery-sort]')) updateForgeGallery();
   });
@@ -2602,6 +2621,10 @@
       startNewCharacterForge();
       return;
     }
+    if(target.dataset.forgeMyCharacters !== undefined){
+      openCharacterForgeHub();
+      return;
+    }
     if(target.dataset.phase3ClassMode){
       setForgeClassMode(target.dataset.phase3ClassMode);
       return;
@@ -2628,6 +2651,12 @@
       return;
     }
     if(target.dataset.forgeCharacterId){
+      // Touch users open a card with one tap; desktop users retain selection
+      // and double-click. Settings actions are handled before this branch.
+      if(event.pointerType === 'touch' || window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches){
+        openCharacterDashboardFromForge(target.dataset.forgeCharacterId);
+        return;
+      }
       qsa('.forge-character-card').forEach(card => card.classList.toggle('selected', card.dataset.forgeCharacterId === target.dataset.forgeCharacterId));
       window.selected = target.dataset.forgeCharacterId;
       window.toast?.('Character selected. Double-click the card to open the dashboard.');
