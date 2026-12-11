@@ -2571,7 +2571,7 @@
   function updateForgeGallery(){
     const root = document.querySelector('.character-forge-hub');
     if(!root) return;
-    const query = String(root.querySelector('[data-forge-gallery-search]')?.value || '').trim().toLowerCase();
+
     const sort = root.querySelector('[data-forge-gallery-sort]')?.value || 'default';
     const gallery = root.querySelector('.forge-character-gallery');
     if(!gallery) return;
@@ -2581,13 +2581,9 @@
       if(sort === 'level') return Number(b.querySelector('.forge-character-level span')?.textContent || 0)-Number(a.querySelector('.forge-character-level span')?.textContent || 0);
       return 0;
     }).forEach(card => {
-      card.hidden = !String(card.querySelector('h3')?.textContent || '').toLowerCase().includes(query);
       gallery.appendChild(card);
     });
   }
-  document.addEventListener('input', event => {
-    if(event.target.matches('[data-forge-gallery-search]')) updateForgeGallery();
-  });
   document.addEventListener('change', event => {
     if(event.target.matches('[data-forge-gallery-sort]')) updateForgeGallery();
   });
