@@ -4271,3 +4271,81 @@ main.main,
   .forge-character-level span{font-size:1.18rem}
 }
 @media(prefers-reduced-motion:reduce){.forge-character-card{transition:none}}
+
+
+/* Forge page navigation and compact card gallery: shared visual language. */
+.phase3-shell.phase3-forge-shell:has(.forge-page-frame){padding:12px;min-width:0}
+.forge-page-frame{width:100%;min-width:0;margin:0;padding:14px;box-sizing:border-box;border:1px solid #7e725e;border-radius:10px;background:rgba(4,14,20,.64)}
+.forge-page-heading{padding:15px 20px;margin-bottom:16px;border:1px solid #3b5264;border-radius:8px;background:#07161d}
+.forge-page-heading h1{margin:0;color:#f2dfb9;font-size:clamp(1.75rem,3.2vw,2.8rem)}
+.forge-page-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.forge-page-sidebar{min-width:0;padding:12px;border:1px solid #45617a;border-radius:8px;background:#071621}
+.forge-page-sidebar h2{margin:0 0 12px;font-size:1rem;color:#e7d3a8}
+.forge-page-navigation{display:grid;gap:9px}
+.forge-page-navigation button{width:100%;min-height:44px;white-space:normal;padding:9px 11px;color:#f4e6c7;text-align:center;background:linear-gradient(120deg,#132b45,#0b1724,#1d3551);border:1px solid #a88c5c;border-radius:7px;font-family:inherit;font-weight:700;cursor:pointer}
+.forge-page-navigation button.active,.forge-page-navigation button:focus-visible{border-color:#e6c67d;box-shadow:inset 0 0 0 1px #b99f61,0 0 12px #548bdb60}
+.forge-page-content{min-width:0}
+.forge-page-content .character-forge-hub{container-type:normal;min-width:0}
+.forge-page-content .character-forge-hub-head{padding:8px 0 12px}
+.forge-page-content .character-forge-hub-head h2{font-size:clamp(1.3rem,2.1vw,1.8rem)}
+.forge-page-content .forge-gallery-controls{justify-content:flex-end}
+.forge-page-content .forge-gallery-controls label{flex:0 1 200px}
+.forge-page-content .forge-character-gallery{width:100%;margin:0}
+.asteria-workspace-shell.campaign-forge-page{width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;backdrop-filter:none}
+.campaign-forge-page>.clean-header{padding:15px 20px;margin:0 0 16px}
+.campaign-forge-page>.clean-header h1{font-size:clamp(1.75rem,3.2vw,2.8rem)}
+.campaign-forge-page #clean-filters,.campaign-forge-page #workspace-tabs{display:none!important}
+.campaign-forge-page .clean-body{grid-template-columns:220px minmax(0,1fr);gap:16px;min-width:0}
+.campaign-forge-page .clean-nav{min-width:0;padding:12px}
+.campaign-forge-page .clean-nav-head{margin-bottom:10px}
+.campaign-forge-page .clean-display{min-width:0}
+.campaign-forge-page .campaign-forge-form-grid{display:block}
+.campaign-forge-page .campaign-forge-form-grid>.workspace-campaign-join-card{max-width:min(100%,670px)}
+/* Fixed card tracks avoid collapsing to dots inside auto-sized or resizable panels. */
+.forge-character-gallery,.clean-grid.forge-campaign-gallery{
+  --forge-card-width:210px;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(0,var(--forge-card-width)));
+  gap:12px;
+  justify-content:start;
+  justify-items:stretch;
+  align-items:start;
+  width:100%;
+  min-width:0;
+}
+.forge-character-gallery>.forge-character-card,.clean-grid.forge-campaign-gallery>.forge-campaign-card{
+  width:var(--forge-card-width);
+  max-width:100%;
+  min-width:0;
+  aspect-ratio:7/10;
+  height:auto;
+  margin:0;
+}
+.forge-character-card .forge-character-details h3{font-size:clamp(.83rem,1.2vw,1.05rem)}
+.forge-character-card .forge-character-details p{font-size:clamp(.67rem,.9vw,.82rem);line-height:1.2}
+.forge-character-card>.forge-character-card-body{bottom:6%;left:7%;right:6%;gap:7px}
+.forge-character-level{flex:0 0 38px;width:38px;height:49px}
+.forge-character-level span{font-size:1rem}
+.forge-card-menu{top:5%;right:6%}
+.forge-card-menu .forge-card-colour-settings{width:40px;min-width:40px;height:40px}
+.forge-card-menu-options{top:43px}
+.forge-campaign-card>.forge-character-card-body{bottom:6%;left:7%;right:6%}
+.forge-campaign-card .forge-character-details h3{margin-bottom:6px}
+.forge-campaign-card .forge-character-details p{gap:5px;margin:3px 0}
+.forge-role-shield{width:22px;height:28px;font-size:.8rem}
+@media(max-width:760px){
+  .forge-page-frame{padding:10px}
+  .forge-page-layout,.campaign-forge-page .clean-body{grid-template-columns:minmax(0,1fr)}
+  .forge-page-sidebar{position:static}
+  .forge-page-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .campaign-forge-page .clean-nav{position:static;max-height:none}
+  .campaign-forge-page .clean-nav .clean-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .campaign-forge-page .clean-nav .cat{padding:9px 6px;font-size:.77rem;min-width:0}
+  .forge-character-gallery,.clean-grid.forge-campaign-gallery{
+    --forge-card-width:220px;
+    grid-template-columns:minmax(0,1fr);
+    justify-items:center;
+  }
+  .forge-character-card .forge-character-details h3{font-size:1.02rem}
+  .forge-character-card .forge-character-details p{font-size:.8rem}
+}
