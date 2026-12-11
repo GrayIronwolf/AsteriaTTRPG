@@ -4378,3 +4378,17 @@ main.main,
 @media(max-width:1050px){.forge-character-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.forge-character-gallery{grid-template-columns:minmax(0,1fr);max-width:440px;margin-inline:auto}.forge-character-card .forge-character-details h3{font-size:clamp(1.3rem,5vw,1.8rem)}.forge-character-card .forge-character-details p{font-size:clamp(.9rem,3.5vw,1.1rem)}.forge-character-level{flex-basis:65px;width:65px;height:80px}.forge-character-level span{font-size:1.6rem}}
 @media(prefers-reduced-motion:reduce){.forge-character-card{transition:none}}
+
+
+/* Campaign Forge uses the exact same card dimensions and frame as Character Forge. */
+.forge-character-card,.forge-campaign-card{aspect-ratio:7/10;width:100%;height:auto;box-sizing:border-box}
+.forge-campaign-gallery{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:20px!important;align-items:start}
+.forge-campaign-gallery .forge-campaign-card{margin:0;max-width:none;min-width:0;padding:0!important}
+.forge-campaign-card .forge-character-card-body{bottom:14%;left:9%;right:8%}
+.forge-campaign-card .forge-character-details h3{font-size:clamp(1.15rem,2vw,1.7rem);margin-bottom:12px}
+.forge-campaign-card .forge-character-details p{font-size:clamp(.8rem,1.4vw,1rem);margin:7px 0;display:flex;align-items:center;gap:9px}
+.forge-role-shield{width:29px;height:36px;display:inline-grid;place-items:center;flex:none;clip-path:polygon(50% 0,95% 16%,90% 72%,50% 100%,10% 72%,5% 16%);border:0;color:#142538;background:linear-gradient(125deg,#f8e3aa,#b88c30,#f4c55b);font-size:1rem}
+.forge-role-player{background:linear-gradient(125deg,#f5f7f9,#778895,#d4dce4)}
+.forge-campaign-card .forge-character-open{font-family:inherit}
+@media(max-width:1050px){.forge-campaign-gallery{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:650px){.forge-campaign-gallery{grid-template-columns:minmax(0,1fr)!important;max-width:440px;margin-inline:auto}.forge-campaign-card .forge-character-details h3{font-size:clamp(1.3rem,5vw,1.8rem)}.forge-campaign-card .forge-character-details p{font-size:clamp(.9rem,3.5vw,1.1rem)}}
