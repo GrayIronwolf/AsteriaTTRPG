@@ -19,8 +19,8 @@ async function verify() {
   const privateCopy = db.doc('users/player-demo/characters/kael');
   const sheet = {id:'kael', ownerUid:'player-demo', name:'Kael',
     skills:[{name:'Archery', rankName:'Initiate', costs:{sp:2}},
-      {name:'History',rankName:'Master'}, {name:'Smithing',rankName:'Grandmaster'}],
-    skillAffinities:{History:{locked:true,value:90,rank:'Master'}},
+      {name:'Athletics',rankName:'Novice'}, {name:'History',rankName:'Master'}, {name:'Smithing',rankName:'Grandmaster'}],
+    skillAffinities:{Archery:{locked:true,value:99,rank:'Grandmaster'},History:{locked:true,value:90,rank:'Master'}},
     skillProgress:{archery:{rankName:'Initiate',target:0,techniquesByRank:{
       Initiate:{name:'Range Finder',description:'**Effects**\n- Judge distance.\n---'}
     }}}};
@@ -38,7 +38,8 @@ async function verify() {
   try {
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => {errors.push(error.message); console.error(error.stack);});
+    page.on('console', msg=>{if(msg.type()==='error')console.error(msg.text().slice(0,1800));});
     page.setDefaultTimeout(12000);
     await page.route('**/*', route => new URL(route.request().url()).origin===base ? route.continue() : route.abort());
     await page.exposeFunction('callTraining',call);
@@ -51,18 +52,29 @@ async function verify() {
         await api.saveCharacter('kael',saved);
         await api.saveCharacter('lyra',{...teacher,skills:teacher.selectedSkills});
         api.listSkillTrainers=(...args)=>window.callTraining('listSkillTrainers',args);
+        api.rollSkillAffinity=(...args)=>window.callTraining('rollSkillAffinity',args);
         api.rollSkillTraining=(...args)=>window.callTraining('rollSkillTraining',args);
         window.AsteriaReactMigration.openCharacter('demo-campaign','kael');
       },{saved,teacher});
       await page.getByRole('button',{name:'Find dashboard page'}).click();
-      await page.getByRole('button',{name:'Open Skills',exact:true}).click();
+      await page.getByRole('region',{name:'Find dashboard pages'}).getByRole('button',{name:'Open Skills',exact:true}).click();
     };
     const openSkill = name => page.getByRole('button',{name:new RegExp('^'+name+',')}).dblclick();
     const dialog=page.getByRole('dialog');
     const close=()=>dialog.getByRole('button',{name:'Close dialog'}).click();
     const self=dialog.getByRole('button',{name:'Self Training',exact:true});
     const taught=dialog.getByRole('button',{name:'Teacher Training',exact:true});
-    await openDashboard();
+    await openDashboard().catch(async error=>{console.error((await page.locator('body').innerText()).slice(-1800));throw error;});
+    await openSkill('Athletics');
+    assert.equal(await self.isDisabled(),true);
+    const roll=dialog.getByRole('button',{name:'Roll Skill Affinity (D100)'});
+    await roll.click();
+    await dialog.locator('dt').filter({hasText:'D100 Skill Affinity'}).locator('..').getByText(/^(?:100|[1-9][0-9]?)$/).waitFor();
+    const savedAffinity=(await student.get()).data().skillAffinityResults.athletics;
+    assert.deepEqual((await privateCopy.get()).data().skillAffinityResults.athletics,savedAffinity);
+    assert.equal(await dialog.getByRole('tab',{name:'Novice'}).getAttribute('data-current-rank'),'true');
+    await close(); await openDashboard(); await openSkill('Athletics');
+    assert.equal(await roll.count(),0);await close();
     for (const [width,height] of [[390,844],[768,1024],[1440,1000]]) {
       await page.setViewportSize({width,height}); await openSkill('Archery');
       await dialog.getByText(/Secondary Characteristic: Agility/).waitFor();
@@ -92,7 +104,7 @@ async function verify() {
     }
     for(const [name,reason] of [['History',/D100 Skill Affinity/],['Smithing',/Grandmaster is the highest/]]) {
       await openSkill(name); assert.ok(await self.isDisabled()); assert.ok(await taught.isDisabled());
-      await dialog.getByText(reason).waitFor(); await close();
+      await dialog.locator('.asteria-mastery-training-notice').filter({hasText:reason}).waitFor(); await close();
       assert.equal((await call('rollSkillTraining',['demo-campaign','kael',name,'self',''])).ok,false);
     }
     for (const teacherId of ['lyra','npc:tutor']) {
@@ -125,7 +137,7 @@ async function verify() {
       await page.goto(base+'/?reactFixture=1');
       await page.waitForFunction(()=>window.AsteriaReactMigration?.available && window.AsteriaFirebase?.getUser()?.uid==='player-demo');
       await page.evaluate(()=>{
-        for(const action of ['auditLegacySkillRanks','correctLegacySkillRank'])
+        for(const action of ['reconcileLegacySkillRanks','auditLegacySkillRanks','correctLegacySkillRank'])
           window.AsteriaFirebase[action]=(...args)=>window.callGMReview(action,args);
         window.AsteriaReactMigration.openGM('demo-campaign');
       });

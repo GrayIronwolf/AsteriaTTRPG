@@ -346,7 +346,7 @@ export function SkillsTab({ campaignId, character, editable, online=true, clock=
       </select></label>
       {!eligibleNewSkills.length?<p className="react-help">No eligible skills match your search.</p>:null}
     </Modal>:null}
-    {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} onClose={()=>setDetails(null)}
+    {openedSkill?<MasterySkillWindow key={openedSkill.id} skill={openedSkill} affinityContext={{campaignId,characterId:character.id,owner:online && firebaseService.currentUser()?.uid===character.ownerUid}} onClose={()=>setDetails(null)}
       onActivate={combat?.active?()=>{const option=combat.options.find(row=>row.kind==='skill'&&row.name===openedSkill.name);if(option&&combat.editable&&!combat.busy){setDetails(null);combat.select(option);}}:undefined}
       techniqueCombat={{active:combat?.active,options:combat?.options||[],unavailable:!editable||!online||!campaignId?'Technique activation requires a connected owner session.':combat?.active&&(!combat.editable||combat.busy)?'Combat activation unavailable.':'',review:option=>{if(combat?.active&&combat.editable&&!combat.busy&&!option.blocked){setDetails(null);combat.select(option);}}}}
       requestContext={!combat?.active?{campaignId,characterId:character.id,editable:editable&&online&&Boolean(campaignId)}:null}

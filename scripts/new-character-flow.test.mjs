@@ -287,21 +287,20 @@ test('a pending campaign join exception cannot hide a successful personal save',
 });
 
 
-test('M6.7: Forge saves each new skill at Novice independently of its locked D100 affinity',async()=>{
+test('Forge saves all new skills at Novice and excludes client-supplied D100 results',async()=>{
   let submitted;
   const h=forgeRuntime(async(_id,character)=>{submitted=character;return true;});
   const rolls=[15,50,90,100];
   h.draft.affinityRolls={magic:{},skills:Object.fromEntries(h.draft.skills.map((name,index)=>[name.toLowerCase(),{value:rolls[index],locked:true,affinityVersion:2}]))};
   await h.save();
   assert.ok(submitted);
-  const caps=['Initiate','Journeyman','Expert','Grandmaster'];
-  for(const [index,name] of ['Perception','Athletics','Stealth','Alchemy'].entries()){
+  for(const name of ['Perception','Athletics','Stealth','Alchemy']){
     const key=name.toLowerCase();
     assert.equal(submitted.skills[name],1);
     assert.equal(submitted.skillProgress[key].rankName,'Novice');
     assert.equal(submitted.skillProgress[key].rank,1);
-    assert.equal(submitted.affinityRolls.skills[key].value,rolls[index]);
-    assert.equal(submitted.affinityRolls.skills[key].rank,caps[index]);
+    assert.equal(submitted.affinityRolls.skills[key],undefined);
+    assert.equal(submitted.skillAffinities[key],undefined);
   }
 });
 

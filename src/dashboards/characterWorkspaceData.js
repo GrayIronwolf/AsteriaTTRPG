@@ -3,7 +3,7 @@ import { buildTalentCatalog, characterClasses, ownedTalents, talentRank as saved
 import { SKILL_RANKS, normalizeInventoryItems, slug } from '../state/liveWorkspaceModel.mjs';
 import { getMarketPrice, getMarketValue } from '../systems/items/marketPricing.mjs';
 import { magicElementImage } from '../data/magicElementSymbols.mjs';
-import { skillAffinityCap, earnedSkillRank, ownedRankTechniques } from '../state/skillProgressionModel.mjs';
+import { recordedSkillAffinity, earnedSkillRank, ownedRankTechniques } from '../state/skillProgressionModel.mjs';
 import { knownMagicElements } from '../state/characterIntegrityModel.mjs';
 
 export function list(value) {
@@ -29,10 +29,11 @@ export function selectedSkills(character = {}, catalog=universalEntries('skill')
     const entry=byName.get(slug(name));
     const resolved=earnedSkillRank(character,name);
     const {progress,rank,rankName,requiresReview}=resolved;
-    const affinitySources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills];
-    const affinityRecord=affinitySources.map(source=>source?.[slug(name)] || source?.[name]).find(Boolean);
-    let maximumRank=null, affinityNotice=requiresReview?'Earned skill rank requires GM review.':'';
-    try { maximumRank=skillAffinityCap(character,name); }
+    let affinityRecord=null, maximumRank=null, affinityNotice=requiresReview?'Earned skill rank requires GM review.':'';
+    try {
+      affinityRecord=recordedSkillAffinity(character,name);
+      if(affinityRecord)maximumRank=SKILL_RANKS.indexOf(affinityRecord.rank)+1;
+    }
     catch(error) { affinityNotice=[affinityNotice,error.message].filter(Boolean).join(' '); }
     return {
       id:entry?.id || skill.id || slug(name) || `skill-${index}`, name, rank, rankName, requiresReview,

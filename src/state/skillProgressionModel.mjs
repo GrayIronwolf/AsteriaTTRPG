@@ -22,36 +22,62 @@ export function ownedSkillRecord(character={},identity='') {
   return skillRows(character).find(row=>[row?.name,row?.title,row?.id].some(value=>value&&slug(value)===key))||null;
 }
 
+export function skillProgressKey(character,name){
+  const key=slug(name);
+  return Object.keys(character.skillProgress||{}).find(id=>slug(id)===key) ?? key;
+}
+
 // Named earned ranks take precedence. Historical numeric-only records retain
 // the established conversion; ambiguous or invalid records are never rewritten.
 export function earnedSkillRank(character={},identity=''){
   const owned=ownedSkillRecord(character,identity);
   const key=slug(owned?.name||owned?.title||identity);
-  const progress=Object.entries(character.skillProgress||{}).find(([name])=>slug(name)===key)?.[1]||{};
-  const values=[progress.rankName,owned?.rankName,progress.rank,owned?.rank];
+  const progress=character.skillProgress?.[skillProgressKey(character,key)]||{};
+  const values=[progress.rankName,owned?.rankName,progress.rank,owned?.rank,owned?.level];
   const named=values.map(value=>SKILL_RANKS.find(rank=>rank.toLowerCase()===String(value??'').trim().toLowerCase())).find(Boolean);
   const numeric=values.find(value=>value!==undefined&&value!==null&&value!=='');
   const legacy=!named&&numeric!==undefined;
   const rank=named?SKILL_RANKS.indexOf(named)+1:legacy&&Number.isInteger(Number(numeric))&&Number(numeric)>=1&&Number(numeric)<=8?skillRankFromSaved(numeric):legacy?null:1;
+  const ownedRank=skillRankFromSaved(owned?.rank??owned?.level??1,owned?.rankName);
+  const reviewed=character.skillAffinityCorrections?.some(row=>slug(row.skill)===key);
+  if(!reviewed && owned && rank>ownedRank && progress.rankName){
+    let cap;
+    try{cap=skillAffinityCap(character,owned.name||identity);}catch{cap=null;}
+    if(cap===rank)return {owned,progress,rank:null,rankName:null,modifier:null,legacy,requiresReview:true};
+  }
   return {owned,progress,rank,rankName:rank===null?null:SKILL_RANKS[rank-1],modifier:rank===null?null:rank-3,legacy,requiresReview:rank===null};
 }
-function affinityFor(character,key) {
-  const sources=[character.affinityRolls?.skills,character.character?.affinityRolls?.skills,character.skillAffinities];
-  for(const source of sources){
-    if(!source||typeof source!=='object')continue;
-    const matched=Object.entries(source).find(([name])=>slug(name)===key);
-    if(matched)return matched[1];
+// Option B applies to new digital rolls. Historical rolls retain their recorded caps.
+export function skillAffinityFromRoll(value) {
+  if (!Number.isInteger(value) || value < 1 || value > 100) throw Error('Invalid D100 result.');
+  const index = [10, 25, 45, 70, 85, 93, 98, 100].findIndex(max => value <= max);
+  return {value, rank: SKILL_RANKS[index], locked: true, affinityVersion: 2};
+}
+
+export function recordedSkillAffinity(character={}, name='') {
+  const key = slug(name);
+  const sources = [character.skillAffinityResults, character.affinityRolls?.skills,
+    character.skillAffinities, character.character?.affinityRolls?.skills, character.character?.skillAffinities];
+  let saved = null;
+  for (const source of sources) {
+    for (const [id, record] of Object.entries(source || {})) {
+      if (slug(id) !== key || !record) continue;
+      const value=record.value ?? record.roll;
+      if(!record.locked && (value == null || value === ''))continue;
+      const score = Number(value);
+      if (!record.locked || !Number.isInteger(score) || score < 1 || score > 100 ||
+          !SKILL_RANKS.includes(record.rank) || (saved && (Number(saved.value) !== score || saved.rank !== record.rank))) {
+        throw Error('Skill Affinity records require GM review.');
+      }
+      saved ||= record.value==null?{...record,value}:record;
+    }
   }
-  return null;
+  return saved;
 }
 
 export function skillAffinityCap(character={},skillName='') {
-  const affinity=affinityFor(character,slug(skillName));
-  if(!affinity?.locked||affinity.value===''||affinity.value==null)return null;
-  const rank=SKILL_RANKS.findIndex(value=>value.toLowerCase()===String(affinity.rank||'').toLowerCase());
-  // Unknown ranks must not silently turn into a Novice cap or grant advancement.
-  if(rank<0)throw new Error('Skill Affinity rank requires GM review.');
-  return rank+1;
+  const record = recordedSkillAffinity(character, skillName);
+  return record ? SKILL_RANKS.indexOf(record.rank) + 1 : null;
 }
 
 export function grantNoviceSkill(character,canonicalSkill) {
@@ -60,7 +86,7 @@ export function grantNoviceSkill(character,canonicalSkill) {
   const name=String(canonicalSkill.title||canonicalSkill.name||'').trim(),key=slug(name);
   if(!key)throw new Error('Canonical skill name is missing.');
   if(ownedSkillRecord(character,name))throw new Error('Character already knows this skill.');
-  const current=character.skillProgress?.[key];
+  const current=Object.entries(character.skillProgress||{}).find(([id])=>slug(id)===key)?.[1];
   if(current?.rank||current?.rankName)throw new Error('Existing skill progress requires GM review.');
   const entry={id:canonicalSkill.id||key,name,rank:1,rankName:'Novice'};
   character.skills=[...skillRows(character),entry];
@@ -77,14 +103,16 @@ export function advanceOwnedSkill(character,canonicalSkill,{random=Math.random}=
   const name=String(canonicalSkill.title||canonicalSkill.name||'').trim(),key=slug(name);
   const owned=ownedSkillRecord(character,name);
   if(!owned)throw new Error('Skill is not owned by this character.');
-  const progress={...(character.skillProgress?.[key]||{})};
+  const savedKey=skillProgressKey(character,name);
+  const progress={...character.skillProgress?.[savedKey]};
   if(progress.pendingTechnique?.options?.length)throw new Error('Select the previously offered technique first.');
   const resolved=earnedSkillRank(character,name);
   if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
   const rank=resolved.rank;
   if(rank>=SKILL_RANKS.length)throw new Error('Skill is already Grandmaster.');
   const cap=skillAffinityCap(character,name);
-  if(cap!==null&&rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
+  if(cap===null)throw new Error('Roll Skill Affinity before training.');
+  if(rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
   const next=rank+1,rankName=SKILL_RANKS[next-1];
   const options=rankTechniqueOptions(canonicalSkill.body||canonicalSkill.content||'',rankName);
   progress.rank=next;progress.rankName=rankName;progress.successes=0;
@@ -95,7 +123,7 @@ export function advanceOwnedSkill(character,canonicalSkill,{random=Math.random}=
     delete progress.pendingTechnique;
     progress.techniqueSelectionUnavailable=rankName;
   }
-  character.skillProgress={...(character.skillProgress||{}),[key]:progress};
+  character.skillProgress={...(character.skillProgress||{}),[savedKey]:progress};
   const source=character.skills??character.selectedSkills??[];
   const update=row=>{
     const item=typeof row==='string'?{name:row}:row;

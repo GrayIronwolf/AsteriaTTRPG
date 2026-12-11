@@ -1,3 +1,4 @@
+import {characterCheck} from '../src/state/effectsEngine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {grantSpecialisationMilestone,unclaimedSpecialisationMilestones,specialisationRewardTier} from '../src/state/specialisationRewards.mjs';
@@ -22,10 +23,12 @@ test('claim one authored talent and one characteristic bonus exactly once',()=>{
  assert.deepEqual(unclaimedSpecialisationMilestones(output.character,'Ranger'),[50,60]);
  assert.throws(()=>grantSpecialisationMilestone(output.character,{className:'Paladin',milestone:50,talentId:'paladin:sun-shield',bonusType:'characteristic',bonusKey:'strength'},talents),/already been claimed/);
 });
-test('skill bonus advances only the selected existing skill',()=>{
+test('skill bonus modifies only the selected skill check and preserves earned progression',()=>{
  const output=grantSpecialisationMilestone(base,{className:'Paladin',milestone:50,talentId:'paladin:sun-shield',bonusType:'skill',bonusKey:'Athletics'},talents);
- assert.equal(output.character.skillProgress.athletics.rank,3);
- assert.equal(output.character.skills[0].rank,3);
+ assert.deepEqual(output.character.skills,base.skills);
+ assert.deepEqual(output.character.skillProgress,base.skillProgress);
+ assert.equal(characterCheck(output.character,'skills.athletics').value,1);
+ assert.equal(characterCheck(output.character,'skills.archery').value,0);
 });
 test('reject early, off-class, wrong specialisation and incorrect-tier claims',()=>{
  const claim={className:'Paladin',milestone:50,talentId:'paladin:sun-shield',bonusType:'skill',bonusKey:'Athletics'};

@@ -35,12 +35,16 @@ export async function executeAction(db,uid,data,serverTimestamp) {
   if(data.action==='repairCampaignCharacterLink') return repairCharacterLink(db,uid,data,serverTimestamp);
   const {action,requestId}=data;
   const args=data.args.map(value=>value===null?undefined:value);
+  if(action==='rollSkillAffinity'){
+    const {rollCharacterAffinity}=await import('./skillAffinityRoll.mjs');
+    return rollCharacterAffinity(db,uid,args,requestId,catalog,serverTimestamp);
+  }
   const campaignId=args[0];
   const segment=value=>{if(!id(value))throw new Error('Invalid document identifier.');return value;};
   const pathFor=(base,parts)=>[...(base===db?[]:[base.path]),...parts.map(segment)].join('/');
   const doc=(base,...parts)=>parts.length?db.doc(pathFor(base,parts)):base.doc();
   const collection=(base,...parts)=>db.collection(pathFor(base,parts));
-  const wrapSnapshot=snapshot=>({id:snapshot.id,exists:()=>snapshot.exists,data:()=>snapshot.data()});
+  const wrapSnapshot=snapshot=>({ref:snapshot.ref,id:snapshot.id,exists:()=>snapshot.exists,data:()=>snapshot.data()});
   const runTransaction=(_db,callback)=>db.runTransaction(async transaction=>{
     const campaignRef=db.doc(`campaigns/${campaignId}`);
     const characterRef=db.doc(`campaigns/${campaignId}/characters/${args[1]}`);

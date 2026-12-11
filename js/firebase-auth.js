@@ -2049,9 +2049,11 @@ const firebasePublicApi = {
   refreshCharacterTalents: (...args) => callTrustedAction('refreshCharacterTalents', args),
   recordSkillSuccess: (...args) => callTrustedAction('recordSkillSuccess', args),
   chooseSkillTechnique: (...args) => callTrustedAction('chooseSkillTechnique', args),
+  rollSkillAffinity: (...args) => callTrustedAction('rollSkillAffinity', args),
   rollSkillTraining: (...args) => callTrustedAction('rollSkillTraining', args),
   requestNewSkill: (...args) => callTrustedAction('requestNewSkill', args),
   reviewNewSkill: (...args) => callTrustedAction('reviewNewSkill', args),
+  reconcileLegacySkillRanks: (...args) => callTrustedAction('reconcileLegacySkillRanks', args),
   auditLegacySkillRanks: (...args) => callTrustedAction('auditLegacySkillRanks', args),
   correctLegacySkillRank: (...args) => callTrustedAction('correctLegacySkillRank', args),
   grantNewSkill: (...args) => callTrustedAction('grantNewSkill', args),
@@ -2478,6 +2480,7 @@ const firebasePublicApi = {
     const uid=currentUser.uid;
     try{
       const clean = JSON.parse(JSON.stringify(character));
+      delete clean.skillAffinityResults;
       const privateRef = doc(db, 'users', uid, 'characters', id);
       const profileRef = doc(db, 'users', uid);
       const writeCharacter = writer => {
@@ -2490,6 +2493,14 @@ const firebasePublicApi = {
           const saved = await transaction.get(privateRef);
           if(saved.exists() && Number(saved.data().coreRevision || 0) !== options.expectedCoreRevision)
             throw new Error('Character progression changed. Reload the character before saving this edit.');
+          if(saved.exists()){
+            const prior=saved.data();
+            for(const [next,old] of [[clean,prior],[clean.character,prior.character]]){
+              if(!next || typeof next!=='object')continue;
+              if(next.affinityRolls)next.affinityRolls.skills=old?.affinityRolls?.skills||{};
+              if(next.skillAffinities)next.skillAffinities=old?.skillAffinities||{};
+            }
+          }
           writeCharacter(transaction);
         });
       } else {

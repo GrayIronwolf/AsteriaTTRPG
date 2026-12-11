@@ -557,6 +557,8 @@ export function installDevFixtures() {
       });
       return chosen?{ok:true,technique:chosen}:{ok:false,error:'Invalid choice.'};
     },
+    rollSkillAffinity: async ()=>({ok:false,error:'Affinity rolls require the live server.'}),
+    reconcileLegacySkillRanks: async ()=>({ok:false,error:'Rank reconciliation requires the live server.'}),
     rollSkillTraining: async ()=>({ok:false,error:'Training rolls require the live server.'}),
     recordSkillSuccess: async (_campaignId,characterId,skill) => {
       let progress;updateCharacter(characterId,next=>{const key=slug(skill.name);progress=nextSkillProgress(next.skillProgress?.[key]||{name:skill.name,rank:skill.rank||skill.rankName,successes:skill.successes});next.skillProgress={...(next.skillProgress||{}),[key]:progress};return next;});return {ok:true,progress};

@@ -3730,3 +3730,45 @@ test('GM legacy rank review is read-only and corrections are atomic, authorised 
   }
   assert.deepEqual((await audit()).findings,[]);
 });
+
+test('skill affinity transaction serializes personal and campaign rolls without granting rank',async()=>{
+  const shared=db.doc('campaigns/c/characters/a'),privateRef=db.doc('users/alice/characters/a');
+  const progress={rank:1,rankName:'Novice',successes:0,training:null,techniquesByRank:{}};
+  for(const ref of [shared,privateRef])await ref.update({skills:{Athletics:1},skillProgress:{athletics:progress}});
+  await privateRef.update({campaignCharacterIds:{c:'a'},linkedCampaignIds:['c']});
+  for(const mode of ['self','teacher']){
+    const result=await action('alice','rollSkillTraining',['c','a','Athletics',mode,'b']);
+    assert.equal(result.ok,false);assert.match(result.error,/Affinity/);
+  }
+  const attempt=(cid,id,personal)=>action('alice','rollSkillAffinity',[cid,id,'Athletics',personal]);
+  const [first,second]=await Promise.all([attempt('personal','a',true),attempt('c','a',false)]);
+  assert.deepEqual(first.affinity,second.affinity);
+  assert.ok(first.affinity.value>=1 && first.affinity.value<=100);
+  await assert.rejects(action('bob','rollSkillAffinity',['c','a','Athletics',false]),/owner/);
+  const replay=await attempt('c','a',false);assert.deepEqual(replay.affinity,first.affinity);
+  const ownerDB=env.authenticatedContext('alice').firestore();
+  await assertFails(updateDoc(doc(ownerDB,'users/alice/characters/a'),{'skillAffinityResults.athletics.value':100}));
+  await assertFails(updateDoc(doc(ownerDB,'users/alice/characters/a'),{'skillAffinities.athletics':{value:100,rank:'Grandmaster',locked:true}}));
+  for(const ref of [shared,privateRef]){
+    const c=(await ref.get()).data();assert.deepEqual(c.skillProgress.athletics,progress);
+    assert.deepEqual(c.skillAffinityResults.athletics,first.affinity);
+  }
+});
+
+test('automatic skill repair restores independently recorded training, then a repeat is a no-op',async()=>{
+  const shared=db.doc('campaigns/c/characters/a'),personal=db.doc('users/alice/characters/a');
+  const common={skills:{Alchemy:1},character:{skills:['Alchemy']},affinityRolls:{skills:{alchemy:{value:99,rank:'Grandmaster',locked:true}}}};
+  const stale={name:'Alchemy',rank:7,rankName:'Grandmaster',target:0,successes:0,updatedAt:''};
+  const intact={rank:1,rankName:'Novice',successes:0,target:3,training:{mode:'self',currentRank:'Novice',attempts:2,successes:1},techniquesByRank:{},pendingTechnique:null};
+  await shared.update({...common,skillProgress:{alchemy:stale}});
+  await personal.update({...common,skillProgress:{alchemy:intact}});
+  const repair=()=>action('alice','reconcileLegacySkillRanks',['c','a']);
+  assert.equal((await repair()).correction.rankName,'Novice');
+  assert.equal((await repair()).correction,null);
+  for(const ref of [shared,personal]){
+    const saved=(await ref.get()).data();
+    assert.deepEqual(saved.skillProgress.alchemy,intact);
+    assert.deepEqual(saved.affinityRolls,common.affinityRolls);
+    assert.equal(saved.skillAffinityCorrections.length,1);
+  }
+});

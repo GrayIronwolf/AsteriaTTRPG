@@ -1049,8 +1049,7 @@
   }
 
   function affinityRollsComplete(d = draft()){
-    const items = selectedAffinityItems(d);
-    if(!items.length) return false;
+    const items = selectedAffinityItems(d).filter(item => item.kind === 'magic');
     const rolls = normalizeAffinityRolls(d.affinityRolls, d);
     return items.every(item => {
       const record = rolls[item.kind]?.[item.key];
@@ -1945,7 +1944,7 @@
           ${visibleSkills.map(skill => {
             const name = skill.title || skill.name;
             const selected = d.skills.includes(name);
-            return `<article class="phase3-pick-card ${selected ? 'selected' : ''}" data-phase3-skill="${esc(name)}"><span>${esc(selected ? 'Selected' : (skill.category || 'Skill'))}</span><h3>${esc(name)}</h3><p>${esc(skill.summary || 'Rank starts at Novice unless modified by race, class, or origin.')}</p></article>`;
+            return `<article class="phase3-pick-card ${selected ? 'selected' : ''}" data-phase3-skill="${esc(name)}"><span>${esc(selected ? 'Selected' : (skill.category || 'Skill'))}</span><h3>${esc(name)}</h3><p>${esc(skill.summary || 'New skills start at Novice.')}</p></article>`;
           }).join('') || '<p class="muted smallnote">No skills match the current search and category.</p>'}
         </div>
         <p class="muted smallnote">Selected: ${d.skills.length}/4. Exactly 4 skills are required before saving.</p>
@@ -1987,19 +1986,19 @@
     const items = selectedAffinityItems(d);
     const rolls = normalizeAffinityRolls(d.affinityRolls, d);
     const magicItems = items.filter(item => item.kind === 'magic');
-    const skillItems = items.filter(item => item.kind === 'skills');
+
     return `
       <section class="phase3-card phase3-affinity-rolls">
         <div class="phase3-panel-head">
           <div>
             <h2>Affinity Rolls</h2>
-            <p>Enter each D100 affinity roll for selected magic elements and starting skills, then lock the result.</p>
+            <p>Enter and lock each selected magic element’s D100 roll.</p>
           </div>
-          <span>${items.filter(item => rolls[item.kind]?.[item.key]?.locked).length}/${items.length} locked</span>
+          <span>${magicItems.filter(item => rolls.magic?.[item.key]?.locked).length}/${magicItems.length} magic rolls locked</span>
         </div>
         ${!items.length ? '<article class="phase3-race-rule-card"><h3>Choose Magic and Skills First</h3><p>Affinity roll cards appear here after magic access and starting skills are selected.</p></article>' : ''}
         ${renderAffinityRollGroup('Magic Elements', magicItems, rolls)}
-        ${renderAffinityRollGroup('Starting Skills', skillItems, rolls)}
+        <p>Starting skills begin at Novice. Open a learned skill on your character sheet to roll its D100 affinity.</p>
         <article class="phase3-affinity-reference">
           <h3>Skill Affinity Rank Reference</h3>
           <table>
@@ -2874,7 +2873,7 @@
     if(!affinityRollsComplete(d)){
       activeTab = 'Affinity Rolls';
       saveState('forge-affinity-required');
-      window.toast?.('Enter and lock affinity rolls for selected magic and skills before saving.');
+      window.toast?.('Enter and lock affinity rolls for selected magic elements before saving.');
       render();
       return;
     }
@@ -2910,6 +2909,7 @@
       : Object.entries(oldSkillSource);
     const savedSkills = Object.fromEntries(oldSkillRows.filter(([skill]) => typeof skill === 'string' && skill.trim()));
     const savedSkillProgress = Object.assign({}, existingCharacter?.skillProgress || {});
+    affinityRolls.skills = {};
     const historicalRolls = Object.assign({}, existingCharacter?.skillAffinities, existingCharacter?.character?.affinityRolls?.skills, existingCharacter?.affinityRolls?.skills);
     for(const [name, record] of Object.entries(historicalRolls)){
       const key = slug(name);
@@ -3065,6 +3065,7 @@
       racialTraitsMarkdown:racialInfo.traitsMarkdown,
       racialMovement:racialInfo.movementMarkdown || racialInfo.movement,
       racialBonuses:racialInfo.bonusesMarkdown,
+      ...(existingCharacter?.skillAffinityResults ? {skillAffinityResults:existingCharacter.skillAffinityResults} : {}),
       skills:savedSkills,
       skillProgress:savedSkillProgress,
       affinityRolls,

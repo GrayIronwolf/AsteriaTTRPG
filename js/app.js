@@ -2580,6 +2580,7 @@ function savedLegacySkillRank(value,namedRank){
 }
 function skillAffinityRecord(character,name){
   const key=skillSlug(name);
+  if(character?.skillAffinityResults?.[key])return character.skillAffinityResults[key];
   const records=character?.skillAffinities||character?.affinityRolls?.skills||character?.character?.skillAffinities||{};
   return records[key]||Object.values(records).find(record=>skillSlug(record?.title||record?.name)===key)||null;
 }
@@ -2665,13 +2666,25 @@ window.openDashboardSkillTechniques=function(name){
   if(!skill)return;
   const progress=ensureSkillProgress(character,skill);
   const techniques=skillTechniqueMarkdown(skill.entry,skillRankName(progress.rank));
+  const affinity=skillAffinityRecord(character,skill.name);
+  const canRoll=!affinity?.locked && window.AsteriaFirebase?.getUser?.()?.uid===character.ownerUid;
   openAsteriaInfoModal({
     eyebrow:`${skillRankName(progress.rank)} Skill Techniques`,
     title:skill.name,
     subtitle:skill.category,
-    body:`<p>${escapeHtml(skill.summary)}</p>${typeof mdToHtml==='function'?mdToHtml(techniques):`<p>${escapeHtml(techniques)}</p>`}`,
+    body:`<dl><dt>Current Skill Rank</dt><dd>${escapeHtml(skillRankName(progress.rank))}</dd><dt>D100 Skill Affinity</dt><dd>${affinity?.locked?escapeHtml(affinity.value):'Unrolled'}</dd><dt>Maximum Achievable Rank</dt><dd>${affinity?.locked?escapeHtml(affinity.rank):'Undetermined'}</dd><dt>Training Progress</dt><dd>${progress.successes} successes</dd></dl>${canRoll?'<button id="personalSkillAffinityRoll" type="button">Roll Skill Affinity (D100)</button>':''}<p>${escapeHtml(skill.summary)}</p>${typeof mdToHtml==='function'?mdToHtml(techniques):`<p>${escapeHtml(techniques)}</p>`}`,
     meta:`<span class="item-chip">${escapeHtml(skillRankName(progress.rank))}</span><span class="item-chip">${progress.target?`${progress.successes}/${progress.target} successes`:'Maximum rank'}</span>`
   });
+  const button=document.getElementById('personalSkillAffinityRoll');
+  if(button)button.onclick=async()=>{
+    button.disabled=true;
+    try{
+      const result=await window.AsteriaFirebase.rollSkillAffinity('personal',character.sourceCharacterId||id,skill.name,true);
+      if(!result?.ok)throw Error(result?.error||'Affinity could not be saved.');
+      character.skillAffinityResults={...character.skillAffinityResults,[skillSlug(skill.name)]:result.affinity};
+      if(button.isConnected && currentPlayerId?.()===id)window.openDashboardSkillTechniques(name);
+    }catch(error){button.disabled=false;toast?.(error.message);}
+  };
 };
 function playerRecoveryAction(kind){
   const id=currentPlayerId?.();
