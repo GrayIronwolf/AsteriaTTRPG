@@ -4197,10 +4197,31 @@ main.main,
 .forge-gallery-controls{display:flex;flex-wrap:wrap;gap:12px}
 .forge-gallery-controls label{display:grid;gap:5px;flex:1 1 170px;min-width:0;font-size:.85rem;color:#e8d9b8}
 .forge-gallery-controls input,.forge-gallery-controls select{width:100%;min-width:0;min-height:42px;padding:10px;border:1px solid #726044;border-radius:6px;background:#07131d;color:#f6e8ca}
+/* Responsive to the actual gallery width, including resizable desktop panels.
+   The same width token is inherited by BOTH character and campaign cards. */
 .forge-character-gallery,
-.clean-grid.forge-campaign-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start;min-width:0}
-.clean-grid.forge-campaign-gallery{container-type:inline-size}
-.forge-character-gallery>.forge-character-card,.clean-grid.forge-campaign-gallery>.forge-campaign-card{width:100%;height:auto;max-width:none;min-width:0;min-height:0;margin:0;padding:0;box-sizing:border-box;aspect-ratio:7/10}
+.clean-grid.forge-campaign-gallery{
+  --forge-card-width:272px;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--forge-card-width)),1fr));
+  gap:18px;
+  align-items:start;
+  justify-items:center;
+  min-width:0;
+}
+.forge-character-gallery>.forge-character-card,
+.clean-grid.forge-campaign-gallery>.forge-campaign-card{
+  width:min(100%,var(--forge-card-width));
+  max-width:var(--forge-card-width);
+  min-width:0;
+  min-height:0;
+  height:auto;
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  aspect-ratio:7/10;
+}
+.clean-grid.forge-campaign-gallery>.forge-gallery-empty{grid-column:1/-1;width:100%}
 .forge-character-card{position:relative;isolation:isolate;display:block;overflow:hidden;box-sizing:border-box;aspect-ratio:7/10;border:3px solid #a69a83;border-radius:12px;clip-path:polygon(5% 0,95% 0,100% 4%,100% 96%,95% 100%,5% 100%,0 96%,0 4%);background:#07121c;box-shadow:inset 0 0 0 2px #aa844b,0 12px 28px #0009;transition:transform .18s ease,box-shadow .18s ease}
 .forge-character-card::before{content:"";position:absolute;inset:7px;z-index:2;pointer-events:none;border:1px solid color-mix(in srgb,var(--character-card-colour,#79bce9) 55%,#c8a66c);clip-path:polygon(5% 0,95% 0,100% 4%,100% 96%,95% 100%,5% 100%,0 96%,0 4%)}
 .forge-character-card:hover,.forge-character-card.selected,.forge-character-card:focus-visible{transform:translateY(-2px);border-color:var(--character-card-colour,#79bce9);box-shadow:0 0 18px color-mix(in srgb,var(--character-card-colour,#79bce9) 25%,transparent),0 15px 28px #000a}
@@ -4231,7 +4252,22 @@ main.main,
 .forge-campaign-card .forge-character-details p{margin:7px 0;display:flex;align-items:center;gap:9px}
 .forge-role-shield{width:29px;height:36px;display:inline-grid;place-items:center;flex:none;clip-path:polygon(50% 0,95% 16%,90% 72%,50% 100%,10% 72%,5% 16%);color:#142538;background:linear-gradient(125deg,#f8e3aa,#b88c30,#f4c55b);font-size:1rem}
 .forge-role-player{background:linear-gradient(125deg,#f5f7f9,#778895,#d4dce4)}
-@media(max-width:1050px){.forge-character-gallery,.clean-grid.forge-campaign-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:650px){.forge-character-gallery,.clean-grid.forge-campaign-gallery{grid-template-columns:minmax(0,1fr);max-width:440px;margin-inline:auto}.forge-character-card .forge-character-details h3{font-size:clamp(1.3rem,5vw,1.8rem)}.forge-character-card .forge-character-details p{font-size:clamp(.9rem,3.5vw,1.1rem)}.forge-character-level{flex-basis:65px;width:65px;height:80px}.forge-character-level span{font-size:1.6rem}}
-@container(max-width:650px){.forge-character-gallery{grid-template-columns:minmax(0,1fr);max-width:440px;margin-inline:auto}}
+/* One centred portrait per phone row; desktop uses the available panel width
+   rather than hard-coded 2/3-column breakpoints. */
+@media(max-width:650px){
+  .forge-character-gallery,
+  .clean-grid.forge-campaign-gallery{
+    --forge-card-width:248px;
+    grid-template-columns:minmax(0,1fr);
+    width:100%;
+    max-width:none;
+    gap:14px;
+    margin-inline:auto;
+  }
+  .forge-character-card>.forge-character-card-body{gap:8px}
+  .forge-character-card .forge-character-details h3{font-size:clamp(1.12rem,4vw,1.35rem)}
+  .forge-character-card .forge-character-details p{font-size:clamp(.82rem,2.9vw,.95rem)}
+  .forge-character-level{flex-basis:44px;width:44px;height:56px}
+  .forge-character-level span{font-size:1.18rem}
+}
 @media(prefers-reduced-motion:reduce){.forge-character-card{transition:none}}
