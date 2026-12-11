@@ -33,6 +33,7 @@
   let currentSection = 'Items';
 
   let activeWorkspaceTab = '';
+  let campaignForgeSection = 'gallery';
   let currentDashboardMode = 'dashboard';
   let campaignLookupState = null;
   let campaignLookupSequence = 0;
@@ -306,9 +307,11 @@
   function renderAuthFilters() {
     const box = shell().querySelector('#clean-filters');
     if (!box) return;
+    // Campaign Forge has its own sidebar and no search/workspace/sort toolbar.
+    box.hidden = currentDashboardMode === 'campaigns';
+    if (currentDashboardMode === 'campaigns') { box.replaceChildren(); return; }
     const labels = {
       dashboard:'Search dashboard...',
-      campaigns:'Search campaigns...',
       settings:'Search settings...',
       notifications:'Search notifications...'
     };
@@ -325,6 +328,8 @@
   function renderAuthTabs() {
     const tabs = shell().querySelector('#workspace-tabs');
     if (!tabs) return;
+    tabs.hidden = currentDashboardMode === 'campaigns';
+    if (currentDashboardMode === 'campaigns') { tabs.replaceChildren(); return; }
     if (!authTabs().includes(activeWorkspaceTab)) activeWorkspaceTab = authFirstTab();
     tabs.innerHTML = authTabs().map(tab => `
       <button type="button" class="${tab === activeWorkspaceTab ? 'active' : ''}" data-auth-workspace-tab="${escapeHtml(tab)}">
@@ -344,32 +349,38 @@
     const element = shell();
     const buttons = element.querySelector('.clean-buttons');
     const config = authMode();
+    element.classList.toggle('campaign-forge-page', currentDashboardMode === 'campaigns');
     element.querySelector('#clean-title').textContent = config.title;
     const intro = element.querySelector('#clean-intro');
     if (intro) intro.textContent = config.intro;
-    element.querySelector('#clean-nav-title').textContent = 'Account Workspace';
-    element.querySelector('.clean-breadcrumb').textContent = `Signed-in Workspace / ${config.label}`;
     const back = element.querySelector('.clean-back');
     back.disabled = false;
     back.textContent = 'Dashboard';
     back.onclick = () => openDashboard('dashboard');
     buttons.innerHTML = '';
     if(currentDashboardMode === 'campaigns'){
+      element.querySelector('#clean-nav-title').textContent = 'Campaign Forge';
+      element.querySelector('.clean-breadcrumb').textContent = 'Campaign sections';
       const sections=[
-        {label:'Forge A Campaign',action:openCampaignCreateForm},
-        {label:'My Campaigns',action:()=>openDashboard('campaigns')},
-        {label:'Join A Campaign',action:openCampaignJoinForm}
+        {id:'create',label:'Forge A Campaign'},
+        {id:'gallery',label:'My Campaigns'},
+        {id:'join',label:'Join A Campaign'}
       ];
       sections.forEach(section=>{
-        const button=document.createElement('button');button.type='button';
-        button.className='cat';
-        const span=document.createElement('span');span.className='clean-left';
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='cat' + (campaignForgeSection===section.id ? ' active' : '');
+        button.setAttribute('aria-current',campaignForgeSection===section.id ? 'page' : 'false');
+        const span=document.createElement('span');
+        span.className='clean-left';
         const name=document.createElement('span');name.textContent=section.label;
         span.append(name);button.append(span);
-        button.onclick=()=>section.action();
+        button.onclick=()=>openCampaignForgeSection(section.id);
         buttons.append(button);
       });
     }else{
+      element.querySelector('#clean-nav-title').textContent = 'Account Workspace';
+      element.querySelector('.clean-breadcrumb').textContent = `Signed-in Workspace / ${config.label}`;
       authWorkspaceModes.forEach(mode => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -379,6 +390,15 @@
         buttons.appendChild(button);
       });
     }
+  }
+
+  function openCampaignForgeSection(section = 'gallery') {
+    campaignForgeSection = ['gallery','create','join'].includes(section) ? section : 'gallery';
+    renderAuthNav();
+    renderAuthDisplay();
+    byId('clean-grid')?.scrollIntoView?.({block:'nearest'});
+    if(campaignForgeSection === 'join') byId('workspaceJoinCampaignCode')?.focus?.({preventScroll:true});
+    return true;
   }
 
   function syncAuthNavState() {
@@ -544,10 +564,15 @@
             <p class="forge-campaign-role"><span class="forge-role-shield ${gm ? 'forge-role-gm' : 'forge-role-player'}" aria-hidden="true">◆</span> ${gm ? 'GM Campaign' : 'Player Campaign'}</p>
           </div>
         </div>
-        <button type="button" class="forge-character-open">Open Campaign</button>
+
       `;
       const open = () => openCampaignGMDashboard(campaign);
-      card.querySelector('.forge-character-open').addEventListener('click', event => {event.stopPropagation();open();});
+      card.addEventListener('click', event => {
+        if(event.target.closest('.forge-card-menu,button,input,select,summary')) return;
+        // Mobile cards open by tapping the artwork; desktop retains double-click.
+        if(window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches) open();
+        else card.classList.toggle('selected');
+      });
       card.addEventListener('dblclick', event => {
         if (!event.target.closest('button,summary,.forge-card-menu')) open();
       });
@@ -761,17 +786,12 @@
   // Direct navigation used by the global Campaign Forge cards.
   // Keep existing account, GM and UCN permissions enforced by their owners.
   function openCampaignCreateForm() {
-    if (!openDashboard('campaigns')) return false;
-    openCreateCampaignForm();
-    byId('clean-grid')?.scrollIntoView?.({block:'start'});
-    return true;
+    if (currentDashboardMode !== 'campaigns' && !openDashboard('campaigns')) return false;
+    return openCampaignForgeSection('create');
   }
   function openCampaignJoinForm() {
-    if (!openDashboard('campaigns')) return false;
-    const input = byId('workspaceJoinCampaignCode');
-    input?.scrollIntoView?.({block:'center'});
-    input?.focus?.({preventScroll:true});
-    return Boolean(input);
+    if (currentDashboardMode !== 'campaigns' && !openDashboard('campaigns')) return false;
+    return openCampaignForgeSection('join');
   }
 
   function campaignIndex(campaign) {
@@ -2502,9 +2522,16 @@
     const grid = element.querySelector('#clean-grid');
     const status = element.querySelector('#clean-status');
     const count = element.querySelector('#clean-count');
-    grid.innerHTML = activeWorkspaceTab === authFirstTab() ? '' : `<div class="workspace-tab-context"><b>${escapeHtml(activeWorkspaceTab)}</b><span>${escapeHtml('This tab uses the same workspace display window and swaps the account data shown inside it.')}</span></div>`;
+    grid.classList.toggle('forge-campaign-gallery', currentDashboardMode === 'campaigns' && campaignForgeSection === 'gallery');
+    grid.classList.toggle('campaign-forge-form-grid', currentDashboardMode === 'campaigns' && campaignForgeSection !== 'gallery');
+    grid.innerHTML = activeWorkspaceTab === authFirstTab() ? `<div class="workspace-tab-context"><b>${escapeHtml(activeWorkspaceTab)}</b><span>${escapeHtml('This tab uses the same workspace display window and swaps the account data shown inside it.')}</span></div>`;
     if (currentDashboardMode === 'dashboard') renderOverviewCards(grid);
-    if (currentDashboardMode === 'campaigns') renderCampaignCards(grid);
+    if (currentDashboardMode === 'campaigns') {
+      grid.replaceChildren();
+      if (campaignForgeSection === 'gallery') renderCampaignCards(grid);
+      if (campaignForgeSection === 'create') renderCreateCampaignForm(grid);
+      if (campaignForgeSection === 'join') grid.appendChild(renderJoinCampaignCard());
+    }
     if (currentDashboardMode === 'settings') renderSettingsPanel(grid);
     if(currentDashboardMode==='notifications'){
       if(window.AsteriaFeatureFlags?.friendNotificationsEnabled===true &&
@@ -2534,9 +2561,9 @@
         grid.appendChild(message);
       }
     }else window.AsteriaCampaignNotificationsUI?.render?.(grid);
-    status.textContent = `${authMode().label} / ${activeWorkspaceTab}`;
+    status.textContent = currentDashboardMode === 'campaigns' ? ({gallery:'My Campaigns',create:'Forge A Campaign',join:'Join A Campaign'}[campaignForgeSection]) : `${authMode().label} / ${activeWorkspaceTab}`;
     count.textContent = currentDashboardMode === 'campaigns'
-      ? `${accountCampaigns().length} campaigns`
+      ? (campaignForgeSection === 'gallery' ? `${accountCampaigns().length} campaigns` : '')
       : currentDashboardMode === 'characters'
         ? `${ownedCharacters().length} characters`
         : 'Account workspace';
@@ -2553,6 +2580,7 @@
     currentDashboardMode = authWorkspaceModes.some(item => item.id === mode) ? mode : 'dashboard';
     currentSection = 'Dashboard';
     activeWorkspaceTab = authFirstTab(currentDashboardMode);
+    if (currentDashboardMode === 'campaigns') campaignForgeSection = 'gallery';
     shell();
     renderAuthFilters();
     renderAuthTabs();
