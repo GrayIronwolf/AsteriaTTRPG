@@ -559,14 +559,22 @@ test('47. Settings and mobile navigation both trap focus and restore the trigger
   assert.match(html, /id="asteriaLiveRegion"/);
 });
 
-test('48. Site-wide compendium and Forge galleries share responsive six-column primitives', () => {
-  const styles = read('css/asteria-modern-ui.css');
-  ['.codex-card-grid','.race-card-grid','.clean-card-grid','.phase3-forge-card-grid','.forge-character-gallery'].forEach(selector => assert.match(styles, new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))));
-  assert.match(styles, /repeat\(6, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /@media \(max-width: 900px\)/);
-  assert.match(styles, /@media \(max-width: 560px\)/);
+test('48. Compendium grids keep responsive primitives while Forge galleries use shared portrait cards', () => {
+  const modern = read('css/asteria-modern-ui.css');
+  const forge = read('css/styles.css');
+  for (const selector of ['.codex-card-grid','.race-card-grid','.clean-card-grid','.phase3-forge-card-grid']) {
+    assert.ok(modern.includes(selector), `Missing compendium grid: ${selector}`);
+  }
+  assert.match(modern, /repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(modern, /@media \(max-width: 900px\)/);
+  assert.match(modern, /@media \(max-width: 560px\)/);
+  assert.doesNotMatch(modern, /\.forge-character-(gallery|card|image)/,
+    'Generic responsive compendium CSS must not override the Forge card system');
+  assert.match(forge, /Authoritative Forge gallery styles/);
+  assert.match(forge, /\.forge-character-gallery,\s*\.clean-grid\.forge-campaign-gallery\{display:grid;/);
+  assert.match(forge, /\.forge-character-gallery>\.forge-character-card,\.clean-grid\.forge-campaign-gallery>\.forge-campaign-card\{[^}]*aspect-ratio:7\/10/);
+  assert.match(forge, /@media\(max-width:650px\)\{\.forge-character-gallery,\.clean-grid\.forge-campaign-gallery\{grid-template-columns:minmax\(0,1fr\)/);
 });
-
 test('49. Removed fallback and theme polling no longer compete with the official shell', () => {
   const html = read('index.html');
   const theme = read('js/asteria-ui-theme-system.js');
