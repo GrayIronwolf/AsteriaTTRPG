@@ -572,7 +572,7 @@ test('48. Compendium grids keep responsive primitives while Forge galleries use 
     'Generic responsive compendium CSS must not override the Forge card system');
   assert.match(forge, /Authoritative Forge gallery styles/);
   assert.match(forge, /\.forge-character-gallery,\s*\.clean-grid\.forge-campaign-gallery\{\s*--forge-card-width:272px;/);
-  assert.match(forge, /\.forge-character-gallery>\.forge-character-card,\.clean-grid\.forge-campaign-gallery>\.forge-campaign-card\{[^}]*aspect-ratio:7\/10/);
+  assert.match(forge, /\.forge-character-gallery>\.forge-character-card,\s*\.clean-grid\.forge-campaign-gallery>\.forge-campaign-card\s*\{[^}]*aspect-ratio:7\/10/);
   assert.match(forge, /@media\(max-width:650px\)\{[\s\S]*?--forge-card-width:248px;[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
 });
 test('49. Removed fallback and theme polling no longer compete with the official shell', () => {
