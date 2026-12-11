@@ -350,7 +350,7 @@ check('Forge card styles load last, after site themes',
   !stylesCss.includes('Authoritative Forge gallery styles') &&
   forgeCss.includes('Authoritative Forge gallery styles'));
 check('Generic modern UI no longer overrides Forge card layout',
-  !/\\.forge-character-(gallery|card|image)/.test(modernUiCss));
+  !/\.forge-character-(gallery|card|image)/.test(modernUiCss));
 check('Forge galleries use reliable identical 7:10 card dimensions',
   forgeCss.includes('aspect-ratio:7/10') &&
   forgeCss.includes('--forge-card-width:210px') &&
