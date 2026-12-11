@@ -3772,3 +3772,45 @@ test('automatic skill repair restores independently recorded training, then a re
     assert.equal(saved.skillAffinityCorrections.length,1);
   }
 });
+
+test('Grandmaster affinity follows seven verified training advances on both character sheets',async t=>{
+  const {rollCharacterAffinity}=await import('../functions/skillAffinityRoll.mjs');
+  const {catalog}=await import('../functions/handler.mjs');
+  const {earnedSkillRank,ownedRankTechniques}=await import('../src/state/skillProgressionModel.mjs');
+  const {SKILL_RANKS}=await import('../src/state/liveWorkspaceModel.mjs');
+  const shared=db.doc('campaigns/c/characters/a'),personal=db.doc('users/alice/characters/a');
+  const grant=await action('gm','grantNewSkill',['c','a','Archery']);
+  assert.equal(grant.ok,true,grant.error);
+  const rolled=await rollCharacterAffinity(db,'alice',['c','a','Archery',false],crypto.randomUUID(),
+    catalog,()=>FieldValue.serverTimestamp(),sides=>{assert.equal(sides,100);return 100;});
+  assert.equal(rolled.affinity.rank,'Grandmaster');
+  assert.equal(earnedSkillRank((await shared.get()).data(),'Archery').modifier,-2);
+  await db.doc('campaigns/c/characters/b').update({skills:[{name:'Archery',rankName:'Grandmaster'}]});
+  t.mock.method(Math,'random',()=>0.96);
+  for(let index=1;index<SKILL_RANKS.length;index++){
+    const mode=index%2?'self':'teacher';
+    for(let count=1;count<=3;count++){
+      const attempt=await action('alice','rollSkillTraining',['c','a','Archery',mode,mode==='teacher'?'b':'']);
+      assert.equal(attempt.ok,true,attempt.error);
+      assert.equal(attempt.training.completed,count===3);
+      assert.equal(attempt.progress.rankName,SKILL_RANKS[count===3?index:index-1]);
+    }
+    const [campaign,owner]=await Promise.all([shared.get(),personal.get()]);
+    const current=earnedSkillRank(campaign.data(),'Archery');
+    assert.equal(current.modifier,index-2);
+    assert.deepEqual(current,earnedSkillRank(owner.data(),'Archery'));
+    const offer=current.progress.pendingTechnique;
+    if(offer){
+      assert.equal(offer.rank,SKILL_RANKS[index]);
+      const choice=await action('alice','chooseSkillTechnique',['c','a','Archery',offer.options[0].id]);
+      assert.equal(choice.ok,true,choice.error);
+      for(const ref of [shared,personal]){
+        assert.ok(ownedRankTechniques((await ref.get()).data(),'Archery').some(row=>row.rank===offer.rank && row.id===choice.technique.id));
+      }
+    }
+  }
+  for(const mode of ['self','teacher']){
+    const blocked=await action('alice','rollSkillTraining',['c','a','Archery',mode,'b']);
+    assert.equal(blocked.ok,false);
+  }
+});
