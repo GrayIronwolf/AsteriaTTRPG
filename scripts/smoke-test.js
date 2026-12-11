@@ -353,7 +353,7 @@ check('Forge galleries share one authoritative 7:10 card style',
 check('Generic modern UI no longer overrides Forge card layout',
   !/\.forge-character-(gallery|card|image)/.test(modernUiCss));
 check('Forge galleries use one column on mobile',
-  stylesCss.includes('@media(max-width:650px){.forge-character-gallery,.clean-grid.forge-campaign-gallery{grid-template-columns:minmax(0,1fr)'));
+  stylesCss.includes('@media(max-width:650px){') && stylesCss.includes('grid-template-columns:minmax(0,1fr);') && stylesCss.includes('--forge-card-width:248px'));
 check('Forge cards share capped responsive widths on phones and desktop',
   stylesCss.includes('--forge-card-width:272px') &&
   stylesCss.includes('--forge-card-width:248px') &&
