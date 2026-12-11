@@ -567,15 +567,15 @@ test('48. Compendium grids retain six-column primitives while Forge has one fina
   for (const selector of ['.codex-card-grid','.race-card-grid','.clean-card-grid','.phase3-forge-card-grid']) {
     assert.ok(modern.includes(selector), `Missing compendium grid: ${selector}`);
   }
-  assert.match(modern, /repeat\\(6, minmax\\(0, 1fr\\)\\)/);
-  assert.match(modern, /@media \\(max-width: 900px\\)/);
-  assert.match(modern, /@media \\(max-width: 560px\\)/);
-  assert.doesNotMatch(modern, /\\.forge-character-(gallery|card|image)/);
+  assert.match(modern, /repeat\(6, minmax\(0, 1fr\)\)/);
+  assert.match(modern, /@media \(max-width: 900px\)/);
+  assert.match(modern, /@media \(max-width: 560px\)/);
+  assert.doesNotMatch(modern, /\.forge-character-(gallery|card|image)/);
   assert.doesNotMatch(base, /Authoritative Forge gallery styles/);
   assert.match(forge, /Authoritative Forge gallery styles/);
-  assert.match(forge, /\\.forge-character-gallery>\\.forge-character-card,\\s*\\.clean-grid\\.forge-campaign-gallery>\\.forge-campaign-card\\s*\\{[^}]*aspect-ratio:7\\/10/);
-  assert.match(forge, /flex:0 0 var\\(--forge-card-width\\)/);
-  assert.match(forge, /flex:0 1 min\\(220px,100%\\)/);
+  assert.match(forge, /\.forge-character-gallery>\.forge-character-card,\s*\.clean-grid\.forge-campaign-gallery>\.forge-campaign-card\s*\{[^}]*aspect-ratio:7\/10/);
+  assert.match(forge, /flex:0 0 var\(--forge-card-width\)/);
+  assert.match(forge, /flex:0 1 min\(220px,100%\)/);
   assert.ok(html.indexOf('css/asteria-forge-pages.css') > html.indexOf('css/asteria-solid-navy-surfaces.css'), 'Forge CSS must load last');
 });
 test('49. Removed fallback and theme polling no longer compete with the official shell', () => {
