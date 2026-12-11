@@ -32,25 +32,31 @@ test('social inbox enabled only, campaign controls and independent canaries unaf
 });
 
 test('website activation references versioned notification client assets exactly once',()=>{
-  const assets=[
+  const notificationAssets=[
     'js/asteria-account-menu.js',
     'js/asteria-account-header.js',
     'js/firebase-auth.js',
-    'js/asteria-friend-notifications.js',
-    'js/clean-compendium.js'
+    'js/asteria-friend-notifications.js'
   ];
-  for(const asset of assets){
+  for(const asset of notificationAssets){
     const version=asset+'?v='+(
       asset==='js/firebase-auth.js'?'friends-phase5-2':
       ['js/asteria-account-menu.js','js/asteria-account-header.js'].includes(asset)?
         'gm-toolkit-1-2':'friends-notifications-website-20261111');
     assert.equal(source.split(version).length-1,1,asset+' must be cache-busted once');
   }
+  // Other website releases independently update the workspace script's cache key.
+  // Verify that it remains versioned, included once, and loaded after notifications.
+  const workspaceScripts=[...source.matchAll(/<script\b[^>]*\bsrc="(js\/clean-compendium\.js\?v=[^"]+)"[^>]*>/g)];
+  assert.equal(workspaceScripts.length,1,'js/clean-compendium.js must be versioned and included exactly once');
+  assert.match(workspaceScripts[0][1],/^js\/clean-compendium\.js\?v=[A-Za-z0-9][A-Za-z0-9._-]*$/);
+  assert.equal((source.match(/<script\b[^>]*\bsrc="js\/clean-compendium\.js"/g)||[]).length,0,
+    'No duplicate unversioned workspace script');
   assert.match(source,/css\/asteria-friend-notifications\.css/);
   const flag=source.indexOf('window.AsteriaFeatureFlags = Object.freeze(');
   const firebase=source.indexOf('js/firebase-auth.js?v=friends-phase5-2');
   const social=source.indexOf('js/asteria-friend-notifications.js?v=friends-notifications-website-20261111');
-  const workspace=source.indexOf('js/clean-compendium.js?v=friends-notifications-website-20261111');
+  const workspace=source.indexOf(workspaceScripts[0][0]);
   assert.ok(flag>=0&&flag<firebase&&firebase<social&&social<workspace);
 });
 
