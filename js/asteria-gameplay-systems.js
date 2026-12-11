@@ -1131,11 +1131,11 @@
         <section class="forge-page-frame">
           <header class="forge-page-heading"><h1>Character Forge</h1></header>
           <div class="forge-page-layout">
-            <aside class="forge-page-sidebar" aria-label="Character Forge navigation">
+            <aside class="forge-page-sidebar clean-nav" aria-label="Character Forge navigation">
               <h2>Character Forge</h2>
-              <nav class="forge-page-navigation" aria-label="Character Forge sections">
-                <button type="button" class="${forgeMode === 'hub' ? '' : 'active'}" data-forge-new-character>Forge a Character</button>
-                <button type="button" class="${forgeMode === 'hub' ? 'active' : ''}" data-forge-my-characters>My Characters</button>
+              <nav class="forge-page-navigation clean-buttons" aria-label="Character Forge sections">
+                <button type="button" class="cat ${forgeMode === 'hub' ? '' : 'active'}" data-forge-new-character>Forge a Character</button>
+                <button type="button" class="cat ${forgeMode === 'hub' ? 'active' : ''}" data-forge-my-characters>My Characters</button>
               </nav>
             </aside>
             <main class="forge-page-content">
