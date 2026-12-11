@@ -786,11 +786,11 @@
   // Direct navigation used by the global Campaign Forge cards.
   // Keep existing account, GM and UCN permissions enforced by their owners.
   function openCampaignCreateForm() {
-    if (currentDashboardMode !== 'campaigns' && !openDashboard('campaigns')) return false;
+    if (!openDashboard('campaigns')) return false;
     return openCampaignForgeSection('create');
   }
   function openCampaignJoinForm() {
-    if (currentDashboardMode !== 'campaigns' && !openDashboard('campaigns')) return false;
+    if (!openDashboard('campaigns')) return false;
     return openCampaignForgeSection('join');
   }
 
