@@ -489,35 +489,106 @@
     filterCards(cards, card => [card.title, card.subtitle, card.body].join(' ')).forEach(cardData => grid.appendChild(workspaceCard(cardData)));
   }
 
+  function campaignCardColour(campaign){
+    const stored = campaign?.cardColour || campaign?.cardColor || '';
+    return /^#[0-9a-f]{6}$/i.test(stored) ? stored : '#79bce9';
+  }
+
   function renderCampaignCards(grid) {
-    const list = sortCards(filterCards(accountCampaigns(), campaign => [campaign.name, campaignRole(campaign), campaign.description].join(' ')), campaign => campaign.name || campaign.id, campaignRole);
+    const campaigns = accountCampaigns();
+    const list = sortCards(filterCards(campaigns, campaign => [campaign.name, campaignRole(campaign), campaign.description].join(' ')), campaign => campaign.name || campaign.id, campaignRole);
+    grid.classList.add('forge-campaign-gallery');
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'forge-gallery-empty';
+      empty.innerHTML = '<p>No campaigns to display.</p>';
+      if (!campaigns.length) {
+        const create = document.createElement('button');
+        create.type = 'button';
+        create.textContent = 'Forge Your First Campaign';
+        create.addEventListener('click', openCreateCampaignForm);
+        empty.appendChild(create);
+      }
+      grid.appendChild(empty);
+      return;
+    }
     list.forEach(campaign => {
       ensureCampaignInviteFields(campaign);
-      const card=galleryCard({
-        tag:campaignRole(campaign),
-        title:campaign.name || 'Untitled Campaign',
-        subtitle:`${arrayValue(campaign.party).length} linked character${arrayValue(campaign.party).length === 1 ? '' : 's'}`,
-        body:campaign.description || 'Double-click to open the GM Dashboard for this campaign.',
-        image:campaign.image || campaign.art || campaign.banner || '',
-        initial:'C',
-        action:() => openCampaignGMDashboard(campaign)
+      const role = campaignRole(campaign);
+      const gm = role === 'GM';
+      const title = campaign.name || 'Untitled Campaign';
+      const count = arrayValue(campaign.party).length;
+      const image = campaign.image || campaign.art || campaign.banner || '';
+      const card = document.createElement('article');
+      card.className = 'forge-character-card forge-campaign-card';
+      card.tabIndex = 0;
+      card.setAttribute('aria-label', title + ' campaign');
+      card.style.setProperty('--character-card-colour', campaignCardColour(campaign));
+      card.innerHTML = `
+        <div class="forge-character-image">
+          ${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(title)} campaign artwork" loading="lazy" decoding="async">` : '<span aria-hidden="true">✦</span>'}
+        </div>
+        <details class="forge-card-menu">
+          <summary class="forge-card-colour-settings" aria-label="${escapeHtml(title)} campaign settings"><span></span><span></span><span></span></summary>
+          <div class="forge-card-menu-options">
+            <button type="button" data-campaign-action="details">${gm ? 'Edit / Manage Campaign' : 'Linked Characters'}</button>
+            ${gm ? '<button type="button" data-campaign-action="invitations">Invitations &amp; Campaign Number</button>' : ''}
+            <button type="button" data-campaign-action="colour">Change Card Colour</button>
+            <button type="button" data-campaign-action="move">Move / Reorder Card</button>
+          </div>
+        </details>
+        <div class="forge-character-card-body">
+          <div class="forge-character-details">
+            <h3>${escapeHtml(title)}</h3>
+            <p class="forge-campaign-linked"><span aria-hidden="true">♟</span> ${count} Linked Character${count === 1 ? '' : 's'}</p>
+            <p class="forge-campaign-role"><span class="forge-role-shield ${gm ? 'forge-role-gm' : 'forge-role-player'}" aria-hidden="true">◆</span> ${gm ? 'GM Campaign' : 'Player Campaign'}</p>
+          </div>
+        </div>
+        <button type="button" class="forge-character-open">Open Campaign</button>
+      `;
+      const open = () => openCampaignGMDashboard(campaign);
+      card.querySelector('.forge-character-open').addEventListener('click', event => {event.stopPropagation();open();});
+      card.addEventListener('dblclick', event => {
+        if (!event.target.closest('button,summary,.forge-card-menu')) open();
       });
-      const manage=document.createElement('button');manage.type='button';manage.textContent='Manage character links';
-      manage.addEventListener('click',event=>{event.stopPropagation();renderCampaignDetail(campaign);});
-      manage.addEventListener('dblclick',event=>event.stopPropagation());
-      manage.addEventListener('keydown',event=>event.stopPropagation());
-      card.appendChild(manage);grid.appendChild(card);
+      card.addEventListener('keydown', event => {
+        if (event.target === card && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();open();
+        }
+      });
+      card.querySelectorAll('[data-campaign-action]').forEach(button => button.addEventListener('click', event => {
+        event.stopPropagation();
+        card.querySelector('.forge-card-menu').open = false;
+        const action = button.dataset.campaignAction;
+        if (action === 'details' || action === 'invitations') renderCampaignDetail(campaign);
+        if (action === 'move') {
+          const next = card.nextElementSibling;
+          if (next?.classList.contains('forge-campaign-card')) grid.insertBefore(next, card);
+          else grid.insertBefore(card, grid.firstElementChild);
+        }
+        if (action === 'colour') {
+          const picker = document.createElement('input');
+          picker.type = 'color';
+          picker.value = campaignCardColour(campaign);
+          picker.setAttribute('aria-label', 'Choose campaign card border colour');
+          picker.style.position = 'absolute';
+          picker.style.top = '52px';
+          picker.style.right = '8%';
+          picker.style.zIndex = '10';
+          card.appendChild(picker);
+          picker.addEventListener('input', () => card.style.setProperty('--character-card-colour', picker.value));
+          picker.addEventListener('change', () => {
+            campaign.cardColour = picker.value;
+            persistWorkspaceChange('campaign-card-colour');
+            picker.remove();
+          });
+          picker.addEventListener('blur', () => picker.remove(), {once:true});
+          picker.focus();
+          picker.click();
+        }
+      }));
+      grid.appendChild(card);
     });
-    grid.appendChild(galleryCard({
-      tag:'New Campaign',
-      title:'Forge New Campaign',
-      subtitle:'Create a campaign and become GM',
-      body:'Start a new campaign workspace, generate its invite link, and link characters after creation.',
-      initial:'+',
-      create:true,
-      action:openCreateCampaignForm
-    }));
-    grid.appendChild(renderJoinCampaignCard());
   }
 
   function renderPendingSecureInvitation(card){
