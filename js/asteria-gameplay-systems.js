@@ -1278,23 +1278,34 @@
     const image = characterImage(character);
     const title = character.name || 'Unnamed Character';
     const colour = safeCardColour(character.cardColour || character.cardColor || character.character?.cardColour);
+    const race = character.race || character.character?.race?.name || 'Unselected Race';
+    const classes = array(character.classSlugs || character.talentClasses || [character.talentClass]).filter(Boolean);
+    const classLabel = character.klass || classes.join(' / ') || 'Unselected Class';
+    const level = Number(character.level ?? character.character?.level ?? character.characterLevel ?? 1);
+    const displayLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
     return `
-      <article class="forge-character-card" tabindex="0" role="button" style="--character-card-colour:${esc(colour)}" data-forge-character-id="${esc(id)}" data-dashboard-id="${esc(dashboard.id || '')}">
+      <article class="forge-character-card" tabindex="0" role="group" style="--character-card-colour:${esc(colour)}" data-forge-character-id="${esc(id)}" data-dashboard-id="${esc(dashboard.id || '')}">
         <div class="forge-character-image">
           ${image ? `<img src="${esc(image)}" alt="${esc(title)} portrait" loading="lazy" decoding="async">` : `<span>${esc(character.initial || title.charAt(0).toUpperCase() || '?')}</span>`}
         </div>
+        <details class="forge-card-menu">
+          <summary class="forge-card-colour-settings" aria-label="${esc(title)} card settings" title="Card settings"><span></span><span></span><span></span></summary>
+          <div class="forge-card-menu-options">
+            <button type="button" data-forge-edit-character="${esc(id)}">Edit</button>
+            <button type="button" data-forge-card-colour-settings="${esc(id)}">Border colour</button>
+            <button type="button" data-forge-delete-character="${esc(id)}">Delete</button>
+          </div>
+        </details>
         <div class="forge-character-card-body">
-          <p class="eyebrow">${esc(characterCampaignName(character))}</p>
-          <h3>${esc(title)}</h3>
-          <p>${esc(character.race || 'Unselected Race')} / ${esc(character.klass || 'Unselected Class')}</p>
-          <p class="forge-class-lock">Primary class locked / ${esc(array(character.classSlugs || character.talentClasses || [character.talentClass]).filter(Boolean).length || 1)}/${MAX_CHARACTER_CLASSES} classes</p>
-          <small>Double-click to open Character Dashboard</small>
+          <div class="forge-character-level" aria-label="Level ${displayLevel}"><span>${displayLevel}</span></div>
+          <div class="forge-character-details">
+            <h3>${esc(title)}</h3>
+            <p>${esc(race)}</p>
+            <p>${esc(classLabel)}</p>
+            <p class="forge-character-campaign">${esc(characterCampaignName(character))}</p>
+          </div>
         </div>
-        <div class="forge-card-actions" aria-label="${esc(title)} actions">
-          <button class="forge-card-edit" type="button" data-forge-edit-character="${esc(id)}" aria-label="Edit ${esc(title)}">Edit</button>
-          <button class="forge-card-delete" type="button" data-forge-delete-character="${esc(id)}" aria-label="Delete ${esc(title)}">Delete</button>
-          <button class="forge-card-colour-settings" type="button" data-forge-card-colour-settings="${esc(id)}" aria-label="Change ${esc(title)} card colour" title="Change card colour"><span></span><span></span><span></span></button>
-        </div>
+        <button type="button" class="forge-character-open" data-forge-open-character="${esc(id)}" aria-label="Open ${esc(title)} dashboard">Open Character</button>
       </article>
     `;
   }
@@ -1381,28 +1392,21 @@
     const ids = accountCharacterIds();
     return `
       <section class="character-forge-hub">
-        <article class="phase3-card phase3-forge-intro character-forge-hub-head">
-          <div class="phase3-panel-head">
-            <div>
-              <p class="eyebrow">Character Forge</p>
-              <h2>Your Characters</h2>
-              <p>Select a character card, or double-click it to open that character's dashboard. Forge New Character starts a fresh guided build.</p>
-            </div>
-            <span>${ids.length} character${ids.length === 1 ? '' : 's'}</span>
+        <header class="character-forge-hub-head">
+          <div><p class="eyebrow">Character Forge</p><h2>My Characters</h2></div>
+          <span class="forge-character-count">${ids.length} character${ids.length === 1 ? '' : 's'}</span>
+        </header>
+        ${ids.length ? `
+          <div class="forge-gallery-controls">
+            <label>Search characters <input type="search" data-forge-gallery-search placeholder="Search by name"></label>
+            <label>Sort <select data-forge-gallery-sort><option value="default">Recently added</option><option value="name">Name</option><option value="level">Level</option></select></label>
           </div>
-        </article>
-        <section class="forge-character-gallery" aria-label="Character Forge character gallery">
-          ${ids.map(renderCharacterForgeCard).join('')}
-          <article class="forge-character-card forge-new-character-card" tabindex="0" role="button" data-forge-new-character>
-            <div class="forge-character-image forge-new-symbol"><span>+</span></div>
-            <div class="forge-character-card-body">
-              <p class="eyebrow">New Build</p>
-              <h3>Forge New Character</h3>
-              <p>Start the guided Race, Class, Appearance, Origin, Characteristics, Magic, Skills, Affinity Rolls, Equipment, and Review flow.</p>
-              <small>Click to begin</small>
-            </div>
-          </article>
-        </section>
+          <section class="forge-character-gallery" aria-label="Character Forge character gallery">
+            ${ids.map(renderCharacterForgeCard).join('')}
+          </section>
+        ` : `
+          <div class="forge-gallery-empty"><p>No characters yet.</p><button type="button" data-forge-new-character>Forge Your First Character</button></div>
+        `}
       </section>
     `;
   }
@@ -2541,7 +2545,41 @@
     saveState('phase3-input');
   }
 
+  function updateForgeGallery(){
+    const root = document.querySelector('.character-forge-hub');
+    if(!root) return;
+    const query = String(root.querySelector('[data-forge-gallery-search]')?.value || '').trim().toLowerCase();
+    const sort = root.querySelector('[data-forge-gallery-sort]')?.value || 'default';
+    const gallery = root.querySelector('.forge-character-gallery');
+    if(!gallery) return;
+    const cards = Array.from(gallery.querySelectorAll('[data-forge-character-id]'));
+    cards.sort((a,b) => {
+      if(sort === 'name') return (a.querySelector('h3')?.textContent || '').localeCompare(b.querySelector('h3')?.textContent || '');
+      if(sort === 'level') return Number(b.querySelector('.forge-character-level span')?.textContent || 0)-Number(a.querySelector('.forge-character-level span')?.textContent || 0);
+      return 0;
+    }).forEach(card => {
+      card.hidden = !String(card.querySelector('h3')?.textContent || '').toLowerCase().includes(query);
+      gallery.appendChild(card);
+    });
+  }
+  document.addEventListener('input', event => {
+    if(event.target.matches('[data-forge-gallery-search]')) updateForgeGallery();
+  });
+  document.addEventListener('change', event => {
+    if(event.target.matches('[data-forge-gallery-sort]')) updateForgeGallery();
+  });
+
   function handleClick(event){
+    if(event.target.closest('.forge-card-menu')) {
+      const action = event.target.closest('button');
+      if(!action) return;
+    }
+    const openButton = event.target.closest('[data-forge-open-character]');
+    if(openButton){
+      openCharacterDashboardFromForge(openButton.dataset.forgeOpenCharacter);
+      return;
+    }
+
     const target = event.target.closest('button,article,label');
     if(!target) return;
     if(target.dataset.forgeDeleteCharacter){
@@ -2667,7 +2705,7 @@
   }
 
   function handleDoubleClick(event){
-    if(event.target.closest('[data-forge-delete-character],[data-forge-edit-character],[data-forge-card-colour],[data-forge-card-colour-settings]')) return;
+    if(event.target.closest('.forge-card-menu,[data-forge-open-character],[data-forge-delete-character],[data-forge-edit-character],[data-forge-card-colour],[data-forge-card-colour-settings]')) return;
     const characterCard = event.target.closest('[data-forge-character-id]');
     if(characterCard){
       event.preventDefault();
