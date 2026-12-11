@@ -564,6 +564,39 @@ const commands = {
       return {ok:true,...result};
     }catch(error){return {ok:false,error:error.message||String(error)};}
   },
+  // GM-only metadata correction. Never applies item or currency transfers.
+  correctLegacyTradeOwner: async function(campaignId,tradeId,fromCharacterId,toCharacterId){
+    if(!db||!currentUser||!campaignId||!tradeId)return {ok:false,error:'Missing trade identifier.'};
+    const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(value);
+    if(![tradeId,fromCharacterId,toCharacterId].every(validId))return {ok:false,error:'Invalid trade or character identifier.'};
+    const ecosystemRef=doc(db,'campaigns',campaignId,'systems','itemEcosystem');
+    try{
+      const result=await runTransaction(db,async transaction=>{
+        await requireCampaignGM(transaction,campaignId);
+        const snapshot=await transaction.get(ecosystemRef);
+        if(!snapshot.exists())throw Error('Legacy trade store is missing.');
+        const data=snapshot.data();
+        const pending=Array.isArray(data.playerItemRequests)?data.playerItemRequests:[];
+        const trades=Array.isArray(data.directTrades)?data.directTrades:[];
+        const matches=[...pending,...trades].filter(row=>row?.id===tradeId);
+        if(!matches.length)throw Error('Trade has already migrated or no longer exists.');
+        if(matches.some(row=>(row.fromCharacterId&&row.fromCharacterId!==fromCharacterId)||(row.toCharacterId&&row.toCharacterId!==toCharacterId)))throw Error('Conflicting character identifiers require separate review.');
+        const fromRef=doc(db,'campaigns',campaignId,'characters',fromCharacterId);
+        const toRef=doc(db,'campaigns',campaignId,'characters',toCharacterId);
+        const destination=itemRequestRef(campaignId,tradeId);
+        const [fromSnap,toSnap,destinationSnap]=await Promise.all([transaction.get(fromRef),transaction.get(toRef),transaction.get(destination)]);
+        if(destinationSnap.exists())throw Error('A private trade already exists with this identifier; review the conflict before changing anything.');
+        const fromOwnerUid=fromSnap.exists()?fromSnap.data().ownerUid:null;
+        const toOwnerUid=toSnap.exists()?toSnap.data().ownerUid:null;
+        if(!fromOwnerUid||!toOwnerUid)throw Error('Both characters must exist and have owners.');
+        if(matches.some(row=>(row.fromOwnerUid&&row.fromOwnerUid!==fromOwnerUid)||(row.toOwnerUid&&row.toOwnerUid!==toOwnerUid)))throw Error('Stored owner conflicts with the character owner; no change made.');
+        const fix=row=>row?.id===tradeId?{...row,fromCharacterId,toCharacterId,fromOwnerUid,toOwnerUid}:row;
+        transaction.update(ecosystemRef,{playerItemRequests:pending.map(fix),directTrades:trades.map(fix),updatedAt:serverTimestamp()});
+        return {updated:matches.length};
+      });
+      return {ok:true,...result};
+    }catch(error){return {ok:false,error:error.message||String(error)};}
+  },
   identifyLootReward: async function(campaignId,characterId,eventId){
     if(!db || !currentUser || !campaignId || !characterId || !eventId) return {ok:false};
     const refs=liveCharacterRefs(campaignId,characterId);

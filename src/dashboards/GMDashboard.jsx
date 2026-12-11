@@ -749,6 +749,16 @@ export function GMDashboard({ campaignId }) {
   },[campaignId,live.campaign,live.gmWorkspace,live.gmWorkspaceLoaded,live.itemEcosystem,live.partyWorkspace]);
   // One-time server-authorized migration of legacy shared trade arrays into
   // owner-restricted request documents; also seeds the public shop view.
+  const [showLegacyTrades,setShowLegacyTrades]=useState(false);
+  const [legacyTradeEdits,setLegacyTradeEdits]=useState({});
+  const legacyTradeRows=[...(Array.isArray(live.itemEcosystem?.playerItemRequests)?live.itemEcosystem.playerItemRequests:[]),...(Array.isArray(live.itemEcosystem?.directTrades)?live.itemEcosystem.directTrades:[])];
+  const reviewLegacyTrade=async row=>{
+    const id=row?.id;
+    const edit=legacyTradeEdits[id]||{};
+    const result=await firebaseService.correctLegacyTradeOwner(campaignId,id,edit.fromCharacterId||row.fromCharacterId,edit.toCharacterId||row.toCharacterId);
+    if(!result?.ok){setTradeMigrationError(result?.error||'Trade correction failed.');return;}
+    setTradeMigrationRetry(value=>value+1);
+  };
   const itemPrivacyScope=useRef('');
   const [tradeMigrationError,setTradeMigrationError]=useState('');
   const [tradeMigrationBusy,setTradeMigrationBusy]=useState(false);
@@ -969,9 +979,25 @@ export function GMDashboard({ campaignId }) {
     eyebrow="GM Dashboard"
     title={live.campaign?.name || 'Campaign'}
     subtitle="Live campaign control, party resources, rewards, encounters, and session tools."
-    actions={<><SessionActions campaignId={campaignId} session={live.session} busy={busy} run={run} /><LiveSyncStatus online={live.online} connectionState={live.connectionState} error={live.error || tradeMigrationError || actionError || coreSyncError} loading={live.loading} session={live.session} />{tradeMigrationError||tradeMigrationBusy?<button type="button" disabled={tradeMigrationBusy} onClick={()=>setTradeMigrationRetry(value=>value+1)}>{tradeMigrationBusy?'Migrating legacy trades…':'Retry Legacy Trade Migration'}</button>:null}</>}
+    actions={<>{tradeMigrationError||legacyTradeRows.length?<button type="button" onClick={()=>setShowLegacyTrades(value=>!value)}>Review Legacy Trades ({legacyTradeRows.length})</button>:null}<SessionActions campaignId={campaignId} session={live.session} busy={busy} run={run} /><LiveSyncStatus online={live.online} connectionState={live.connectionState} error={live.error || tradeMigrationError || actionError || coreSyncError} loading={live.loading} session={live.session} />{tradeMigrationError||tradeMigrationBusy?<button type="button" disabled={tradeMigrationBusy} onClick={()=>setTradeMigrationRetry(value=>value+1)}>{tradeMigrationBusy?'Migrating legacy trades…':'Retry Legacy Trade Migration'}</button>:null}</>}
   >
     <DashboardHeaderFold scope="gm"/>
+    {showLegacyTrades?<section aria-label="Legacy trade review" style={{padding:'1rem'}}>
+      <h3>Legacy Trade Review</h3>
+      <p>Only character ownership metadata can be corrected. Existing trades, inventory and currency are not replayed.</p>
+      {legacyTradeRows.length===0?<p>No legacy trade rows are currently loaded.</p>:legacyTradeRows.map((row,index)=>{
+        const edit=legacyTradeEdits[row?.id]||{};
+        return <div key={(row?.id||'invalid')+':'+index} style={{padding:'0.75rem',borderBottom:'1px solid currentColor'}}>
+          <strong>{row?.id||'Missing trade ID'}</strong>
+          <div>From: {row?.fromCharacterId||'Missing'} / To: {row?.toCharacterId||'Missing'}</div>
+          <div>From owner: {row?.fromOwnerUid||'Missing'} / To owner: {row?.toOwnerUid||'Missing'}</div>
+          <label>From character ID <input aria-label="From character ID" value={edit.fromCharacterId??row?.fromCharacterId??''} onChange={event=>setLegacyTradeEdits(previous=>({...previous,[row.id]:{...previous[row.id],fromCharacterId:event.target.value}}))}/></label>
+          <label>To character ID <input aria-label="To character ID" value={edit.toCharacterId??row?.toCharacterId??''} onChange={event=>setLegacyTradeEdits(previous=>({...previous,[row.id]:{...previous[row.id],toCharacterId:event.target.value}}))}/></label>
+          <button type="button" disabled={!row?.id||tradeMigrationBusy} onClick={()=>reviewLegacyTrade(row)}>Validate and correct ownership</button>
+        </div>;
+      })}
+    </section>:null}
+
     {tab!=='combat'&&tab!=='main'?<section className="react-gm-party-strip" aria-label="GM Player Resources"
       data-testid="gm-player-resources-strip">
       <PartySidebar campaign={live.campaign || { id: campaignId }}

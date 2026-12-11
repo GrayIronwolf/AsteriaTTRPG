@@ -144,6 +144,7 @@ export const firebaseService = {
   movePartyStashItem: (campaignId,characterId,action) => requireMethod('movePartyStashItem')(campaignId,characterId,action),
   splitPartyLootCurrency: (campaignId,scope,action) => requireMethod('splitPartyLootCurrency')(campaignId,scope,action),
   syncCampaignItemPrivacy: (campaignId, characterId) => requireMethod('syncCampaignItemPrivacy')(campaignId, characterId),
+  correctLegacyTradeOwner: (campaignId,tradeId,fromId,toId) => requireMethod('correctLegacyTradeOwner')(campaignId,tradeId,fromId,toId),
   syncCampaignShopStores: (campaignId, scopeId) => requireMethod('syncCampaignShopStores')(campaignId,scopeId),
   syncGMRewardBundles: (campaignId, scopeId) => requireMethod('syncGMRewardBundles')(campaignId,scopeId),
   subscribeGMRewardBundles: (campaignId,onChange) => requireMethod('subscribeGMRewardBundles')(campaignId,onChange),
