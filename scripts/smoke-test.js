@@ -361,6 +361,16 @@ check('Forge cards share capped responsive widths on phones and desktop',
   stylesCss.includes('width:min(100%,var(--forge-card-width))') &&
   stylesCss.includes('.forge-character-gallery>.forge-character-card,') &&
   stylesCss.includes('.clean-grid.forge-campaign-gallery>.forge-campaign-card'));
+check('Forge pages have standard side menus and no gallery search or open buttons',
+  gameplayJs.includes('forge-page-sidebar') &&
+  gameplayJs.includes('data-forge-my-characters') &&
+  !gameplayJs.includes('data-forge-gallery-search') &&
+  !gameplayJs.includes('class="forge-character-open" data-forge-open-character') &&
+  cleanCompendiumJs.includes('campaignForgeSection') &&
+  cleanCompendiumJs.includes("renderAuthFilters()") &&
+  cleanCompendiumJs.includes("openCampaignForgeSection('join')") &&
+  !cleanCompendiumJs.includes('class="forge-character-open">Open Campaign') &&
+  stylesCss.includes('--forge-card-width:210px'));
 check('Forge galleries retain character actions and campaign role identifiers',
   gameplayJs.includes('data-forge-card-colour-settings') &&
   gameplayJs.includes('data-forge-delete-character') &&
