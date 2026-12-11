@@ -2135,6 +2135,7 @@ const firebasePublicApi = {
     return firebasePublicApi.respondLiveItemRequest(campaignId,characterId,requestId,accepted,{});
   },
   syncCampaignItemPrivacy: (...args) => callTrustedAction('syncCampaignItemPrivacy', args),
+  correctLegacyTradeOwner: (...args) => callTrustedAction('correctLegacyTradeOwner', args),
   syncCampaignShopStores: (...args) => callTrustedAction('syncCampaignShopStores',args),
   syncGMRewardBundles: (...args) => callTrustedAction('syncGMRewardBundles',args),
   manageGMRewardBundle: (...args) => callTrustedAction('manageGMRewardBundle',args),
