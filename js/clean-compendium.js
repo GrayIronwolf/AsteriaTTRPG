@@ -2524,7 +2524,7 @@
     const count = element.querySelector('#clean-count');
     grid.classList.toggle('forge-campaign-gallery', currentDashboardMode === 'campaigns' && campaignForgeSection === 'gallery');
     grid.classList.toggle('campaign-forge-form-grid', currentDashboardMode === 'campaigns' && campaignForgeSection !== 'gallery');
-    grid.innerHTML = activeWorkspaceTab === authFirstTab() ? `<div class="workspace-tab-context"><b>${escapeHtml(activeWorkspaceTab)}</b><span>${escapeHtml('This tab uses the same workspace display window and swaps the account data shown inside it.')}</span></div>`;
+    grid.innerHTML = activeWorkspaceTab === authFirstTab() ? '' : `<div class="workspace-tab-context"><b>${escapeHtml(activeWorkspaceTab)}</b><span>${escapeHtml('This tab uses the same workspace display window and swaps the account data shown inside it.')}</span></div>`;
     if (currentDashboardMode === 'dashboard') renderOverviewCards(grid);
     if (currentDashboardMode === 'campaigns') {
       grid.replaceChildren();
