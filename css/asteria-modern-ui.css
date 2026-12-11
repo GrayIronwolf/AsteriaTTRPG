@@ -881,8 +881,7 @@ textarea:disabled,
 .race-card-grid,
 .clean-card-grid,
 .phase3-forge-card-grid,
-.phase3-card-grid,
-.forge-character-gallery {
+.phase3-card-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--asteria-space-2);
@@ -893,8 +892,7 @@ textarea:disabled,
 .codex-card,
 .race-card,
 .clean-card,
-.phase3-pick-card,
-.forge-character-card {
+.phase3-pick-card {
   min-width: 0;
   height: 100%;
   overflow: hidden;
@@ -908,12 +906,10 @@ textarea:disabled,
 .race-card:hover,
 .clean-card:hover,
 .phase3-pick-card:hover,
-.forge-character-card:hover,
 .codex-card:focus-visible,
 .race-card:focus-visible,
 .clean-card:focus-visible,
-.phase3-pick-card:focus-visible,
-.forge-character-card:focus-visible {
+.phase3-pick-card:focus-visible {
   transform: translateY(-2px);
   border-color: var(--asteria-border-active) !important;
   box-shadow: var(--asteria-glow-panel) !important;
@@ -922,7 +918,6 @@ textarea:disabled,
 .codex-card-art,
 .race-card-art,
 .phase3-pick-art,
-.forge-character-image,
 .clean-card-art {
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -934,7 +929,6 @@ textarea:disabled,
 .codex-card-art img,
 .race-card-art img,
 .phase3-pick-art img,
-.forge-character-image img,
 .clean-card-art img {
   width: 100%;
   height: 100%;
@@ -1042,8 +1036,7 @@ th { color: var(--asteria-gold); }
   .race-card-grid,
   .clean-card-grid,
   .phase3-forge-card-grid,
-  .phase3-card-grid,
-  .forge-character-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .phase3-card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1180px) {
@@ -1051,8 +1044,7 @@ th { color: var(--asteria-gold); }
   .race-card-grid,
   .clean-card-grid,
   .phase3-forge-card-grid,
-  .phase3-card-grid,
-  .forge-character-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .phase3-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -1076,8 +1068,7 @@ th { color: var(--asteria-gold); }
   .race-card-grid,
   .clean-card-grid,
   .phase3-forge-card-grid,
-  .phase3-card-grid,
-  .forge-character-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .phase3-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .public-home-grid,
   .account-create-grid,
@@ -1106,14 +1097,12 @@ th { color: var(--asteria-gold); }
   .race-card-grid,
   .clean-card-grid,
   .phase3-forge-card-grid,
-  .phase3-card-grid,
-  .forge-character-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .phase3-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 
   .codex-card,
   .race-card,
   .clean-card,
-  .phase3-pick-card,
-  .forge-character-card { font-size: .8rem; }
+  .phase3-pick-card { font-size: .8rem; }
 
   .codex-card-grid-panel,
   .race-card-grid-panel,

@@ -343,6 +343,22 @@ check('Top navigation opens Account Settings directly and preserves separate Fri
   !html.includes('id="accountQuickMenu"') &&
   !html.includes('class="sidebar public-sidebar"'));
 check('Top bar owns Character Forge and Campaign Forge navigation', ['id="characterForgeTop"', 'id="campaignsTop"', 'Character Forge', 'Campaign Forge', 'openCharacterForgeHub', 'openCampaignHub'].every(token => html.includes(token) || coreShellJs.includes(token)) && stylesCss.includes('.top-workspace-menu .top-menu-btn'));
+check('Forge galleries share one authoritative 7:10 card style',
+  stylesCss.includes('Authoritative Forge gallery styles') &&
+  stylesCss.includes('aspect-ratio:7/10') &&
+  stylesCss.includes('.clean-grid.forge-campaign-gallery') &&
+  !stylesCss.includes('repeat(auto-fit,minmax(230px,280px))') &&
+  !stylesCss.includes('.forge-card-actions{') &&
+  !stylesCss.includes('.forge-new-character-card{'));
+check('Generic modern UI no longer overrides Forge card layout',
+  !/\.forge-character-(gallery|card|image)/.test(modernUiCss));
+check('Forge galleries use one column on mobile',
+  stylesCss.includes('@media(max-width:650px){.forge-character-gallery,.clean-grid.forge-campaign-gallery{grid-template-columns:minmax(0,1fr)'));
+check('Forge galleries retain character actions and campaign role identifiers',
+  gameplayJs.includes('data-forge-card-colour-settings') &&
+  gameplayJs.includes('data-forge-delete-character') &&
+  cleanCompendiumJs.includes('forge-role-gm') &&
+  cleanCompendiumJs.includes('forge-role-player'));
 check('Campaign gallery opens GM dashboards', cleanCompendiumJs.includes('openCampaignGMDashboard') && cleanCompendiumJs.includes('forge-campaign-card') && cleanCompendiumJs.includes('const open = () => openCampaignGMDashboard(campaign)') && cleanCompendiumJs.includes('openCampaignHub') && !cleanCompendiumJs.includes("title:'Forge New Campaign'"));
 check('Campaign creation generates and displays 12-digit UCN', html.includes('campaignUCNDisplay') && appJs.includes('appUniqueCampaignCode') && appJs.includes('ensureAppCampaignUCN') && appJs.includes('campaign.ucn=code') && appJs.includes('campaign.inviteCode=code'));
 check('GM Campaign Manager shows UCN panel', appJs.includes('gmCampaignManagerUCNPanel') && appJs.includes('Unique Campaign Number') && stylesCss.includes('.gm-campaign-ucn-panel'));
