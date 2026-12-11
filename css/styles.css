@@ -4298,6 +4298,8 @@ main.main,
 .campaign-forge-page .clean-body{grid-template-columns:220px minmax(0,1fr);gap:16px;min-width:0}
 .campaign-forge-page .clean-nav{min-width:0;padding:12px}
 .campaign-forge-page .clean-nav-head{margin-bottom:10px}
+.campaign-forge-page .clean-nav .clean-back,.campaign-forge-page .clean-breadcrumb{display:none}
+.campaign-forge-page .clean-nav .clean-nav-head{border-bottom:1px solid #43536a;padding-bottom:10px}
 .campaign-forge-page .clean-display{min-width:0}
 .campaign-forge-page .campaign-forge-form-grid{display:block}
 .campaign-forge-page .campaign-forge-form-grid>.workspace-campaign-join-card{max-width:min(100%,670px)}
