@@ -126,7 +126,7 @@ export function ItemDetailModal({ campaignId, character, item, editable, onClose
         <button type="button" className="primary" disabled={!editable||busy||!skillBookPreview?.eligible}
           onClick={()=>run(()=>firebaseService.updateInventory(campaignId,character.id,{
             type:'read-skillbook',itemId:item.id,expectedCoreRevision:Number(character.coreRevision||0)
-          }),skillBookPreview?.kind==='learn'?'New skill learned at Novice.':'Skill advanced one rank. One Skill Book consumed.')}
+          }),'New skill learned at Novice.')}
         >Confirm Reading &amp; Consume Book</button>
       </> : null}
       {!isGM && item.isSpellbook && item.identified !== false ? <button
@@ -147,9 +147,7 @@ export function ItemDetailModal({ campaignId, character, item, editable, onClose
     {item.isSkillBook && item.identified !== false ? <section className="react-item-skillbook-reading" aria-label="Skill Book Reading">
       <h3>Skill Book</h3>
       <p><strong>{item.skillName||'Unknown Skill'}</strong> · Book Rank: <strong>{item.skillRank||'Unspecified'}</strong></p>
-      {skillBookPreview?.eligible?<p role="status">{skillBookPreview.kind==='learn'?
-        'Reading this book will learn '+skillBookPreview.skillName+' at Novice.':
-        'Reading will advance '+skillBookPreview.skillName+' from '+skillBookPreview.fromRank+' to '+skillBookPreview.toRank+' (one rank only).'}
+      {skillBookPreview?.eligible?<p role="status">Reading this book will teach {skillBookPreview.skillName} at Novice.
       </p>:<p className="react-storage-warning" role="status">{skillBookPreview?.reason||'This book cannot be read.'}</p>}
       {confirmSkillBook?<p className="react-storage-warning" role="alert">Confirm reading? Learning happens immediately. Exactly one Skill Book will be permanently consumed if successful. No additional GM approval or training roll is required.</p>:null}
     </section>:null}

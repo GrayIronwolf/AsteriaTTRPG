@@ -1,3 +1,4 @@
+import {auditLegacySkillPromotion} from '../state/skillAffinityReconciliation.mjs';
 import {campaignMembershipRole,isGameMasterRole} from '../state/campaignMembershipAccess.mjs';
 import {PlayerSessionLibraryWorkspace} from './SessionLibraryWorkspace.jsx';
 import {PlayerCampaignAmbience} from './CampaignSoundboardWorkspace.jsx';
@@ -130,7 +131,7 @@ export function OwnedCharacterDashboard({characterId}) {
   const live=useOwnedCharacterData(characterId);
   useEffect(()=>{
     const linked=live.character?.sharedCampaignId || live.character?.linkedCampaignIds?.[0];
-    if(linked)window.AsteriaReactMigration?.openCharacter(linked,characterId);
+    if(linked)window.AsteriaReactMigration?.openCharacter(linked,live.character?.campaignCharacterIds?.[linked]||characterId);
   },[live.character,characterId]);
   return <CharacterDashboardContent campaignId="" characterId={characterId} live={live}/>;
 }
@@ -176,6 +177,16 @@ function CharacterDashboardContent({campaignId,characterId,live,embedded=false})
   const character = useMemo(()=>rawCharacter?reconcileCharacterSystems(rawCharacter,catalog,{grantIncrease:true,encounter:live.encounter,now:live.clock}):null,[rawCharacter,catalog,live.encounter,live.clock]);
   const uid = firebaseService.currentUser()?.uid;
   const isOwner = window.AsteriaCharacterAccess.owns(character, uid);
+  const repairAttempt=useRef('');
+  useEffect(()=>{
+    if(!campaignId || !isOwner || !live.online || !rawCharacter)return;
+    const findings=auditLegacySkillPromotion(rawCharacter);
+    if(!findings.some(row=>row.legacyShape))return;
+    const marker=JSON.stringify([campaignId,characterId,rawCharacter.coreRevision,findings]);
+    if(repairAttempt.current===marker)return;
+    repairAttempt.current=marker;
+    firebaseService.reconcileLegacySkillRanks(campaignId,characterId).catch(()=>{repairAttempt.current='';});
+  },[campaignId,characterId,isOwner,live.online,rawCharacter]);
   const editable = Boolean(campaignId && isOwner && live.session?.editable);
   const combat=useCombatPanel(campaignId,character||{id:characterId},live.encounter,editable && live.online && !live.error,'',live.session?.id);
   const gmReturn = gmReturnContext(live.campaign, character, uid, window, live.membership);

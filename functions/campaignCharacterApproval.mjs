@@ -10,10 +10,10 @@ const sharedFields=Object.freeze([
   'name','initial','pronouns','age','appearance','origin','backstory','family_tree',
   'biography','description','race','klass','class','classes','level','xp','xpMax','cp','tp',
   'hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState',
-  'characteristics','skills','selectedSkills','skillProgress','skillAffinities','skillAffinityCorrections','spells',
+  'characteristics','skills','selectedSkills','skillProgress','skillAffinityResults','skillAffinities','skillAffinityCorrections','spells',
   'inventory','equipment','coins','coinPouch','quickSlots','bags','storages','storageLimit',
   'talents','unlockedTalents','talentStateVersion','talentResourceState',
-  'conditions','activeEffects','effects','restState','coreRevision','coreStateVersion',
+  'conditions','classEffects','specialisationRewards','activeEffects','effects','restState','coreRevision','coreStateVersion',
   'titles','guild','guildName','partyName','magic','magicTypes','magicAffinities',
   'acModifiers','specialDamage','soulDamage','quests','questLog','portrait','image',
   'characterImage','gallery'

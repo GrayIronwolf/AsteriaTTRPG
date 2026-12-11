@@ -80,3 +80,49 @@ test('M7.2.6: invalid numeric or named rank requires review without mutation',()
     assert.deepEqual(character,before);
   }
 });
+
+import {skillAffinityFromRoll,recordedSkillAffinity} from '../src/state/skillProgressionModel.mjs';
+import {corroboratedSkillRepair} from '../src/state/skillAffinityReconciliation.mjs';
+test('Digital D100 covers every approved Option B interval',()=>{
+  for(const [min,max,name] of [[1,10,'Novice'],[11,25,'Initiate'],[26,45,'Apprentice'],[46,70,'Journeyman'],[71,85,'Adept'],[86,93,'Expert'],[94,98,'Master'],[99,100,'Grandmaster']]){
+    for(let n=min;n<=max;n++)assert.deepEqual(skillAffinityFromRoll(n),{value:n,rank:name,locked:true,affinityVersion:2});
+  }
+});
+test('Unrolled placeholders cannot hide history or allow a reroll of conflicting dice',()=>{
+  const c=fixture();
+  c.skillAffinities={Alchemy:c.affinityRolls.skills.alchemy};
+  c.affinityRolls={skills:{alchemy:{value:'',locked:false}}};
+  assert.equal(recordedSkillAffinity(c,'Alchemy').value,50);
+  c.skillAffinityResults={alchemy:skillAffinityFromRoll(51)};
+  assert.throws(()=>recordedSkillAffinity(c,'Alchemy'),/GM review/);
+});
+test('Automatic legacy repair requires independent intact earned progress',()=>{
+  const damaged=fixture(),intact=fixture(),finding=auditLegacySkillPromotion(damaged)[0];
+  assert.equal(corroboratedSkillRepair(damaged,intact,finding),null);
+  intact.skillProgress.alchemy={rank:1,rankName:'Novice',training:{attempts:1},pendingTechnique:null,techniquesByRank:{}};
+  assert.deepEqual(corroboratedSkillRepair(damaged,intact,finding).progress,intact.skillProgress.alchemy);
+  assert.equal(earnedSkillRank(damaged,'Alchemy').requiresReview,true);
+});
+
+test('Verified self and teacher cycles advance one earned rank at a time with Grandmaster affinity',async()=>{
+  const {advanceOwnedSkill}=await import('../src/state/skillProgressionModel.mjs');
+  const {trainingRollStep}=await import('../src/state/skillTrainingModel.mjs');
+  const skill={domain:'skill',title:'Alchemy'};
+  for(const mode of ['self','teacher']){
+    const c={skills:[]};grantNoviceSkill(c,skill);
+    assert.throws(()=>advanceOwnedSkill(c,skill),/Affinity/);
+    c.skillAffinityResults={alchemy:skillAffinityFromRoll(100)};
+    for(let index=0;index<7;index++){
+      const current=earnedSkillRank(c,'Alchemy');
+      assert.equal(current.modifier,index-2);
+      let cycle={};
+      for(let t=0;t<3;t++){
+        cycle=trainingRollStep(current.rankName,mode,cycle,20,20);
+        assert.equal(cycle.completed,t===2);
+      }
+      assert.equal(advanceOwnedSkill(c,skill).rankName,cycle.nextRank);
+    }
+    assert.equal(earnedSkillRank(c,'Alchemy').modifier,5);
+    assert.throws(()=>advanceOwnedSkill(c,skill),/Grandmaster/);
+  }
+});

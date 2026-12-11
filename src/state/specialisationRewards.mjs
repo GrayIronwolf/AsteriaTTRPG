@@ -1,4 +1,6 @@
-import { CHARACTERISTICS, characteristicValue, characteristicCap, SKILL_RANKS, skillRankNumber, structuredCloneSafe } from './liveWorkspaceModel.mjs';
+import {ownedSkillRecord} from './skillProgressionModel.mjs';
+import {effectRows} from './effectsEngine.mjs';
+import { CHARACTERISTICS, characteristicValue, characteristicCap, structuredCloneSafe } from './liveWorkspaceModel.mjs';
 import { characterClasses } from './characterClasses.mjs';
 import { chosenSpecialisation, specialisationTalentAllowed, specialisationRewardMilestones } from './classSpecialisations.mjs';
 import { prerequisiteProblem, rankDefined, saveTalentRank, talentRank } from './talentModel.mjs';
@@ -36,21 +38,10 @@ export function grantSpecialisationMilestone(character,input,catalog=[]) {
     result.characteristics={...result.characteristics,[bonusKey]:previous+1};
     // The existing resource reconciliation recalculates the maximums.
   } else if(bonusType==='skill') {
-    const skills=result.skills || result.selectedSkills || [];
-    const rows=Array.isArray(skills)?skills:Object.entries(skills).map(([name,value])=>typeof value==='object'?{name,...value}:{name,rank:value});
-    const known=rows.find(row=>slug(typeof row==='string'?row:row.name||row.title)===slug(bonusKey));
-    if(!known)throw new Error('Skill must already belong to this character.');
-    const progress={...(result.skillProgress || {})};
-    const skillKey=slug(bonusKey);
-    const old=progress[skillKey] || {rank:known.rank||known.rankName||1,successes:0};
-    const rank=skillRankNumber(old.rank || old.rankName);
-    if(rank>=SKILL_RANKS.length)throw new Error('Skill has reached maximum rank.');
-    const upgraded={...old,name:typeof known==='string'?known:known.name||known.title,rank:rank+1,rankName:SKILL_RANKS[rank],successes:0};
-    progress[skillKey]=upgraded;
-    result.skillProgress=progress;
-    if(Array.isArray(result.skills))result.skills=result.skills.map(row=>slug(typeof row==='string'?row:row.name||row.title)===skillKey?{...(typeof row==='object'?row:{name:row}),rank:upgraded.rank,rankName:upgraded.rankName}:row);
-    if(Array.isArray(result.selectedSkills))result.selectedSkills=result.selectedSkills.map(row=>slug(typeof row==='string'?row:row.name||row.title)===skillKey?{...(typeof row==='object'?row:{name:row}),rank:upgraded.rank,rankName:upgraded.rankName}:row);
-    else if(result.skills && typeof result.skills==='object')result.skills={...result.skills,[bonusKey]:{...(typeof result.skills[bonusKey]==='object'?result.skills[bonusKey]:{}),rank:upgraded.rank,rankName:upgraded.rankName}};
+    if(!ownedSkillRecord(result,bonusKey))throw new Error('Skill must already belong to this character.');
+    const effect={id:'specialisation-'+classKey+'-'+level,name:selected.name+' skill bonus',
+      target:'skills.'+slug(bonusKey),operation:'ADD',value:1};
+    result.classEffects=[...effectRows(result.classEffects),effect];
   } else throw new Error('Choose a skill or characteristic bonus.');
   result=saveTalentRank(result,talent,1,catalog);
   result.specialisationRewards={...result.specialisationRewards,[classKey]:{...(result.specialisationRewards?.[classKey]||{}),[level]:{talentId:talent.id,bonusType,bonusKey,specialisationId:selected.id}}};

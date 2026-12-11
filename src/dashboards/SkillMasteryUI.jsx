@@ -85,8 +85,24 @@ function skillText(value) {
     .replace(/^\s*---+\s*$/gm,'').replace(/\*\*(.+?)\*\*/g,'$1')
     .replace(/^[*-] /gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null,techniqueCombat=null}) {
+export function MasterySkillWindow({skill,affinityContext,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null,techniqueCombat=null}) {
   const [overview,setOverview]=useState('');
+  const [confirmedAffinity,setConfirmedAffinity]=useState(null);
+  const [rolling,setRolling]=useState(false);
+  const [rollError,setRollError]=useState('');
+  const rollLock=useRef(false);
+  const rollAffinity=async()=>{
+    if(!affinityContext?.owner || rollLock.current)return;
+    rollLock.current=true;setRolling(true);setRollError('');
+    try{
+      const result=await firebaseService.rollSkillAffinity(affinityContext.campaignId,affinityContext.characterId,skill.name);
+      if(!result?.ok)throw Error(result?.error || 'Affinity could not be saved.');
+      setConfirmedAffinity(result.affinity);
+    }catch(error){setRollError(error.message);}
+    finally{rollLock.current=false;setRolling(false);}
+  };
+  const affinityValue=skill.affinityValue ?? confirmedAffinity?.value;
+  const maximumRank=skill.maximumRank ?? (confirmedAffinity?MASTERY_RANKS.findIndex(([name])=>name===confirmedAffinity.rank)+1:null);
   const [intent,setIntent]=useState('');
   const [requestStatus,setRequestStatus]=useState('');
   const [requestBusy,setRequestBusy]=useState(false);
@@ -120,16 +136,17 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
   const [active,setActive]=useState(currentIndex);
   useEffect(()=>setActive(currentIndex),[currentIndex]);
   const locked=skill.requiresReview||active>currentIndex;
-  const restricted=skill.maximumRank!=null&&active>=skill.maximumRank;
+  const restricted=maximumRank!=null&&active>=maximumRank;
   const rank=MASTERY_RANKS[active];
   const atCurrentRank=!skill.requiresReview&&active===currentIndex;
-  const atAffinityLimit=skill.maximumRank!=null&&currentIndex+1>=skill.maximumRank;
+  const atAffinityLimit=maximumRank!=null&&currentIndex+1>=maximumRank;
   let trainingNotice=trainingUnavailable;
   if(skill.requiresReview) trainingNotice='Earned skill rank requires GM review. No rank has been assigned or changed.';
   else if(!atCurrentRank) trainingNotice='Select your current rank to train.';
   else if(currentIndex===MASTERY_RANKS.length-1) trainingNotice='Grandmaster is the highest skill rank.';
   else if(skill.affinityNotice) trainingNotice=skill.affinityNotice;
-  else if(atAffinityLimit) trainingNotice=`Your D100 Skill Affinity limits this skill to ${MASTERY_RANKS[skill.maximumRank-1][0]}.`;
+  else if(maximumRank==null) trainingNotice='Roll Skill Affinity before training.';
+  else if(atAffinityLimit) trainingNotice=`Your D100 Skill Affinity limits this skill to ${MASTERY_RANKS[maximumRank-1][0]}.`;
   else if(skill.pendingTechnique?.options?.length) trainingNotice='Choose your pending skill technique before training again.';
   const technique=!locked&&active>0?selectedTechnique(skill,active):null;
   const techniqueName=typeof technique==='string'?technique:technique?.name||technique?.title;
@@ -154,6 +171,16 @@ export function MasterySkillWindow({skill,onClose,onTrain,onChooseTechnique,onAc
           <span>{name}</span>{skill.requiresReview||index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
         </button>)}
       </div>
+      <section className="asteria-mastery-content" aria-label="Skill progression">
+        <dl className="react-detail-list">
+          <div><dt>Current Skill Rank</dt><dd>{skill.rankName || 'GM review required'}</dd></div>
+          <div><dt>D100 Skill Affinity</dt><dd>{affinityValue ?? (skill.affinityNotice?'GM review required':'Unrolled')}</dd></div>
+          <div><dt>Maximum Achievable Rank</dt><dd>{maximumRank?MASTERY_RANKS[maximumRank-1][0]:'Undetermined'}</dd></div>
+          <div><dt>Training Progress</dt><dd>{skill.training?.successes ?? skill.successes ?? 0} successes</dd></div>
+        </dl>
+        {affinityValue==null&&!skill.affinityNotice&&affinityContext?.owner?<button type="button" disabled={rolling} onClick={rollAffinity}>{rolling?'Rolling…':'Roll Skill Affinity (D100)'}</button>:null}
+        {rollError?<p role="alert">{rollError}</p>:null}
+      </section>
       <div className="asteria-mastery-content"><h3>Resource Costs</h3>
         <div className="asteria-mastery-resources">{['hp','sp','mp'].map(key=><span key={key} className={'resource-'+key}><b>{key.toUpperCase()}</b> {resourceValue(skill,key)}</span>)}</div>
       </div>

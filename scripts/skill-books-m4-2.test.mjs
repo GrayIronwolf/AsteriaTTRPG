@@ -25,19 +25,15 @@ test('Skill Books 4.2: unknown skill is learned at Novice and exactly one book i
   assert.equal(c.skillProgress.athletics.pendingTechnique,null);
 });
 
-test('Skill Books 4.2: reading an eligible high-rank book advances only one rank',()=>{
+test('A higher-rank book cannot bypass training, unlock a technique or consume a second book',()=>{
   const item=book('Grandmaster');
   const c=character(item);
   c.skills=[{id:skill.id,name:'Athletics',rank:1,rankName:'Novice'}];
   c.skillProgress={athletics:{rank:1,rankName:'Novice',techniquesByRank:{}}};
-  const result=readSkillBookForCharacter(c,item,skill,item,{random:()=>0.1});
-  assert.equal(result.kind,'advance');
-  assert.equal(result.fromRank,'Novice');
-  assert.equal(result.toRank,'Initiate');
-  assert.equal(c.skills[0].rank,2);
-  assert.equal(c.inventory.length,0);
-  assert.equal(result.techniquePending,true);
-  assert.equal(c.skillProgress.athletics.pendingTechnique.rank,'Initiate');
+  const before=structuredClone(c);
+  assert.equal(skillBookReadingPreview(c,item,skill).eligible,false);
+  assert.throws(()=>readSkillBookForCharacter(c,item,skill,item),/Training/);
+  assert.deepEqual(c,before);
 });
 
 test('Skill Books 4.2: equal or lower book ranks cannot advance or consume',()=>{

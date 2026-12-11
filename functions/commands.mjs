@@ -1,5 +1,6 @@
+import {applyRankReview, reconcileConfirmedRanks, reviewableSkills} from './skillRankRepair.mjs';
 import { auditLegacySkillPromotion, correctReviewedLegacySkill } from '../src/state/skillAffinityReconciliation.mjs';
-import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap, earnedSkillRank } from '../src/state/skillProgressionModel.mjs';
+import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap, skillProgressKey, earnedSkillRank } from '../src/state/skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition, skillBookCatalogue } from '../src/state/skillBookModel.mjs';
 import { readSkillBookForCharacter } from '../src/state/skillBookReadingModel.mjs';
 import { requestNewSkill, reviewNewSkill, closePendingSkillRequests } from '../src/state/skillAcquisitionModel.mjs';
@@ -105,7 +106,8 @@ function assertSkillAdvancementAllowed(character,personal,skillName,rank){
   if(sharedCap!==null && privateCap!==null && sharedCap!==privateCap)
     throw new Error('Skill Affinity records disagree. Ask the GM to investigate.');
   const cap=sharedCap??privateCap;
-  if(cap!==null && rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
+  if(cap===null)throw new Error('Roll Skill Affinity before training.');
+  if(rank>=cap)throw new Error('Skill Affinity prevents further advancement.');
 }
 
 function liveCharacterRefs(campaignId,characterId){
@@ -186,7 +188,18 @@ function writeLiveCharacter(transaction,refs,character){
     transaction.set(doc(db,'campaigns',refs.campaign.path.split('/')[1],'events',id),{id,type:row.type || 'activity',targetCharacterId:clean.id,targetOwnerUid:clean.ownerUid,payload:{message:row.message || '',activityId:row.id},acknowledged:false,createdAt:serverTimestamp(),createdBy:currentUser.uid});
   }
   transaction.update(refs.campaign,patch);
-  if(refs.privateExists) transaction.update(refs.private,patch);
+  if(refs.privateExists){
+    const privatePatch={...patch};
+    if(patch.skillProgress || patch.skills){
+      // A stale campaign projection must never replace independent earned history.
+      for(const field of ['skills','skillProgress']){
+        if(patch[field] && !isDeepStrictEqual(refs.original?.[field],refs.privateData?.[field]))
+          throw Error('Character skill records disagree. Ask the GM to review the two sheets before training or learning.');
+      }
+      privatePatch.coreRevision=Math.max(patch.coreRevision,Number(refs.privateData?.coreRevision||0)+1);
+    }
+    transaction.update(refs.private,privatePatch);
+  }
 }
 async function talentAction(campaignId,characterId,operation){
   if(!db || !currentUser || !campaignId || !characterId) return {ok:false,error:'Sign in and choose a linked character.'};
@@ -703,6 +716,25 @@ const commands = {
     appendActivity(character,{type:'skill-request-reviewed',message:'GM '+decision+' the request for '+request.skillName+'.'});
     return {request,learned:decision==='approved'?{skill:request.skillName,rankName:'Novice'}:null};
   }),
+  reconcileLegacySkillRanks: async function(campaignId,characterId){
+    try{
+      const correction=await runTransaction(db,async tx=>{
+        const shared=await tx.get(liveCharacterRefs(campaignId,characterId).campaign);
+        if(!shared.exists())throw Error('Character not found.');
+        const sheet=shared.data();
+        if(sheet.ownerUid!==currentUser.uid)await requireCampaignGM(tx,campaignId);
+        if(sheet.status && sheet.status!=='linked')throw Error('Character is no longer linked.');
+        const sourceId=ownedCharacterSourceId(characterId,sheet);
+        const personal=await tx.get(doc(db,'users',sheet.ownerUid,'characters',sourceId));
+        if(!personal.exists() || personal.data().ownerUid!==sheet.ownerUid ||
+          (personal.data().id && personal.data().id!==sourceId) ||
+          (personal.data().campaignCharacterIds?.[campaignId] && personal.data().campaignCharacterIds[campaignId]!==characterId))
+          throw Error('Private character linkage requires GM review.');
+        return reconcileConfirmedRanks(tx,shared,personal,serverTimestamp);
+      });
+      return {ok:true,correction};
+    }catch(error){return {ok:false,error:error.message};}
+  },
   auditLegacySkillRanks: async function(campaignId,characterId){
     if(!db||!currentUser||!campaignId||!characterId)return {ok:false,error:'Choose a linked character.'};
     try{
@@ -718,16 +750,8 @@ const commands = {
         const verified=personal?.ownerUid===sheet.ownerUid &&
           (!personal.id||personal.id===privateRef.id) &&
           (!personal.campaignCharacterIds?.[campaignId]||personal.campaignCharacterIds[campaignId]===characterId);
-        const sharedRows=auditLegacySkillPromotion(sheet),privateRows=verified?auditLegacySkillPromotion(personal):[];
-        const matches=verified && matchingSkillMirrors(sheet,personal);
-        const rows=new Map(privateRows.map(row=>[row.key,row]));
-        for(const row of sharedRows)rows.set(row.key,row);
-        return [...rows.values()].map(row=>{
-          const consistent=matches && privateRows.some(other=>other.key===row.key && other.legacyShape) &&
-            sharedRows.some(other=>other.key===row.key && other.legacyShape);
-          return consistent?{...row,expectedCoreRevision:Number(sheet.coreRevision||0)}:
-            {...row,legacyShape:false,status:'investigate',reason:'Conflicting or incomplete character history. Investigate before correcting.'};
-        });
+        if(verified)return reviewableSkills(sheet,personal);
+        return auditLegacySkillPromotion(sheet).map(row=>({...row,legacyShape:false,status:'investigate',reason:'Verify the private character link before correcting.'}));
       });
       return {ok:true,findings};
     }catch(error){return {ok:false,error:error.message||String(error)};}
@@ -752,6 +776,7 @@ const commands = {
         const mappedId=privateCharacter.campaignCharacterIds?.[campaignId];
         if((mappedId && mappedId!==characterId) || (privateCharacter.id && privateCharacter.id!==privateRef.id))
           throw new Error('Private character linkage disagrees. Investigate before correcting.');
+        if(review.reviewToken)return applyRankReview(transaction,snapshot,privateSnapshot,review,currentUser.uid,serverTimestamp);
         if(!matchingSkillMirrors(character,privateCharacter))
           throw new Error('Character skill mirrors disagree; investigate before correcting.');
         const correction=correctReviewedLegacySkill(character,review);
@@ -812,12 +837,12 @@ const commands = {
         if(!snapshot.exists())throw new Error('Character not found.');
         const character=Object.assign({id:characterId},snapshot.data());
         await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
-        const key=liveSlug(skillName);
+        const key=skillProgressKey(character,skillName);
         const known=ownedSkillRecord(character,skillName);
         if(!known)throw new Error('Skill is not owned by this character.');
         character.skillProgress={...(character.skillProgress||{})};
         const resolved=earnedSkillRank(character,skillName);
-        if(resolved.requiresReview)throw new Error('Earned skill rank requires GM review.');
+        if(resolved.requiresReview)throw new Error('Earned skill rank and Skill Affinity require GM review.');
         const progress={...resolved.progress};
         const rank=resolved.rank;
         const rankName=SKILL_RANKS[rank-1];
@@ -879,7 +904,7 @@ const commands = {
         if(!snapshot.exists())throw new Error('Character not found.');
         const character=Object.assign({id:characterId},snapshot.data());
         await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
-        const key=liveSlug(skillName),progress=character.skillProgress?.[key];
+        const key=skillProgressKey(character,skillName),progress=character.skillProgress?.[key];
         const pending=progress?.pendingTechnique;
         if(!pending?.rank||!Array.isArray(pending.options))throw new Error('No pending technique selection exists.');
         const resolved=earnedSkillRank(character,skillName);
@@ -887,7 +912,7 @@ const commands = {
         const selected=pending.options.find(option=>option.id===techniqueId);
         if(!selected)throw new Error('Technique is not one of the offered choices.');
         const catalogEntry=resolveCanonicalSkill(context.catalog||[],skillName);
-        if(!catalogEntry||liveSlug(catalogEntry.title||catalogEntry.name)!==key)throw new Error('Skill is no longer available in the canonical skill catalog.');
+        if(!catalogEntry||liveSlug(catalogEntry.title||catalogEntry.name)!==liveSlug(key))throw new Error('Skill is no longer available in the canonical skill catalog.');
         if(!ownedSkillRecord(character,skillName))throw new Error('Skill is not owned by this character.');
         const canonical=rankTechniqueOptions(catalogEntry.body||catalogEntry.content||'',pending.rank).find(option=>option.id===selected.id);
         if(!canonical)throw new Error('Technique is no longer available in the canonical skill catalog.');

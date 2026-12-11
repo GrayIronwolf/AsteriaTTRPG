@@ -1,7 +1,7 @@
 // Skill Book reading is a single operation over an authoritative character
 // snapshot. The authenticated inventory command commits its result atomically.
 import { SKILL_RANKS, slug } from './liveWorkspaceModel.mjs';
-import { grantNoviceSkill, advanceOwnedSkill, ownedSkillRecord, skillAffinityCap, earnedSkillRank } from './skillProgressionModel.mjs';
+import { grantNoviceSkill, ownedSkillRecord, skillAffinityCap, earnedSkillRank } from './skillProgressionModel.mjs';
 import { isSkillBookLike, validatedSkillBookDefinition } from './skillBookModel.mjs';
 
 export function skillBookReadingPreview(character={},item={},canonicalSkill={}){
@@ -29,10 +29,10 @@ export function skillBookReadingPreview(character={},item={},canonicalSkill={}){
     return {eligible:false,reason:'Skill Affinity prevents further advancement.'};
   if(progress.pendingTechnique?.options?.length)
     return {eligible:false,reason:'Choose your pending Skill Technique before reading another Skill Book.'};
-  return {eligible:true,kind:'advance',skillName,fromRank:SKILL_RANKS[rank-1],toRank:SKILL_RANKS[rank],bookRank:item.skillRank};
+  return {eligible:false,reason:'This skill is already learned. Use Self Training or Teacher Training to advance.'};
 }
 
-export function readSkillBookForCharacter(character,inventoryItem,canonicalSkill,trustedBook,{random=Math.random}={}){
+export function readSkillBookForCharacter(character,inventoryItem,canonicalSkill,trustedBook){
   if(!character||typeof character!=='object')throw new Error('Character is unavailable.');
   if(!inventoryItem||typeof inventoryItem!=='object')throw new Error('Skill Book not found.');
   // The trusted book comes from a server-verified catalogue entry or customItems
@@ -44,17 +44,15 @@ export function readSkillBookForCharacter(character,inventoryItem,canonicalSkill
   }
   if(!inventoryItem.isSkillBook||inventoryItem.isSpellbook)
     throw new Error('This inventory item is not a trusted Skill Book.');
-  const preview=skillBookReadingPreview(character,{...canonicalBook,identified:inventoryItem.identified,qty:inventoryItem.qty},canonicalSkill);
-  if(!preview.eligible)throw new Error(preview.reason);
   const inventory=Array.isArray(character.inventory)?character.inventory:[];
   const index=inventory.findIndex(row=>row===inventoryItem||(
     row?.instanceId&&row.instanceId===inventoryItem.instanceId));
   if(index<0)throw new Error('Skill Book is no longer in the inventory.');
   const count=Number(inventory[index].qty??1);
   if(!Number.isSafeInteger(count)||count<1)throw new Error('This Skill Book has already been consumed.');
-  const learned=preview.kind==='learn'
-    ?grantNoviceSkill(character,canonicalSkill)
-    :advanceOwnedSkill(character,canonicalSkill,{random});
+  const preview=skillBookReadingPreview(character,{...canonicalBook,identified:inventoryItem.identified,qty:inventoryItem.qty},canonicalSkill);
+  if(!preview.eligible)throw new Error(preview.reason);
+  const learned=grantNoviceSkill(character,canonicalSkill);
   character.inventory=inventory.map((row,i)=>i===index?{...row,qty:count-1}:row)
     .filter(row=>Number(row.qty??1)>0);
   return {

@@ -548,11 +548,18 @@ function PlayerManagementTools({ campaignId, characters }) {
         onClick={async()=>{const result=await run(()=>firebaseService.grantNewSkill(campaignId,manageCharacterId,grantSkillId),'Skill granted at Novice.');if(result?.ok)setGrantSkillId('');}}>Grant Skill</button>
     </section>
     <section className="react-title-manager"><h3>Legacy Skill Rank Review</h3>
-      <p className="react-help">Audit the character selected above. Restore Novice only after confirming that no advancement was earned. Affinity remains unchanged.</p>
+      <p className="react-help">Review saved ranks against the original character sheet and session history.</p>
       <button type="button" disabled={busy||!manageCharacterId} onClick={async()=>{
         const id=manageCharacterId;
         setRankAudit(null);setRankReview({});
-        const result=await run(()=>firebaseService.auditLegacySkillRanks(campaignId,id),'Skill rank audit completed.');
+        const result=await run(async()=>{
+          let repaired;
+          do{
+            repaired=await firebaseService.reconcileLegacySkillRanks(campaignId,id);
+            if(!repaired?.ok)return repaired;
+          }while(repaired.correction);
+          return firebaseService.auditLegacySkillRanks(campaignId,id);
+        },'Skill rank audit completed.');
         if(result?.ok)setRankAudit({campaignId,id,findings:result.findings||[]});
       }}>Audit Selected Character</button>
       {rankAudit?.campaignId===campaignId&&rankAudit?.id===manageCharacterId&&<div>
@@ -560,15 +567,20 @@ function PlayerManagementTools({ campaignId, characters }) {
         {rankAudit.findings.map(row=><article key={row.key}>
           <div><b>{row.name}</b>: {row.currentRank} (affinity cap: {row.maximumRank})</div>
           <p>{row.reason}</p>
-          {row.legacyShape&&<>
+          {row.reviewToken&&<>
+            <p>Campaign rank {row.campaignRank}. Personal rank {row.personalRank}.</p>
+            <label>Verified earned rank<select value={rankReview[row.key+'-rank']||'Novice'} onChange={event=>setRankReview(current=>({...current,[row.key+'-rank']:event.target.value}))}>
+              {['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster'].map(rank=><option key={rank}>{rank}</option>)}
+            </select></label>
             <label>GM evidence<textarea maxLength={500} value={rankReview[row.key]||''} onChange={event=>setRankReview(current=>({...current,[row.key]:event.target.value}))}/></label>
             <button type="button" disabled={busy||(rankReview[row.key]||'').trim().length<10}
               onClick={async()=>{
                 const id=manageCharacterId;
-                if(!window.confirm('Confirm that '+row.name+' never legitimately advanced. Restore Novice while retaining its D100 affinity?'))return;
-                const result=await run(()=>firebaseService.correctLegacySkillRank(campaignId,id,{skillName:row.name,expectedRank:row.currentRank,expectedCoreRevision:row.expectedCoreRevision,reason:rankReview[row.key]}),'Skill restored to Novice; affinity preserved.');
+                const rankName=rankReview[row.key+'-rank']||'Novice';
+                if(!window.confirm('Confirm '+rankName+' as the earned rank for '+row.name+' on both sheets?'))return;
+                const result=await run(()=>firebaseService.correctLegacySkillRank(campaignId,id,{skillName:row.name,expectedRank:row.currentRank,rankName,reviewToken:row.reviewToken,expectedCoreRevision:row.expectedCoreRevision,reason:rankReview[row.key]}),'Skill restored to '+rankName+'; affinity preserved.');
                 if(result?.ok){setRankAudit(null);setRankReview({});}
-              }}>Confirm Novice Correction</button>
+              }}>Confirm {rankReview[row.key+'-rank']||'Novice'} Correction</button>
           </>}
         </article>)}
       </div>}
