@@ -350,6 +350,8 @@
     const buttons = element.querySelector('.clean-buttons');
     const config = authMode();
     element.classList.toggle('campaign-forge-page', currentDashboardMode === 'campaigns');
+    element.querySelector('.workspace-category-panel')?.classList.toggle('asteria-account-sidebar', currentDashboardMode === 'campaigns');
+    element.querySelector('.clean-buttons')?.classList.toggle('asteria-account-sidebar-options', currentDashboardMode === 'campaigns');
     element.querySelector('#clean-title').textContent = config.title;
     const intro = element.querySelector('#clean-intro');
     if (intro) intro.textContent = config.intro;
@@ -371,6 +373,7 @@
         button.type='button';
         button.className='cat' + (campaignForgeSection===section.id ? ' active' : '');
         button.setAttribute('aria-current',campaignForgeSection===section.id ? 'page' : 'false');
+        button.setAttribute('aria-selected',String(campaignForgeSection===section.id));
         const span=document.createElement('span');
         span.className='clean-left';
         const name=document.createElement('span');name.textContent=section.label;
