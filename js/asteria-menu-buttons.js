@@ -46,9 +46,11 @@
   function mark(element){
     // Plain Account tabs are exempt from global crystal-button enhancement.
     if(element?.closest?.('.asteria-account-sidebar')){
-      element.classList?.remove?.('asteria-menu-button');
-      element.removeAttribute?.('data-asteria-button-size');
-      element.removeAttribute?.('data-menu-pressed');
+      // Removing an absent class still emits a mutation in browsers. Keep this
+      // observer idempotent when Forge or Account inserts its sidebar.
+      if(element.classList?.contains('asteria-menu-button')) element.classList.remove('asteria-menu-button');
+      if(element.hasAttribute?.('data-asteria-button-size')) element.removeAttribute('data-asteria-button-size');
+      if(element.hasAttribute?.('data-menu-pressed')) element.removeAttribute('data-menu-pressed');
       return;
     }
     if(!element?.matches?.(selector))return;

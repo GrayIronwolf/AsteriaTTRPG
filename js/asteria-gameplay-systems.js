@@ -1128,14 +1128,14 @@
       root.classList.add('phase3-forge-shell');
       root.classList.toggle('phase3-forge-hub-shell', forgeMode === 'hub');
       root.innerHTML = `
-        <section class="forge-page-frame">
+        <section class="forge-page-frame forge-navigation-host">
           <header class="forge-page-heading"><h1>Character Forge</h1></header>
           <div class="forge-page-layout">
-            <aside class="forge-page-sidebar clean-nav" aria-label="Character Forge navigation">
+            <aside class="forge-page-sidebar asteria-account-sidebar" aria-label="Character Forge navigation">
               <h2>Character Forge</h2>
-              <nav class="forge-page-navigation clean-buttons" aria-label="Character Forge sections">
-                <button type="button" class="cat ${forgeMode === 'hub' ? '' : 'active'}" data-forge-new-character>Forge a Character</button>
-                <button type="button" class="cat ${forgeMode === 'hub' ? 'active' : ''}" data-forge-my-characters>My Characters</button>
+              <nav class="forge-page-navigation asteria-account-sidebar-options" aria-label="Character Forge sections">
+                <button type="button" class="${forgeMode === 'hub' ? '' : 'active'}" aria-selected="${forgeMode !== 'hub'}" data-forge-new-character><span class="asteria-account-link-label">Forge a Character</span></button>
+                <button type="button" class="${forgeMode === 'hub' ? 'active' : ''}" aria-selected="${forgeMode === 'hub'}" data-forge-my-characters><span class="asteria-account-link-label">My Characters</span></button>
               </nav>
             </aside>
             <main class="forge-page-content">
@@ -1300,7 +1300,7 @@
     const level = Number(character.level ?? character.character?.level ?? character.characterLevel ?? 1);
     const displayLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
     return `
-      <article class="forge-character-card" tabindex="0" role="group" style="--character-card-colour:${esc(colour)}" data-forge-character-id="${esc(id)}" data-dashboard-id="${esc(dashboard.id || '')}">
+      <article class="forge-character-card" tabindex="0" role="group" aria-label="${esc(title)} character. Double-click or press Enter to open." style="--character-card-colour:${esc(colour)}" data-forge-character-id="${esc(id)}" data-dashboard-id="${esc(dashboard.id || '')}">
         <div class="forge-character-image">
           ${image ? `<img src="${esc(image)}" alt="${esc(title)} portrait" loading="lazy" decoding="async">` : `<span>${esc(character.initial || title.charAt(0).toUpperCase() || '?')}</span>`}
         </div>

@@ -112,26 +112,32 @@
   pointer-events:none;
 }
 .asteria-account-sidebar-options{display:flex;flex-direction:column;gap:8px;}
-#asteriaAccountPage .asteria-account-sidebar button{
+#asteriaAccountPage .asteria-account-sidebar button,
+.forge-navigation-host .asteria-account-sidebar button{
   display:block;width:100%;min-height:40px;padding:9px 0!important;margin:0;
   background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
   text-align:left;color:#d4e2eb;text-shadow:none;
   font:500 clamp(.9rem,1.2vw,1rem)/1.4 var(--asteria-font-body,Arial,sans-serif);
 }
-#asteriaAccountPage .asteria-account-sidebar button:hover{
+#asteriaAccountPage .asteria-account-sidebar button:hover,
+.forge-navigation-host .asteria-account-sidebar button:hover{
   background:none!important;color:#fff6e8;text-decoration:underline;text-underline-offset:5px;
 }
-#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"]{
+#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"],
+.forge-navigation-host .asteria-account-sidebar button[aria-selected="true"]{
   color:#f1ddba;font-weight:700;text-decoration:underline;
   text-decoration-thickness:1px;text-underline-offset:6px;
 }
-#asteriaAccountPage .asteria-account-sidebar button:focus-visible{
+#asteriaAccountPage .asteria-account-sidebar button:focus-visible,
+.forge-navigation-host .asteria-account-sidebar button:focus-visible{
   outline:2px solid #bcefff;outline-offset:4px;
 }
-#asteriaAccountPage .asteria-account-sidebar .asteria-account-signout{
+#asteriaAccountPage .asteria-account-sidebar .asteria-account-signout,
+.forge-navigation-host .asteria-account-sidebar .asteria-account-signout{
   margin-top:auto!important;color:#f4a0a6!important;font-weight:700!important;
 }
-#asteriaAccountPage .asteria-account-sidebar .asteria-account-signout:hover{color:#ffd1d1!important;}
+#asteriaAccountPage .asteria-account-sidebar .asteria-account-signout:hover,
+.forge-navigation-host .asteria-account-sidebar .asteria-account-signout:hover{color:#ffd1d1!important;}
 .asteria-account-content{min-width:0;padding:clamp(26px,4.2vw,64px);}
 .asteria-account-content h1{
   margin:0 0 clamp(24px,3vw,40px);color:#d0dfeb;
@@ -162,8 +168,10 @@
   .asteria-account-shell{grid-template-columns:minmax(0,1fr);min-height:0;}
   .asteria-account-sidebar{padding:18px 22px 20px;gap:8px;}
   .asteria-account-sidebar-options{gap:2px;}
-  #asteriaAccountPage .asteria-account-sidebar button{min-height:40px;}
-  #asteriaAccountPage .asteria-account-sidebar .asteria-account-signout{margin-top:12px!important;}
+  #asteriaAccountPage .asteria-account-sidebar button,
+.forge-navigation-host .asteria-account-sidebar button{min-height:40px;}
+  #asteriaAccountPage .asteria-account-sidebar .asteria-account-signout,
+.forge-navigation-host .asteria-account-sidebar .asteria-account-signout{margin-top:12px!important;}
   .asteria-account-sidebar::after{
     top:auto;bottom:0;left:20px;right:20px;width:auto;height:1px;
     background:linear-gradient(to right,transparent,#7e9bad 15%,#7e9bad 85%,transparent);
@@ -212,7 +220,9 @@ body .asteria-header button.asteria-header-mail[hidden]{display:none!important;}
 
 /* Phase 1.2: independent text-only Account sidebar, with text-width underline. */
 #asteriaAccountPage .asteria-account-sidebar button,
-#asteriaAccountPage .asteria-account-sidebar button.asteria-menu-button{
+#asteriaAccountPage .asteria-account-sidebar button.asteria-menu-button,
+.forge-navigation-host .asteria-account-sidebar button,
+.forge-navigation-host .asteria-account-sidebar button.asteria-menu-button{
   appearance:none!important;display:block!important;width:100%!important;
   min-width:0!important;max-width:none!important;height:auto!important;
   min-height:44px!important;margin:0!important;padding:10px 0!important;
@@ -223,26 +233,34 @@ body .asteria-header button.asteria-header-mail[hidden]{display:none!important;}
   font:500 clamp(.9rem,1.2vw,1rem)/1.4 var(--asteria-font-body,Arial,sans-serif)!important;
 }
 #asteriaAccountPage .asteria-account-sidebar button::before,
-#asteriaAccountPage .asteria-account-sidebar button::after{
+#asteriaAccountPage .asteria-account-sidebar button::after,
+.forge-navigation-host .asteria-account-sidebar button::before,
+.forge-navigation-host .asteria-account-sidebar button::after{
   content:none!important;display:none!important;background:none!important;
 }
-#asteriaAccountPage .asteria-account-sidebar .asteria-account-link-label{
+#asteriaAccountPage .asteria-account-sidebar .asteria-account-link-label,
+.forge-navigation-host .asteria-account-sidebar .asteria-account-link-label{
   position:relative;display:inline-block!important;width:auto!important;
   padding-bottom:5px;border:0!important;background:none!important;
 }
-#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"]{
+#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"],
+.forge-navigation-host .asteria-account-sidebar button[aria-selected="true"]{
   color:#f1ddba!important;font-weight:700!important;text-decoration:none!important;
 }
-#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"] .asteria-account-link-label::after{
+#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"] .asteria-account-link-label::after,
+.forge-navigation-host .asteria-account-sidebar button[aria-selected="true"] .asteria-account-link-label::after{
   content:"";position:absolute;bottom:0;left:0;right:0;height:1px;background:currentColor;
 }
-#asteriaAccountPage .asteria-account-sidebar button:hover{
+#asteriaAccountPage .asteria-account-sidebar button:hover,
+.forge-navigation-host .asteria-account-sidebar button:hover{
   color:#fff6e8!important;text-decoration:none!important;
 }
-#asteriaAccountPage .asteria-account-sidebar button.asteria-account-signout{
+#asteriaAccountPage .asteria-account-sidebar button.asteria-account-signout,
+.forge-navigation-host .asteria-account-sidebar button.asteria-account-signout{
   color:#f4a0a6!important;margin-top:auto!important;font-weight:700!important;
 }
-#asteriaAccountPage .asteria-account-sidebar button.asteria-account-signout:hover{color:#ffd1d1!important;}
+#asteriaAccountPage .asteria-account-sidebar button.asteria-account-signout:hover,
+.forge-navigation-host .asteria-account-sidebar button.asteria-account-signout:hover{color:#ffd1d1!important;}
 #asteriaAccountPage .asteria-account-inline-mount{min-width:0;}
 #asteriaAccountPage :is(.asteria-profile-overlay,.asteria-security-overlay){
   position:static!important;inset:auto!important;z-index:auto!important;
@@ -266,5 +284,9 @@ body .asteria-header button.asteria-header-mail[hidden]{display:none!important;}
 @media(max-width:720px){
   #asteriaAccountPage .asteria-profile-avatar-controls{gap:12px;}
   #asteriaAccountPage :is(.asteria-profile-dialog,.asteria-security-dialog){max-height:none!important;}
-  #asteriaAccountPage .asteria-account-sidebar .asteria-account-signout{margin-top:12px!important;}
+  #asteriaAccountPage .asteria-account-sidebar .asteria-account-signout,
+.forge-navigation-host .asteria-account-sidebar .asteria-account-signout{margin-top:12px!important;}
 }
+
+/* Hidden legacy controls must not acquire the shared button display rule. */
+.asteria-account-sidebar button[hidden]{display:none!important;}

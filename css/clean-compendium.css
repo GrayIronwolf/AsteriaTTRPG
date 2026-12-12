@@ -115,14 +115,14 @@
   align-items: start;
 }
 
-.clean-nav,
+.clean-nav:not(.asteria-account-sidebar),
 .clean-display {
   border: 1px solid color-mix(in srgb, var(--asteria-accent, #19d9ff) 24%, transparent);
   border-radius: 8px;
   background: rgba(0,0,0,.24);
 }
 
-.clean-nav {
+.clean-nav:not(.asteria-account-sidebar) {
   padding: 12px;
   position: sticky;
   top: calc(var(--core-header-height, 122px) + 18px);
@@ -138,7 +138,7 @@
   margin-bottom: 8px;
 }
 
-.clean-nav h3 {
+.clean-nav:not(.asteria-account-sidebar) h3 {
   margin: 0;
   color: #dff5ff;
   letter-spacing: .08em;
@@ -176,7 +176,7 @@
   margin-bottom: 10px;
 }
 
-.clean-nav button.cat {
+.clean-nav:not(.asteria-account-sidebar) button.cat {
   width: 100%;
   display: flex;
   justify-content: space-between;
@@ -193,14 +193,14 @@
   padding-left: calc(11px + (var(--nav-depth, 0) * 14px));
 }
 
-.clean-nav button.cat:hover,
-.clean-nav button.cat.active {
+.clean-nav:not(.asteria-account-sidebar) button.cat:hover,
+.clean-nav:not(.asteria-account-sidebar) button.cat.active {
   border-color: var(--asteria-accent, #19d9ff);
   background: color-mix(in srgb, var(--asteria-accent, #19d9ff) 12%, rgba(0,0,0,.42));
   color: #fff8d6;
 }
 
-.clean-nav button.clean-drilldown-cat {
+.clean-nav:not(.asteria-account-sidebar) button.clean-drilldown-cat {
   border-color: color-mix(in srgb, var(--asteria-accent, #19d9ff) 18%, transparent);
   background: rgba(0,0,0,.28);
 }
@@ -1151,7 +1151,7 @@
     grid-template-columns: 1fr;
   }
 
-  .clean-nav {
+  .clean-nav:not(.asteria-account-sidebar) {
     position: static;
     max-height: none;
   }
@@ -1339,3 +1339,6 @@
   object-fit: cover;
 }
 .workspace-campaign-artwork-editor input[type="file"] { max-width: 100%; }
+
+/* Workspace modes omit these controls; theme display rules must respect hidden. */
+.clean-filters[hidden],.workspace-tabs[hidden]{display:none!important;}
