@@ -206,7 +206,10 @@ check('Character Forge treats public races as playable by campaign-default', gam
 check('Character Forge applies race characteristic rules', ['CHARACTERISTIC_TIER_RULES','raceCharacteristicRulesFor','finalForgeCharacteristics','characteristic_rules'].every(token => gameplayJs.includes(token)) && gameplayJs.includes('phase3-characteristic-lines') && gameplayJs.includes('Racial Modifier') && gameplayJs.includes('Characteristic Tier Cap'));
 check('Character Forge stores racial info for dashboards', ['raceInfoPayloadForEntry','racial_info','racialTraits','racialFeatures','racialMovement'].every(token => gameplayJs.includes(token)));
 check('Character Forge supports editing existing characters', ['editForgedCharacter','editCharacterId','lockedClassSlug','phase3a-character-updated','Primary Class Locked'].every(token => gameplayJs.includes(token)));
-check('Character Forge supports popup character card colour settings', ['CARD_COLOUR_OPTIONS','data-forge-card-colour-settings','openCharacterCardColourSettings','data-forge-colour-picker','openAsteriaInfoModal','setCharacterCardColour','--character-card-colour','.forge-card-colour-settings'].every(token => gameplayJs.includes(token) || stylesCss.includes(token)));
+check('Character Forge supports popup character card colour settings',
+  ['CARD_COLOUR_OPTIONS','data-forge-card-colour-settings','openCharacterCardColourSettings','data-forge-colour-picker','openAsteriaInfoModal','setCharacterCardColour'].every(token => gameplayJs.includes(token)) &&
+  ['--character-card-colour','.forge-card-colour-settings','.forge-colour-settings','.forge-colour-preview','.forge-colour-presets'].every(token => forgeCss.includes(token)) &&
+  html.includes('css/asteria-forge-pages.css') && !stylesCss.includes('.forge-colour-settings{'));
 check('Character Forge stores max-two class locks', gameplayJs.includes('MAX_CHARACTER_CLASSES = 2') && gameplayJs.includes('classLimit:{ max:MAX_CHARACTER_CLASSES, primaryLocked:true }') && gameplayJs.includes('secondaryClassSlugs'));
 check('Character Forge is data-driven', ["databaseEntries('race')", "databaseEntries('class')", "entriesForSelect('skill'", "entriesForSelect('origin'", "databaseEntries('item')"].every(token => gameplayJs.includes(token)));
 check('Skill Compendium is available from public navigation', fs.readFileSync(path.join(root,'js/asteria-navigation.js'),'utf8').includes("['03','skills','Skills & Techniques']") && viewerSource.includes('openSection'));
@@ -360,9 +363,9 @@ check('Forge galleries use reliable identical 7:10 card dimensions',
   forgeCss.includes('.clean-grid.forge-campaign-gallery>.forge-campaign-card') &&
   forgeCss.includes('max-width:1320px'));
 check('Forge mobile cards never collapse to dot-sized grid tracks',
-  forgeCss.includes('display:flex!important') &&
-  forgeCss.includes('flex:0 1 min(220px,100%)') &&
-  forgeCss.includes('grid-template-columns:none!important'));
+  forgeCss.includes('display:flex;flex-wrap:wrap') &&
+  forgeCss.includes('flex-direction:column;align-items:center') &&
+  forgeCss.includes('max-width:100%;min-width:0'));
 check('Forge side menus share Account layout and hide legacy Campaign controls',
   gameplayJs.includes('forge-page-sidebar asteria-account-sidebar') &&
   gameplayJs.includes('data-forge-my-characters') &&
@@ -372,8 +375,9 @@ check('Forge side menus share Account layout and hide legacy Campaign controls',
   cleanCompendiumJs.includes("element.classList.toggle('campaign-forge-page'") &&
   cleanCompendiumJs.includes("element.querySelector('.workspace-category-panel')?.classList.toggle('asteria-account-sidebar'") &&
   !cleanCompendiumJs.includes('class="forge-character-open">Open Campaign') &&
-  forgeCss.includes('.campaign-forge-page #clean-filters,.campaign-forge-page #workspace-tabs{display:none!important}') &&
-  forgeCss.includes('.forge-page-sidebar .forge-page-navigation button[aria-selected="true"]'));
+  cleanCompendiumJs.includes("if (currentDashboardMode === 'campaigns') { box.replaceChildren(); return; }") &&
+  cleanCompendiumJs.includes("if (currentDashboardMode === 'campaigns') { tabs.replaceChildren(); return; }") &&
+  gameplayJs.includes('asteria-account-link-label') && cleanCompendiumJs.includes('asteria-account-link-label'));
 check('Forge galleries retain character actions and campaign role identifiers',
   gameplayJs.includes('data-forge-card-colour-settings') &&
   gameplayJs.includes('data-forge-delete-character') &&

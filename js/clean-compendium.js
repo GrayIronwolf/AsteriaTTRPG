@@ -24,7 +24,6 @@
   ];
   const authWorkspaceTabs = {
     dashboard: ['Overview','Campaigns','Characters','Activity'],
-    campaigns: ['Campaign Gallery','Invite Links','Linked Characters','Activity'],
     settings: ['Account','Sync','Theme','Activity'],
     notifications: ['Friend Notifications','Campaign Notifications']
   };
@@ -350,6 +349,7 @@
     const buttons = element.querySelector('.clean-buttons');
     const config = authMode();
     element.classList.toggle('campaign-forge-page', currentDashboardMode === 'campaigns');
+    element.classList.toggle('forge-navigation-host', currentDashboardMode === 'campaigns');
     element.querySelector('.workspace-category-panel')?.classList.toggle('asteria-account-sidebar', currentDashboardMode === 'campaigns');
     element.querySelector('.clean-buttons')?.classList.toggle('asteria-account-sidebar-options', currentDashboardMode === 'campaigns');
     element.querySelector('#clean-title').textContent = config.title;
@@ -357,6 +357,7 @@
     if (intro) intro.textContent = config.intro;
     const back = element.querySelector('.clean-back');
     back.disabled = false;
+    back.hidden = currentDashboardMode === 'campaigns';
     back.textContent = 'Dashboard';
     back.onclick = () => openDashboard('dashboard');
     buttons.innerHTML = '';
@@ -371,13 +372,11 @@
       sections.forEach(section=>{
         const button=document.createElement('button');
         button.type='button';
-        button.className='cat' + (campaignForgeSection===section.id ? ' active' : '');
+        button.classList.toggle('active',campaignForgeSection===section.id);
         button.setAttribute('aria-current',campaignForgeSection===section.id ? 'page' : 'false');
         button.setAttribute('aria-selected',String(campaignForgeSection===section.id));
-        const span=document.createElement('span');
-        span.className='clean-left';
-        const name=document.createElement('span');name.textContent=section.label;
-        span.append(name);button.append(span);
+        const name=document.createElement('span');name.className='asteria-account-link-label';name.textContent=section.label;
+        button.append(name);
         button.onclick=()=>openCampaignForgeSection(section.id);
         buttons.append(button);
       });
@@ -573,7 +572,7 @@
       card.addEventListener('click', event => {
         if(event.target.closest('.forge-card-menu,button,input,select,summary')) return;
         // Mobile cards open by tapping the artwork; desktop retains double-click.
-        if(window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches) open();
+        if(event.pointerType === 'touch' || window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches) open();
         else card.classList.toggle('selected');
       });
       card.addEventListener('dblclick', event => {
@@ -876,6 +875,8 @@
     const grid = byId('clean-grid');
     const characters = ownedCharacters();
     if (!grid) return;
+    grid.classList.remove('forge-campaign-gallery');
+    grid.classList.add('campaign-forge-form-grid');
     ensureCampaignInviteFields(campaign);
     const role = campaignRole(campaign);
     const invites = arrayValue(campaign.invites);

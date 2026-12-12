@@ -69,11 +69,11 @@ body::before {
 
 /* Smoke lighting is defined in asteria-smoke-background.css. */
 
-button,.toplink,.side-main,.clean-nav button.cat,.clean-card,.card,.panel,.settings-panel,.asteria-workspace-shell,.clean-compendium-shell,.clean-display,.clean-nav {
+button,.toplink,.side-main,.clean-nav:not(.asteria-account-sidebar) button.cat,.clean-card,.card,.panel,.settings-panel,.asteria-workspace-shell:not(.campaign-forge-page),.clean-compendium-shell:not(.campaign-forge-page),.clean-display,.clean-nav:not(.asteria-account-sidebar) {
   transition:border-color .25s ease, box-shadow .25s ease, background-color .25s ease, color .25s ease;
 }
 
-button:hover,.toplink:hover,.side-main:hover,.clean-nav button.cat:hover {
+button:hover,.toplink:hover,.side-main:hover,.clean-nav:not(.asteria-account-sidebar) button.cat:hover {
   border-color:var(--asteria-accent) !important;
   box-shadow:0 0 calc(8px + 16px * var(--asteria-glow-intensity)) var(--asteria-glow) !important;
 }
@@ -84,12 +84,12 @@ button.primary,.primary,#loginToggle,#createAccountTop,.account-top-btn {
   color:#001014 !important;
 }
 
-.outline:hover,.clean-card:hover,.clean-nav button.cat.active,.side-main.active,.toplink.active {
+.outline:hover,.clean-card:hover,.clean-nav:not(.asteria-account-sidebar) button.cat.active,.side-main.active,.toplink.active {
   border-color:var(--asteria-accent) !important;
   box-shadow:0 0 calc(8px + 14px * var(--asteria-glow-intensity)) var(--asteria-glow) !important;
 }
 
-.clean-nav button.cat.active,.side-main.active,.toplink.active {
+.clean-nav:not(.asteria-account-sidebar) button.cat.active,.side-main.active,.toplink.active {
   background:var(--asteria-button-active-bg) !important;
 }
 
@@ -119,12 +119,12 @@ button.primary,.primary,#loginToggle,#createAccountTop,.account-top-btn {
 
 .hamburger span { display:block; }
 
-.card,.panel,.asteria-workspace-shell,.clean-compendium-shell,.clean-display,.clean-nav,.settings-panel,.login-panel {
+.card,.panel,.asteria-workspace-shell:not(.campaign-forge-page),.clean-compendium-shell:not(.campaign-forge-page),.clean-display,.clean-nav:not(.asteria-account-sidebar),.settings-panel,.login-panel {
   background:var(--panel-bg) !important;
   backdrop-filter:blur(2px);
   -webkit-backdrop-filter:blur(2px);
 }
-.card,.panel,.asteria-workspace-shell,.clean-compendium-shell,.clean-display,.clean-nav,.settings-panel {
+.card,.panel,.asteria-workspace-shell:not(.campaign-forge-page),.clean-compendium-shell:not(.campaign-forge-page),.clean-display,.clean-nav:not(.asteria-account-sidebar),.settings-panel {
   border-color:var(--panel-border) !important;
 }
 
@@ -305,7 +305,7 @@ body::before {
 }
 
 .sidebar,
-.clean-nav,
+.clean-nav:not(.asteria-account-sidebar),
 .codex-sidebar,
 .phase3-nav,
 .phase4-nav {
@@ -319,8 +319,8 @@ body::before {
 .panel,
 .settings-panel,
 .login-panel,
-.asteria-workspace-shell,
-.clean-compendium-shell,
+.asteria-workspace-shell:not(.campaign-forge-page),
+.clean-compendium-shell:not(.campaign-forge-page),
 .clean-display,
 .codex-sidebar,
 .codex-main-display,
@@ -353,7 +353,7 @@ body::before {
 button,
 .toplink,
 .side-main,
-.clean-nav button.cat,
+.clean-nav:not(.asteria-account-sidebar) button.cat,
 .codex-tree-category,
 .codex-tree-entry,
 .workspace-tabs button,
@@ -369,7 +369,7 @@ button,
 button:hover,
 .toplink:hover,
 .side-main:hover,
-.clean-nav button.cat:hover,
+.clean-nav:not(.asteria-account-sidebar) button.cat:hover,
 .codex-tree-category:hover,
 .codex-tree-entry:hover,
 .workspace-tabs button:hover,
@@ -474,7 +474,7 @@ button.primary,
 
 .toplink.active,
 .side-main.active,
-.clean-nav button.cat.active,
+.clean-nav:not(.asteria-account-sidebar) button.cat.active,
 .codex-tree-category.active,
 .workspace-tabs button.active,
 .phase3-tabs button.active,
@@ -490,10 +490,10 @@ body .view,
 body .card,
 body .panel,
 body .settings-panel,
-body .clean-compendium-shell,
+body .clean-compendium-shell:not(.campaign-forge-page),
 body .clean-display,
-body .clean-nav,
-body .asteria-workspace-shell,
+body .clean-nav:not(.asteria-account-sidebar),
+body .asteria-workspace-shell:not(.campaign-forge-page),
 body .phase3-shell,
 body .phase4-shell,
 body p,
@@ -558,7 +558,7 @@ body textarea {
   --asteria-top-menu-button:var(--asteria-accent);
   --asteria-dashboard-tab:var(--asteria-accent);
 }
-body :is(.panel,.card,.settings-panel,.clean-display,.clean-nav,.asteria-react-panel,.react-player-topbar,.react-tree-talent,.react-party-card) {
+body :is(.panel,.card,.settings-panel,.clean-display,.clean-nav:not(.asteria-account-sidebar),.asteria-react-panel,.react-player-topbar,.react-tree-talent,.react-party-card) {
   border-color:var(--asteria-panel-border)!important;
   background:var(--asteria-panel-background)!important;
 }
@@ -568,7 +568,7 @@ body .topbar :is(button,.toplink,.account-top-btn),body .toplink {
   background:color-mix(in srgb,var(--asteria-top-menu-button) 25%,#061011)!important;
   box-shadow:none!important;
 }
-body :is(.clean-nav,.compendium-nav,.compendium-sidebar) button,body .clean-nav button.cat.active {
+body :is(.clean-nav:not(.asteria-account-sidebar),.compendium-nav,.compendium-sidebar) button,body .clean-nav:not(.asteria-account-sidebar) button.cat.active {
   border-color:var(--asteria-menu-button)!important;
   background:color-mix(in srgb,var(--asteria-menu-button) 25%,#061011)!important;
   box-shadow:none!important;

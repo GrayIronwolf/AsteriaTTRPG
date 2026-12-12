@@ -38,3 +38,19 @@ test('disabled and aria-disabled menu controls never get a keyboard press state'
   button.disabled=true;key('keydown','Enter');assert.equal(attributes.has('data-menu-pressed'),false);
   button.disabled=false;attributes.set('aria-disabled','true');key('keydown',' ');assert.equal(attributes.has('data-menu-pressed'),false);
 });
+
+test('Account and Forge sidebar enhancement becomes mutation-free after cleanup',()=>{
+  const document={readyState:'complete',body:{},querySelectorAll:()=>[],addEventListener(){}};
+  const window={addEventListener(){}};
+  vm.runInNewContext(fs.readFileSync('js/asteria-menu-buttons.js','utf8'),{document,window,MutationObserver:class{observe(){}}});
+  let mutations=0;
+  const classes=new Set(['asteria-menu-button']);
+  const attributes=new Set(['data-asteria-button-size','data-menu-pressed']);
+  const sidebarButton={closest:()=>({}),querySelectorAll:()=>[],
+    classList:{contains:key=>classes.has(key),remove:key=>{mutations++;classes.delete(key);}},
+    hasAttribute:key=>attributes.has(key),removeAttribute:key=>{mutations++;attributes.delete(key);}};
+  window.AsteriaMenuButtons.enhance(sidebarButton);
+  assert.equal(mutations,3);
+  for(let i=0;i<10;i++)window.AsteriaMenuButtons.enhance(sidebarButton);
+  assert.equal(mutations,3,'a no-op class removal would continually retrigger MutationObserver');
+});

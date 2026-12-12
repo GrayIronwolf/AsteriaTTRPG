@@ -164,8 +164,8 @@ main.main,
 }
 
 .view.show,
-.clean-compendium-shell,
-.asteria-workspace-shell,
+.clean-compendium-shell:not(.campaign-forge-page),
+.asteria-workspace-shell:not(.campaign-forge-page),
 #asteriaReactRoot {
   width: min(100%, var(--asteria-content-max));
   margin-inline: auto;
@@ -173,7 +173,7 @@ main.main,
 
 .card,
 .panel,
-.clean-nav,
+.clean-nav:not(.asteria-account-sidebar),
 .clean-display,
 .asteria-react-panel,
 .settings-panel {
@@ -850,8 +850,8 @@ textarea:disabled,
 
 .codex-sidebar,
 .race-category-tree,
-.workspace-category-panel,
-.clean-nav,
+.workspace-category-panel:not(.asteria-account-sidebar),
+.clean-nav:not(.asteria-account-sidebar),
 .phase3-forge-categories {
   min-width: 0;
   max-height: calc(100dvh - var(--core-header-height) - 160px);
@@ -861,7 +861,7 @@ textarea:disabled,
 .codex-tree-category,
 .codex-tree-entry,
 .race-tree-category,
-.clean-nav .cat {
+.clean-nav:not(.asteria-account-sidebar) .cat {
   min-height: 38px;
   border-radius: var(--asteria-radius-sm) !important;
 }
@@ -1057,8 +1057,8 @@ th { color: var(--asteria-gold); }
 
   .codex-sidebar,
   .race-category-tree,
-  .workspace-category-panel,
-  .clean-nav,
+  .workspace-category-panel:not(.asteria-account-sidebar),
+  .clean-nav:not(.asteria-account-sidebar),
   .phase3-forge-categories {
     position: static;
     max-height: 250px;

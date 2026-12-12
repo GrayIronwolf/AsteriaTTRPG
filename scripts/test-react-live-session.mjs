@@ -575,7 +575,11 @@ test('48. Compendium grids retain six-column primitives while Forge has one fina
   assert.match(forge, /Authoritative Forge gallery styles/);
   assert.match(forge, /\.forge-character-gallery>\.forge-character-card,\s*\.clean-grid\.forge-campaign-gallery>\.forge-campaign-card\s*\{[^}]*aspect-ratio:7\/10/);
   assert.match(forge, /flex:0 0 var\(--forge-card-width\)/);
-  assert.match(forge, /flex:0 1 min\(220px,100%\)/);
+  assert.match(forge, /flex-direction:column;align-items:center/);
+  assert.match(forge, /max-width:100%;min-width:0/);
+  assert.equal((forge.match(/--forge-card-width:210px/g)||[]).length,1);
+  assert.equal((forge.match(/--forge-card-width:220px/g)||[]).length,1);
+  assert.doesNotMatch(forge, /--forge-card-width:(248|272)px|display:flex!important/);
   assert.ok(html.indexOf('css/asteria-forge-pages.css') > html.indexOf('css/asteria-solid-navy-surfaces.css'), 'Forge CSS must load last');
 });
 test('49. Removed fallback and theme polling no longer compete with the official shell', () => {

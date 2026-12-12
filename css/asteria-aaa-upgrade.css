@@ -118,12 +118,16 @@
 /* Account and social pages share the page header and text-only left nav. */
 #asteriaAccountPage,#asteriaFriendsPage,#asteriaNotificationsPage{box-sizing:border-box;width:min(1680px,100%)!important;padding:clamp(12px,2.4vw,34px)!important;}
 #asteriaAccountPage .asteria-account-shell{border:0!important;box-shadow:none!important;background:transparent!important;grid-template-columns:minmax(190px,240px) minmax(0,1fr);}
-#asteriaAccountPage .asteria-account-sidebar{padding:4px 22px 22px 0!important;}
-#asteriaAccountPage .asteria-account-sidebar::after{top:0;bottom:0;}
+#asteriaAccountPage .asteria-account-sidebar,
+.forge-navigation-host .asteria-account-sidebar{padding:4px 22px 22px 0!important;}
+#asteriaAccountPage .asteria-account-sidebar::after,
+.forge-navigation-host .asteria-account-sidebar::after{top:0;bottom:0;}
 #asteriaAccountPage .asteria-account-content{padding:0 clamp(8px,3vw,44px)!important;}
 #asteriaAccountPage .asteria-account-content>h1{display:none;}
-#asteriaAccountPage .asteria-account-sidebar button:hover .asteria-account-link-label{color:#f2f9ff;text-shadow:0 0 13px var(--aaa-site-active);}
-#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"] .asteria-account-link-label::after{height:2px;background:var(--aaa-site-active);box-shadow:0 0 8px var(--aaa-site-active);}
+#asteriaAccountPage .asteria-account-sidebar button:hover .asteria-account-link-label,
+.forge-navigation-host .asteria-account-sidebar button:hover .asteria-account-link-label{color:#f2f9ff;text-shadow:0 0 13px var(--aaa-site-active);}
+#asteriaAccountPage .asteria-account-sidebar button[aria-selected="true"] .asteria-account-link-label::after,
+.forge-navigation-host .asteria-account-sidebar button[aria-selected="true"] .asteria-account-link-label::after{height:2px;background:var(--aaa-site-active);box-shadow:0 0 8px var(--aaa-site-active);}
 #asteriaFriendsPage .asteria-page-heading{display:flex;align-items:center;gap:14px;}
 #asteriaFriendsPage .asteria-page-heading>div{flex:1 1 auto;}
 #asteriaFriendsPage .asteria-page-heading button[data-asteria-account-page]{display:none;}
@@ -188,9 +192,12 @@
   #home .aaa-carousel-arrow{min-width:44px;min-height:44px;}
   #home .asteria-home-introduction{width:min(720px,calc(100% - 30px));}
   #asteriaAccountPage .asteria-account-shell{grid-template-columns:1fr;}
-  #asteriaAccountPage .asteria-account-sidebar{padding:0 0 12px!important;}
-  #asteriaAccountPage .asteria-account-sidebar-options{flex-direction:row;overflow-x:auto;gap:16px;}
-  #asteriaAccountPage .asteria-account-sidebar button{white-space:nowrap;}
+  #asteriaAccountPage .asteria-account-sidebar,
+.forge-navigation-host .asteria-account-sidebar{padding:0 0 12px!important;}
+  #asteriaAccountPage .asteria-account-sidebar-options,
+.forge-navigation-host .asteria-account-sidebar-options{flex-direction:row;overflow-x:auto;gap:16px;}
+  #asteriaAccountPage .asteria-account-sidebar button,
+.forge-navigation-host .asteria-account-sidebar button{white-space:nowrap;}
   #asteriaAccountPage .asteria-account-content{padding:22px 0!important;}
   #asteriaFriendsPage .asteria-page-heading{align-items:stretch;}
   #asteriaFriendsPage .aaa-friend-filter{min-width:100%;}

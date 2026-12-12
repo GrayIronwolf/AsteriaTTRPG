@@ -35,7 +35,7 @@ body #aaaFriendsChatPanel {
    Royal Relic panels keep the user's original artwork and chosen backdrops. */
 body .panel:not(.card):not(.asteria-royal-relic),
 body .asteria-react-panel:not(.card):not(.asteria-royal-relic),
-body .clean-nav:not(.card),
+body .clean-nav:not(.card):not(.asteria-account-sidebar),
 body .clean-display:not(.card),
 body .asteria-account-panel:not(.card) {
   background-color: var(--asteria-menu-panel-surface) !important;

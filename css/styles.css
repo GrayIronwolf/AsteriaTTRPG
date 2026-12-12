@@ -1813,96 +1813,6 @@ body{display:block!important;visibility:visible!important;opacity:1!important;ov
 @media(max-width:900px){
   .phase3-race-link-panel{grid-template-columns:1fr}
 }
-.forge-colour-settings{
-  width:min(620px,100%);
-  margin:0 auto;
-  display:grid;
-  gap:18px;
-}
-.forge-colour-preview{
-  min-height:132px;
-  display:grid;
-  grid-template-columns:92px minmax(0,1fr);
-  gap:16px;
-  align-items:center;
-  padding:16px;
-  border:1px solid var(--preview-colour,var(--asteria-accent,#26d9ff));
-  border-radius:8px;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--preview-colour,var(--asteria-accent,#26d9ff)) 10%,rgba(4,14,16,.88)),rgba(0,0,0,.48));
-  box-shadow:0 0 26px color-mix(in srgb,var(--preview-colour,var(--asteria-accent,#26d9ff)) 22%,transparent);
-}
-.forge-colour-preview > span{
-  width:92px;
-  height:92px;
-  display:grid;
-  place-items:center;
-  border:1px solid color-mix(in srgb,var(--preview-colour,var(--asteria-accent,#26d9ff)) 56%,rgba(255,255,255,.18));
-  border-radius:8px;
-  background:rgba(0,0,0,.34);
-  color:var(--asteria-unified-text,#f7ead1);
-  font-size:2.7rem;
-  font-weight:900;
-}
-.forge-colour-preview strong,
-.forge-colour-preview small{
-  display:block;
-}
-.forge-colour-preview strong{
-  color:var(--asteria-unified-text,#f7ead1);
-  font-size:1.45rem;
-}
-.forge-colour-preview small{
-  margin-top:6px;
-  color:var(--asteria-unified-text,#f7ead1);
-  opacity:.78;
-}
-.forge-colour-wheel-label{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) 84px;
-  gap:14px;
-  align-items:center;
-  margin:0;
-  padding:14px;
-  border:1px solid rgba(var(--asteria-accent-rgb,36,224,255),.24);
-  border-radius:8px;
-  background:rgba(255,255,255,.025);
-  color:var(--asteria-unified-text,#f7ead1);
-  font-weight:900;
-}
-.forge-colour-wheel-label input[type="color"]{
-  width:84px;
-  height:54px;
-  min-height:54px;
-  padding:4px;
-  border:1px solid color-mix(in srgb,var(--preview-colour,var(--asteria-accent,#26d9ff)) 65%,rgba(255,255,255,.18));
-  border-radius:8px;
-  background:rgba(0,0,0,.5);
-  cursor:pointer;
-}
-.forge-colour-presets{
-  display:grid;
-  grid-template-columns:repeat(6,42px);
-  gap:10px;
-  justify-content:center;
-}
-.forge-colour-presets button{
-  width:42px!important;
-  min-width:42px!important;
-  height:42px!important;
-  padding:0!important;
-  border:2px solid rgba(255,255,255,.2)!important;
-  border-radius:50%!important;
-  background:var(--swatch)!important;
-  box-shadow:0 0 14px color-mix(in srgb,var(--swatch) 36%,transparent)!important;
-}
-.forge-colour-presets button.active{
-  border-color:var(--asteria-unified-text,#f7ead1)!important;
-  outline:2px solid var(--swatch);
-  outline-offset:2px;
-}
-.forge-colour-actions{
-  justify-content:flex-end;
-}
 .workspace-gallery-card{
   min-height:320px;
   display:flex;
@@ -2324,8 +2234,8 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   background:color-mix(in srgb,var(--asteria-accent,#24e0ff) 12%,rgba(0,0,0,.42))!important;
   box-shadow:0 0 0 1px rgba(var(--asteria-accent-rgb,36,224,255),.22) inset,0 0 18px rgba(var(--asteria-accent-rgb,36,224,255),.14)!important;
 }
-.clean-grid,
-.clean-grid.clean-item-grid,
+.clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+.clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
 .codex-card-grid,
 .clean-magic-element-grid{
   grid-template-columns:repeat(6,minmax(0,1fr))!important;
@@ -2361,7 +2271,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
 .clean-magic-element-card{
   min-height:142px!important;
 }
-.workspace-tabs,
+.workspace-tabs:not([hidden]),
 .codex-detail-tabs,
 .race-detail-tabs{
   display:grid!important;
@@ -2371,7 +2281,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   padding:0 0 14px!important;
   border-bottom:1px solid rgba(var(--asteria-accent-rgb,36,224,255),.22)!important;
 }
-.workspace-tabs button,
+.workspace-tabs:not([hidden]) button,
 .codex-detail-tabs button,
 .race-detail-tabs button{
   min-height:46px!important;
@@ -2381,7 +2291,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   color:var(--asteria-unified-text)!important;
   font-weight:900!important;
 }
-.workspace-tabs button.active,
+.workspace-tabs:not([hidden]) button.active,
 .codex-detail-tabs button.active,
 .race-detail-tabs button.active{
   border-color:var(--asteria-accent,#24e0ff)!important;
@@ -2473,16 +2383,16 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   background:linear-gradient(180deg,rgba(4,14,16,.96),rgba(3,8,10,.98))!important;
 }
 @media(max-width:1500px){
-  .clean-grid,
-  .clean-grid.clean-item-grid,
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
   .codex-card-grid,
   .clean-magic-element-grid{
     grid-template-columns:repeat(4,minmax(0,1fr))!important;
   }
 }
 @media(max-width:1050px){
-  .clean-grid,
-  .clean-grid.clean-item-grid,
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
   .codex-card-grid,
   .clean-magic-element-grid{
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
@@ -2543,7 +2453,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   display:none!important;
 }
 
-.clean-filters,
+.clean-filters:not([hidden]),
 .codex-search-filter-bar,
 .race-search-filter-bar{
   display:grid!important;
@@ -2557,7 +2467,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   backdrop-filter:blur(2px)!important;
 }
 
-.clean-filters label,
+.clean-filters:not([hidden]) label,
 .codex-search-filter-bar label,
 .race-search-filter-bar label{
   display:grid!important;
@@ -2569,8 +2479,8 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   text-transform:uppercase!important;
 }
 
-.clean-filters input,
-.clean-filters select,
+.clean-filters:not([hidden]) input,
+.clean-filters:not([hidden]) select,
 .codex-search-filter-bar input,
 .codex-search-filter-bar select,
 .race-search-filter-bar input,
@@ -2584,7 +2494,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   padding:8px 10px!important;
 }
 
-.clean-body,
+.clean-body:not(.campaign-forge-page .clean-body),
 .codex-compendium-body,
 .race-compendium-body{
   display:grid!important;
@@ -2593,7 +2503,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   align-items:start!important;
 }
 
-.clean-nav,
+.clean-nav:not(.asteria-account-sidebar),
 .codex-sidebar,
 .race-category-tree,
 .clean-display,
@@ -2606,7 +2516,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   min-width:0!important;
 }
 
-.clean-nav,
+.clean-nav:not(.asteria-account-sidebar),
 .codex-sidebar,
 .race-category-tree{
   position:sticky!important;
@@ -2623,7 +2533,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   padding:16px!important;
 }
 
-.clean-nav-head,
+.clean-nav:not(.asteria-account-sidebar) .clean-nav-head,
 .codex-sidebar-head,
 .race-tree-head{
   padding:0 0 8px!important;
@@ -2631,7 +2541,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   border-bottom:1px solid rgba(255,255,255,.08)!important;
 }
 
-.clean-nav-head h3,
+.clean-nav:not(.asteria-account-sidebar) .clean-nav-head h3,
 .codex-sidebar-head h3,
 .race-tree-head h3{
   margin:0!important;
@@ -2640,7 +2550,7 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   text-transform:uppercase!important;
 }
 
-.clean-buttons .cat,
+.clean-buttons:not(.asteria-account-sidebar-options) .cat,
 .codex-tree-category,
 .codex-tree-entry,
 .race-tree-category,
@@ -2658,8 +2568,8 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   letter-spacing:0!important;
 }
 
-.clean-buttons .cat:hover,
-.clean-buttons .cat.active,
+.clean-buttons:not(.asteria-account-sidebar-options) .cat:hover,
+.clean-buttons:not(.asteria-account-sidebar-options) .cat.active,
 .codex-tree-category:hover,
 .codex-tree-category.active,
 .codex-tree-entry:hover,
@@ -2682,8 +2592,8 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
   border-bottom:1px solid rgba(255,255,255,.08)!important;
 }
 
-.clean-grid,
-.clean-grid.clean-item-grid,
+.clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+.clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
 .codex-card-grid,
 .race-card-grid,
 .clean-magic-element-grid{
@@ -2726,8 +2636,8 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
 }
 
 @media(max-width:1500px){
-  .clean-grid,
-  .clean-grid.clean-item-grid,
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
   .codex-card-grid,
   .race-card-grid,
   .clean-magic-element-grid{
@@ -2736,13 +2646,13 @@ body *:not(.hp i):not(.sp i):not(.mp i):not(.xp i):not(.bar i):not(.meter i):not
 }
 
 @media(max-width:1050px){
-  .clean-body,
+  .clean-body:not(.campaign-forge-page .clean-body),
   .codex-compendium-body,
   .race-compendium-body{
     grid-template-columns:1fr!important;
   }
-  .clean-grid,
-  .clean-grid.clean-item-grid,
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
   .codex-card-grid,
   .race-card-grid,
   .clean-magic-element-grid{
@@ -3080,7 +2990,7 @@ video{
 }
 
 .tabs,
-.workspace-tabs,
+.workspace-tabs:not([hidden]),
 .codex-detail-tabs,
 .phase3-stepper,
 .player-menu-panel{
@@ -3090,15 +3000,15 @@ video{
 }
 
 .tabs button,
-.workspace-tabs button,
+.workspace-tabs:not([hidden]) button,
 .codex-detail-tabs button,
 .phase3-stepper button,
 .player-menu-panel .tab{
   white-space:normal;
 }
 
-.clean-grid,
-.clean-grid.clean-item-grid,
+.clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+.clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
 .codex-card-grid,
 .race-card-grid,
 .clean-magic-element-grid,
@@ -3194,14 +3104,14 @@ video{
     padding-inline:14px!important;
   }
 
-  .clean-body,
+  .clean-body:not(.campaign-forge-page .clean-body),
   .codex-compendium-body,
   .race-compendium-body,
   .phase3-forge-compendium{
     grid-template-columns:240px minmax(0,1fr)!important;
   }
 
-  .clean-nav,
+  .clean-nav:not(.asteria-account-sidebar),
   .codex-sidebar,
   .phase3-forge-categories{
     max-width:100%;
@@ -3280,7 +3190,7 @@ video{
     padding:16px 12px 24px!important;
   }
 
-  .clean-body,
+  .clean-body:not(.campaign-forge-page .clean-body),
   .codex-compendium-body,
   .race-compendium-body,
   .phase3-forge-compendium,
@@ -3300,7 +3210,7 @@ video{
     grid-template-columns:1fr!important;
   }
 
-  .clean-nav,
+  .clean-nav:not(.asteria-account-sidebar),
   .codex-sidebar,
   .phase3-forge-categories,
   .player-summary-panel{
@@ -3316,8 +3226,8 @@ video{
     grid-template-columns:1fr!important;
   }
 
-  .clean-grid,
-  .clean-grid.clean-item-grid,
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
   .codex-card-grid,
   .race-card-grid,
   .clean-magic-element-grid,
@@ -3374,7 +3284,7 @@ video{
   .card,
   .clean-header,
   .clean-display,
-  .clean-nav,
+  .clean-nav:not(.asteria-account-sidebar),
   .codex-compendium-header,
   .codex-search-filter-bar,
   .codex-main-display,
@@ -3390,8 +3300,8 @@ video{
     font-size:clamp(2rem,11vw,3rem)!important;
   }
 
-  .clean-grid,
-  .clean-grid.clean-item-grid,
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)),
+  .clean-grid:not(:is(.forge-campaign-gallery,.campaign-forge-form-grid)).clean-item-grid,
   .codex-card-grid,
   .race-card-grid,
   .clean-magic-element-grid,
