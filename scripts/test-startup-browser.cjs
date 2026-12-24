@@ -18,6 +18,15 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
   });
   return p;
  }
+ // Home Guard discards restored hashes except for invitations. Assert the
+ // fresh-entry policy, then follow the requested route inside the running site.
+ async function followRoute(p,url,reload=false){
+  if(reload)await p.reload({waitUntil:'networkidle'});
+  else await p.goto(url,{waitUntil:'networkidle'});
+  await p.locator('#home.show').waitFor();
+  assert.equal(await p.evaluate(()=>location.hash),'');
+  await p.goto(url);
+ }
  const guest=await page();const requested=[];guest.on('request',r=>requested.push(r.url()));
  await guest.goto(base,{waitUntil:'networkidle'});
  await guest.waitForFunction(()=>window.AsteriaReactMigration?.available);
@@ -41,8 +50,16 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
   host.innerHTML='<button id="dynamic-handbook" data-workspace-section="Asteria Handbook">Read Handbook</button><div id="dynamic-card" class="card" style="position:absolute">Added later</div>';
   document.getElementById('home').appendChild(host);
  });
- await guest.waitForFunction(()=>document.querySelector('#dynamic-card > .edge-light'));
- assert.equal(await guest.locator('#dynamic-card').evaluate(el=>getComputedStyle(el).getPropertyValue('--border-glow-position').trim()),'absolute');
+ // The current static card skin supersedes the mouse-following BorderGlow layer.
+ // Check the actual position and rendered decoration on dynamically inserted cards.
+ const card=await guest.locator('#dynamic-card').evaluate(el=>{
+  const style=getComputedStyle(el);
+  return {position:style.position,background:style.backgroundColor,border:style.borderTopWidth,shadow:style.boxShadow};
+ });
+ assert.equal(card.position,'absolute');
+ assert.notEqual(card.background,'rgba(0, 0, 0, 0)');
+ assert.ok(parseFloat(card.border)>0);
+ assert.notEqual(card.shadow,'none');
  await guest.locator('#dynamic-handbook').evaluate(el=>el.click());
  await guest.getByText('Rule of Cool',{exact:true}).waitFor();
  assert.equal(requested.some(url=>url.includes('asteria-react-mountDashboard')||/react-dist\/asteria-react(?:-royal-relic-v2)?\.css/.test(url)),false);
@@ -78,7 +95,11 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
 
  for(const [hash,selector] of [['#/compendium','#compendiumLibrary.show'],['#/join/123456789012','#workspaceJoinCampaignCode']]){
   const saved=await page({restoredSession:true});
-  await saved.goto(base+hash,{waitUntil:'networkidle'});
+  if(hash.includes('/join/')){
+   await saved.goto(base+hash,{waitUntil:'networkidle'});
+   assert.equal(await saved.evaluate(()=>location.hash),hash);
+   await saved.getByRole('button',{name:'Join A Campaign',exact:true}).click();
+  }else await followRoute(saved,base+hash);
   await saved.locator(selector).waitFor();
   await saved.evaluate(()=>window.AsteriaAuthBridge.setSession({username:'Updated'},{uid:'player-demo'}));
   await saved.locator(selector).waitFor();
@@ -93,9 +114,9 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
  for(const width of [320,360,390,430,768,900,1024,1440,1920]){
   await mobile.setViewportSize({width,height:900});
   const layout=await mobile.evaluate(()=>{
-   const hero=document.querySelector('#home .public-hero');
+   const hero=document.querySelector('#home .asteria-home-introduction');
    const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height};};
-   return {overflow:document.documentElement.scrollWidth>innerWidth,text:rect(hero.querySelector('div')),buttons:[...document.querySelectorAll('#home button')].filter(el=>el.getClientRects().length).map(rect),label:rect(document.querySelector('#home .map-placeholder span'))};
+   return {overflow:document.documentElement.scrollWidth>innerWidth,text:rect(hero.querySelector('p:not(.eyebrow)')),buttons:[...document.querySelectorAll('#home button')].filter(el=>el.getClientRects().length).map(rect),label:rect(hero.querySelector('h2'))};
   });
   assert.equal(layout.overflow,false,`Home overflow at ${width}px`);
   assert.ok(layout.text.width>=230,`Home text too narrow at ${width}px`);
@@ -103,18 +124,19 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
    assert.ok(button.left>=0&&button.right<=width,`Home button outside ${width}px`);
    if(width<=900)assert.ok(button.height>=44,`Home tap target too short at ${width}px`);
   }
-  assert.ok(layout.label.right<=width,`Map title outside ${width}px`);
+  assert.ok(layout.label.right<=width,`Home title outside ${width}px`);
  }
- console.log('PASS: readable Home, contained map title and comfortable phone controls across 320–1920px.');
+ console.log('PASS: readable Home, contained title and comfortable phone controls across 320–1920px.');
  await mobile.close();
 
  const race=await page();const raceParts=[];race.on('request',r=>{if(r.url().includes('/compendium-parts/'))raceParts.push(r.url());});
- await race.goto(base+'#/compendium/race/cavern-sprite?tab=Racial+Sheet',{waitUntil:'networkidle'});
+ const raceRoute=base+'#/compendium/race/cavern-sprite?tab=Racial+Sheet';
+ await followRoute(race,raceRoute);
  await race.locator('.codex-tab-window').getByText('Natural Armour Class (NAC): 5',{exact:false}).waitFor();
  assert.equal(raceParts.length,1);assert.ok(raceParts.every(url=>url.includes('/race-')));
- await race.reload({waitUntil:'networkidle'});
+ await followRoute(race,raceRoute,true);
  await race.locator('.codex-tab-window').getByText('Natural Armour Class (NAC): 5',{exact:false}).waitFor();
- console.log('PASS: direct race bookmark and refresh load the correct full sheet and tab.');await race.close();
+ console.log('PASS: reopening a race link after fresh entry and refresh loads the full sheet and tab.');await race.close();
 
  const delayed=await page();let releaseContent;
  const contentGate=new Promise(resolve=>{releaseContent=resolve;});
@@ -144,6 +166,9 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
  await forge.locator('.phase3-creator').waitFor();
  assert.equal(await forge.evaluate(()=>window.AsteriaContent.domainsReady(['race','class'])),true);
  assert.equal(await forge.evaluate(()=>window.AsteriaContent.domainsReady(['talent'])),false);
+ assert.equal(await forge.locator('[data-phase3-step="1"]').isDisabled(),true);
+ await forge.locator('[data-forge-race-family]').first().click();
+ await forge.locator('[data-phase3-race]').first().click();
  await forge.locator('[data-phase3-step="1"]').click();
  await forge.waitForFunction(()=>window.AsteriaContent.domainsReady(['talent']));
  await forge.locator('.phase3-creator').waitFor();
@@ -156,26 +181,30 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
  assert.equal(chunks.length,0);
  await p.evaluate(()=>window.AsteriaReactMigration.openCharacter('demo-campaign','kael'));
  await p.locator('.react-character-dashboard').waitFor();
- await p.getByRole('tab',{name:'Inventory',exact:true}).click();
+ await p.getByRole('button',{name:'Inventory',exact:true}).click();
+ await p.getByRole('button',{name:'Open Inventory & Equipment',exact:true}).click();
  await p.locator('.react-inventory-workspace').waitFor();
  await p.evaluate(()=>window.AsteriaReactMigration.openGM('demo-campaign'));
  await p.locator('.react-gm-dashboard').waitFor();
  await p.evaluate(()=>window.AsteriaReactMigration.openCharacter('demo-campaign','kael'));
  await p.locator('.react-character-dashboard').waitFor();
- assert.equal(chunks.length,1);
+ // Production splits the dashboard runtime and its styles into hashed assets.
+ assert.equal(chunks.filter(url=>new URL(url).pathname.endsWith('.js')).length,1,chunks.join(', '));
+ assert.equal(chunks.filter(url=>new URL(url).pathname.endsWith('.css')).length,1,chunks.join(', '));
+ assert.equal(chunks.length,2);
  await p.setViewportSize({width:390,height:844});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  console.log('PASS: first dashboard load, character/inventory/GM navigation, one runtime load, mobile sizing.');
  await p.close();
 
  const direct=await page({restoredSession:true});
- await direct.goto(base+'?reactFixture=1#/react/owned-character/kael',{waitUntil:'networkidle'});
+ await followRoute(direct,base+'?reactFixture=1#/react/owned-character/kael');
  await direct.locator('.react-character-dashboard').waitFor();
  const characterRoute=await direct.evaluate(()=>window.location.hash);
  await direct.evaluate(()=>window.AsteriaAuthBridge.setSession({username:'Updated'},{uid:'player-demo'}));
  await direct.locator('.react-character-dashboard').waitFor();
  assert.equal(await direct.evaluate(()=>window.location.hash),characterRoute);
- console.log('PASS: direct owned-character bookmark.');await direct.close();
+ console.log('PASS: owned-character route survives profile sync.');await direct.close();
 
  const slow=await page();let release;
  const gate=new Promise(resolve=>{release=resolve;});
@@ -184,8 +213,10 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
  await slow.waitForFunction(()=>window.AsteriaReactMigration?.available);
  await slow.evaluate(()=>window.AsteriaReactMigration.openCharacter('demo-campaign','kael'));
  await slow.locator('#asteriaReactRoot [role="status"]').waitFor();
- await slow.evaluate(()=>window.asteriaHardHome());release();
- await slow.waitForResponse(r=>r.url().includes('asteria-react-mountDashboard'));
+ await slow.evaluate(()=>window.asteriaHardHome());
+ const loaded=slow.waitForResponse(r=>r.url().includes('asteria-react-mountDashboard') && r.url().endsWith('.js'));
+ release();
+ await loaded;
  await slow.waitForTimeout(500);
  assert.equal(await slow.locator('#reactDashboard.show').count(),0);
  assert.equal(await slow.evaluate(()=>window.location.hash),'');
@@ -193,9 +224,17 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
 
  const fail=await page();let blocked=true;
  await fail.route('**/react-dist/asteria-react-mountDashboard*.js',r=>blocked?r.abort():r.continue());
- await fail.goto(base+'?reactFixture=1#/react/character/demo-campaign/kael',{waitUntil:'networkidle'});
+ await followRoute(fail,base+'?reactFixture=1#/react/character/demo-campaign/kael');
  await fail.getByRole('button',{name:'Reload dashboard',exact:true}).waitFor();blocked=false;
- await fail.getByRole('button',{name:'Reload dashboard',exact:true}).click();
+ await Promise.all([
+  fail.waitForEvent('domcontentloaded'),
+  fail.getByRole('button',{name:'Reload dashboard',exact:true}).click()
+ ]);
+ await fail.waitForLoadState('networkidle');
+ await fail.waitForFunction(()=>window.AsteriaReactMigration?.available&&window.AsteriaFirebase?.getUser()?.uid==='player-demo');
+ await fail.locator('#home.show').waitFor();
+ assert.equal(await fail.evaluate(()=>location.hash),'');
+ await fail.goto(base+'?reactFixture=1#/react/character/demo-campaign/kael');
  await fail.locator('.react-character-dashboard').waitFor();
  console.log('PASS: failed dashboard download reports a recoverable error; reload succeeds.');await fail.close();
  if(process.env.ASTERIA_PREVIOUS_HTML){
@@ -205,7 +244,8 @@ const base=`http://127.0.0.1:${process.argv[2]||8123}/`;
   await cached.goto(base+'?reactFixture=1',{waitUntil:'networkidle'});
   await cached.waitForFunction(()=>window.AsteriaReactMigration?.available);
   await cached.evaluate(()=>window.AsteriaReactMigration.openCharacter('demo-campaign','kael'));
-  await cached.getByRole('tab',{name:'Inventory',exact:true}).click();
+  await cached.getByRole('button',{name:'Inventory',exact:true}).click();
+  await cached.getByRole('button',{name:'Open Inventory & Equipment',exact:true}).click();
   await cached.locator('.react-inventory-workspace').waitFor();
   console.log('PASS: cached previous HTML works with retained full data and React assets.');
   await cached.close();
