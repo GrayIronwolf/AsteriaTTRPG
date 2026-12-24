@@ -1127,7 +1127,7 @@
       if(forgeMode !== 'hub') d.activeTab = activeTab;
       root.classList.add('phase3-forge-shell');
       root.classList.toggle('phase3-forge-hub-shell', forgeMode === 'hub');
-      root.innerHTML = `
+      root.innerHTML = forgeMode !== 'hub' ? renderCharacterCreator() : `
         <section class="forge-page-frame forge-navigation-host">
           <header class="forge-page-heading"><h1>Character Forge</h1></header>
           <div class="forge-page-layout">
@@ -1429,31 +1429,106 @@
     `;
   }
 
+  // Shared presentation shell. Existing creation and save rules are unchanged.
+  function forgeRaceFamily(entry){
+    const path = entryPath(entry);
+    return String(path[1] || path[0] || entryCategory(entry, 'Other Races'));
+  }
+  function forgeRaceFamilies(entries){
+    const families = new Map();
+    for(const entry of entries){
+      const name = forgeRaceFamily(entry);
+      if(!families.has(name)) families.set(name, []);
+      families.get(name).push(entry);
+    }
+    return [...families].sort(([a],[b]) => a.localeCompare(b));
+  }
+  function forgeRaceArt(entry, label){
+    const image = entryImage(entry, 'race');
+    return image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async">` : `<span class="forge-art-fallback" aria-hidden="true">${esc(String(label || '?').charAt(0))}</span>`;
+  }
+  function forgeRaceFamilyReady(d){
+    const race = entryBySlug('race', d.raceSlug);
+    return Boolean(race && d.forgeRaceFamily && forgeRaceFamily(race) === d.forgeRaceFamily);
+  }
+  function renderForgeRaceStage(){
+    const d = draft();
+    const entries = forgeDatabaseEntries('race');
+    const families = forgeRaceFamilies(entries);
+    const family = families.find(([name]) => name === d.forgeRaceFamily);
+    const selected = entryBySlug('race', d.raceSlug);
+    const picked = family && selected && forgeRaceFamily(selected) === family[0] ? selected : null;
+    return `<section class="forge-race-stage">
+      <header class="forge-stage-heading"><h2>${family ? 'Select a Race' : 'Select a Racial Family'}</h2><p>${family ? esc(family[0]) + ' — choose your individual race.' : 'Choose the ancestral family of your character.'}</p></header>
+      ${family ? '<button type="button" class="forge-secondary" data-forge-family-back>Change racial family</button>' : ''}
+      <div class="forge-choice-grid">
+      ${family ? family[1].map(entry => {
+        const info = raceInfoPayloadForEntry(entry);
+        const isSelected = picked?.slug === entry.slug;
+        const languages = array(info.languages).join(', ');
+        return `<article class="forge-choice ${isSelected ? 'is-selected' : ''}">
+          <button type="button" class="forge-choice-select" data-phase3-race="${esc(entry.slug)}" aria-pressed="${Boolean(isSelected)}">
+            <div class="forge-art">${forgeRaceArt(entry, entry.title)}</div>
+            <div class="forge-choice-copy"><h3>${esc(entry.title)}</h3><p>${esc(entry.summary || 'Information coming soon.')}</p>${languages ? `<small>Languages: ${esc(languages)}</small>` : ''}</div>
+            ${isSelected ? '<span class="forge-selection-mark" aria-hidden="true">✓</span>' : ''}
+          </button>
+          <button type="button" class="forge-choice-info" data-forge-race-info="${esc(entry.slug)}">Race information</button>
+        </article>`;
+      }).join('') : families.map(([name, races]) => {
+        const representative = races.find(entry => entryImage(entry, 'race')) || races[0];
+        return `<article class="forge-choice"><button type="button" class="forge-choice-select" data-forge-race-family="${esc(name)}"><div class="forge-art">${forgeRaceArt(representative, name)}</div><div class="forge-choice-copy"><h3>${esc(name)}</h3><p>${races.length} playable ${races.length === 1 ? 'race' : 'races'}</p></div></button></article>`;
+      }).join('')}
+      </div>
+      ${!entries.length ? '<p role="status">No playable race entries are currently available.</p>' : ''}
+      ${picked ? renderSelectedRaceInfo(picked) : ''}
+      <p class="forge-note">${family ? 'Select a race to continue. Details are taken from the Compendium.' : 'Individual races are selected after choosing a racial family.'}</p>
+    </section>`;
+  }
+  function renderForgeLivePreview(d = draft()){
+    const race = entryBySlug('race', d.raceSlug);
+    const existing = d.editCharacterId ? window.chars?.[d.editCharacterId] : null;
+    const portrait = d.appearance?.portrait || (existing ? characterImage(existing) : '') || entryImage(race, 'race');
+    const stats = finalForgeCharacteristics(d);
+    const resourceMax = window.asteriaResourceMaxFromCharacteristic || ((value, modifier = 0) => 10 + (Number(value) || 0) * 10 + (Number(modifier) || 0));
+    const origin = entryBySlug('origin', d.originSlug) || FALLBACK_BACKGROUNDS.find(bg => bg.slug === d.originSlug || bg.slug === d.backgroundSlug);
+    const rows = [['Level',existing?.level ?? 0],['Race',race?.title || 'Unselected'],['Family',race ? forgeRaceFamily(race) : 'Unselected'],['Class',classDisplayNameFromDraft(d) || 'Unselected'],['Background',origin?.title || 'Unselected'],['Languages',array(raceInfoPayloadForEntry(race).languages).join(', ') || 'Unspecified'],['Starting skills',d.skills.length + ' selected']];
+    return `<div class="forge-live-portrait">${portrait ? `<img src="${esc(portrait)}" alt="Character portrait">` : '<span aria-hidden="true">◇</span>'}</div>
+      <h3 class="forge-live-name">${esc(d.details.name || 'Unfinished Character')}</h3>
+      <dl class="forge-live-summary">${rows.map(([label,value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+      <h3>Characteristics</h3><div class="forge-live-stats">${FORGE_CHARACTERISTICS.map(key => `<div><span>${esc(FORGE_STAT_LABELS[key])}</span><b>${race ? esc(stats[key]) : '—'}</b></div>`).join('')}</div>
+      <div class="forge-live-resources">${[['HP','constitution','hp'],['SP','endurance','sp'],['MP','wisdom','mp']].map(([label,key,resource]) => {
+        const max = resourceMax(stats[key], existing?.resourceMods?.[resource]);
+        const current = existing ? Math.min(Number(existing[resource]?.[0] ?? max),max) : max;
+        return `<div class="forge-resource-${resource}"><b>${label}</b><span class="forge-resource-track"><i style="width:${race && max > 0 ? Math.max(0,Math.min(100,current/max*100)) : 0}%"></i></span><span>${race ? esc(current + ' / ' + max) : '— / —'}</span></div>`;
+      }).join('')}</div>`;
+  }
   function renderCharacterCreator(){
     const d = draft();
     const tabs = forgeTabsForDraft(d);
     const current = tabIndex(activeTab, d);
     const completed = tabs.filter(forgeTabComplete).length;
+    const labels = {Race:'Race & Family',Appearance:'Identity & Appearance',Origin:'Origin & Background','Affinity Rolls':'Skill Affinity',Equipment:'Equipment & Currency',Review:'Review & Forge'};
+    const familyOpen = activeTab === 'Race' && Boolean(d.forgeRaceFamily);
+    const canContinue = activeTab !== 'Race' || forgeRaceFamilyReady(d);
     return `
-      <section class="phase3-creator">
-        <article class="phase3-card phase3-forge-intro">
-          <div class="phase3-panel-head">
-            <div><p class="eyebrow">Guided Journey</p><h2>Character Forge</h2></div>
-            <span>${completed}/${tabs.length} complete</span>
-          </div>
-        </article>
-        ${renderStepPills()}
-        <div class="phase3-creator-body">
-          ${renderForgeTab(activeTab)}
-        </div>
-        <footer class="phase3-actions">
-          <button type="button" data-phase3-forge-prev ${current <= 0 ? 'disabled' : ''}>Back</button>
-          <button type="button" class="primary" data-phase3-forge-next ${current >= tabs.length - 1 ? 'disabled' : ''}>Next</button>
-          <button type="button" class="primary" data-phase3-save-character>${activeTab === 'Review' ? 'Create Character' : 'Save Character'}</button>
+      <section class="phase3-creator forge-creation-shell forge-navigation-host">
+        <aside class="forge-creation-panel forge-creation-nav forge-page-sidebar" aria-label="Character Forge stages">
+          <header class="forge-stage-heading"><p class="eyebrow">Create your character</p><h2>Character Forge</h2></header>
+          <details open><summary>Creation stages</summary>
+            <nav class="phase3-stepper forge-creation-stepper" aria-label="Creation stages">${tabs.map((step,index) => `<button type="button" class="${step===activeTab?'active':''} ${forgeTabComplete(step)?'done':''}" aria-current="${step===activeTab?'step':'false'}" data-phase3-step="${index}"><b>${index+1}</b><span>${esc(labels[step] || step)}</span>${forgeTabComplete(step)?'<span class="forge-step-check" aria-label="Complete">✓</span>':''}</button>`).join('')}</nav>
+          </details>
+          <div class="forge-creation-progress"><span>Step ${current+1} of ${tabs.length}</span><span>${completed}/${tabs.length} complete</span><progress max="${tabs.length}" value="${completed}" aria-label="Completed stages"></progress></div>
+          <div class="forge-draft-actions"><button type="button" data-forge-save-draft>Save Draft</button><button type="button" data-forge-my-characters>Exit to My Characters</button></div>
+        </aside>
+        <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">${activeTab === 'Race' ? renderForgeRaceStage() : renderForgeTab(activeTab)}</main>
+        <aside class="forge-creation-panel forge-creation-preview" aria-label="Character preview"><details open><summary>Character Preview</summary><div data-forge-live-preview>${renderForgeLivePreview(d)}</div></details></aside>
+        <footer class="phase3-actions forge-creation-footer">
+          <button type="button" data-phase3-forge-prev ${current <= 0 && !familyOpen ? 'disabled' : ''}>Previous</button>
+          <span class="forge-note">Review your selections before forging.</span>
+          ${activeTab==='Review' ? `<button type="button" class="primary" data-phase3-save-character>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` : `<button type="button" class="primary" data-phase3-forge-next ${canContinue ? '' : 'disabled'}>Continue</button>`}
         </footer>
         ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
-      </section>
-    `;
+      </section>`;
   }
 
   function renderEntryCards(domain, selectedSlug, actionName, emptyText){
@@ -2566,6 +2641,8 @@
     if(target.dataset.phase3PartyNotes) state.party.sharedNotes = target.value;
     if(target.dataset.phase3GmNotes) state.worldState.gmNotes = target.value;
     saveState('phase3-input');
+    const preview = byId('phase3GameplayShell')?.querySelector('[data-forge-live-preview]');
+    if(preview && activeSystem === 'characterCreator' && forgeMode !== 'hub') preview.innerHTML = renderForgeLivePreview();
   }
 
   function updateForgeGallery(){
@@ -2615,6 +2692,30 @@
     }
     if(target.dataset.forgeCardColour && target.dataset.forgeCharacterColourId){
       setCharacterCardColour(target.dataset.forgeCharacterColourId, target.dataset.forgeCardColour);
+      return;
+    }
+    if(target.dataset.forgeSaveDraft !== undefined){
+      saveState('character-forge-save-draft');
+      window.toast?.('Draft saved on this device.');
+      return;
+    }
+    if(target.dataset.forgeRaceFamily !== undefined){
+      const family = target.dataset.forgeRaceFamily;
+      if(!forgeRaceFamilies(forgeDatabaseEntries('race')).some(([name]) => name === family)) return;
+      draft().forgeRaceFamily = family;
+      saveState('forge-race-family');
+      render();
+      return;
+    }
+    if(target.dataset.forgeFamilyBack !== undefined){
+      draft().forgeRaceFamily = '';
+      saveState('forge-race-family-back');
+      render();
+      return;
+    }
+    if(target.dataset.forgeRaceInfo !== undefined){
+      forgeDetailEntry = entryBySlug('race', target.dataset.forgeRaceInfo);
+      render();
       return;
     }
     if(target.dataset.forgeNewCharacter !== undefined){
@@ -2768,6 +2869,13 @@
   function goForgeTab(delta){
     const d = draft();
     const tabs = forgeTabsForDraft(d);
+    if(activeTab === 'Race' && delta < 0 && d.forgeRaceFamily){
+      d.forgeRaceFamily = '';
+      saveState('forge-race-family-back');
+      render();
+      return;
+    }
+    if(activeTab === 'Race' && delta > 0 && !forgeRaceFamilyReady(d)) return;
     const next = Math.max(0, Math.min(tabs.length - 1, tabIndex(activeTab, d) + delta));
     activeTab = tabs[next];
     draft().activeTab = activeTab;
@@ -3474,6 +3582,8 @@
       family_tree:Object.assign(defaultState().drafts.characterCreator.family_tree, character.family_tree || schema.family_tree || {}),
       details:{ name:character.name || '', age:character.age || '', pronouns:character.pronouns || '' }
     });
+    const editedRace = entryBySlug('race', state.drafts.characterCreator.raceSlug);
+    state.drafts.characterCreator.forgeRaceFamily = editedRace ? forgeRaceFamily(editedRace) : '';
     activeSystem = 'characterCreator';
     forgeMode = 'create';
     activeTab = 'Race';

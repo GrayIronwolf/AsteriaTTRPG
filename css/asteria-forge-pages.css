@@ -174,3 +174,57 @@
 
 /* Passive status notices must not block the card or its settings. */
 body:has(#workspace.show .forge-navigation-host) #toast{pointer-events:none}
+
+/* Shared Character Forge creation shell; the existing gallery is unchanged. */
+#phase3GameplayShell .forge-creation-shell{display:grid;grid-template-columns:minmax(175px,.8fr) minmax(0,2.55fr) minmax(205px,1fr);gap:12px;align-items:start;width:100%;min-width:0;max-width:none;color:#efe5d0}
+#phase3GameplayShell .forge-creation-panel{box-sizing:border-box;min-width:0;padding:14px;border:1px solid #887556;border-radius:8px;background:linear-gradient(150deg,#0c1017e8,#0c1017c7),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover;box-shadow:inset 0 0 0 3px #1a1b20,inset 0 0 0 4px #655641,0 4px 16px #0007;overflow-wrap:anywhere}
+#phase3GameplayShell .forge-stage-heading{text-align:center;margin:0 0 12px;padding:8px 0;border-bottom:1px solid #655641}
+#phase3GameplayShell .forge-stage-heading h2{color:#f0dfb9;font-size:clamp(1.15rem,2vw,1.8rem);margin:0 0 6px;line-height:1.2}
+#phase3GameplayShell .forge-stage-heading p{margin:0;color:#cec3af;font-size:.9rem}
+#phase3GameplayShell .forge-creation-panel>details>summary{cursor:pointer;color:#f0dfb9;font-weight:700;font-size:1rem;margin-bottom:10px}
+#phase3GameplayShell .forge-creation-stepper{position:static;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:0;border:0;background:none;backdrop-filter:none;margin:0 0 12px}
+#phase3GameplayShell .forge-creation-stepper button{display:flex;align-items:center;text-align:left;gap:6px;min-height:42px;padding:7px;background:#151923;color:#e7dfd1;border:1px solid #514c45;border-radius:5px;font-size:.84rem;line-height:1.25}
+#phase3GameplayShell .forge-creation-stepper button.active{background:linear-gradient(90deg,#563468,#2d263c);border-color:#c39de0;box-shadow:0 0 8px #9c72c54d}
+#phase3GameplayShell .forge-creation-stepper button b{flex:none;width:24px;height:24px;margin:0;background:#21212b;color:#e7d3a8;border:1px solid #8d795d}
+#phase3GameplayShell .forge-step-check{margin-left:auto;color:#9bd4aa}
+#phase3GameplayShell .forge-creation-progress{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:.75rem;color:#d6c4a4;margin:12px 0}
+#phase3GameplayShell .forge-creation-progress progress{width:100%;height:10px;accent-color:#9c72c5}
+#phase3GameplayShell .forge-draft-actions{display:grid;gap:8px}
+#phase3GameplayShell :is(.forge-draft-actions,.forge-creation-footer) button,#phase3GameplayShell .forge-secondary{min-height:42px;padding:8px 13px;border:1px solid #a18a5d;border-radius:5px;background:linear-gradient(#292437,#191c27);color:#f4e5c5;font-weight:600;cursor:pointer}
+#phase3GameplayShell .forge-creation-footer button.primary{background:linear-gradient(#563468,#29243a);border-color:#d5b875}
+#phase3GameplayShell .forge-creation-footer button:disabled{opacity:.45;cursor:default}
+#phase3GameplayShell .forge-creation-main{min-height:450px}
+#phase3GameplayShell .forge-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;margin:12px 0}
+#phase3GameplayShell .forge-choice{position:relative;display:flex;flex-direction:column;min-width:0;border:1px solid #897c69;border-radius:7px;background:#151b23;overflow:hidden}
+#phase3GameplayShell .forge-choice.is-selected{border:2px solid #e8c477;box-shadow:0 0 12px #d5b87580}
+#phase3GameplayShell .forge-choice-select{display:flex;position:relative;flex-direction:column;flex:1;min-width:0;text-align:left;padding:0;border:0;border-radius:0;background:transparent;color:#f1e5cd;cursor:pointer}
+#phase3GameplayShell .forge-art{display:grid;place-items:center;width:100%;aspect-ratio:16/10;overflow:hidden;background:radial-gradient(ellipse,#45434e,#111820)}
+#phase3GameplayShell .forge-art img,#phase3GameplayShell .forge-live-portrait img{width:100%;height:100%;object-fit:cover;object-position:center 25%;display:block}
+#phase3GameplayShell .forge-art-fallback{font-size:3rem;color:#d5b875;font-family:Georgia,serif}
+#phase3GameplayShell .forge-choice-copy{display:grid;gap:6px;padding:10px;min-width:0;width:100%;box-sizing:border-box}
+#phase3GameplayShell .forge-choice-copy h3{font-size:1.08rem;color:#f3dfb4;margin:0}
+#phase3GameplayShell .forge-choice-copy p{font-size:.83rem;line-height:1.4;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#phase3GameplayShell .forge-choice-copy small{color:#c7bba3}
+#phase3GameplayShell .forge-selection-mark{position:absolute;top:8px;right:8px;background:#3e301c;color:#f8e1a3;padding:4px 8px;border:1px solid #d5b875;border-radius:4px}
+#phase3GameplayShell .forge-choice-info{min-height:36px;border:0;border-top:1px solid #514c45;color:#e4d1a7;background:#181a22;cursor:pointer}
+#phase3GameplayShell .forge-creation-shell button:focus-visible,#phase3GameplayShell .forge-creation-shell summary:focus-visible{outline:2px solid #f1d284;outline-offset:2px}
+#phase3GameplayShell .forge-live-portrait{display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:310px;overflow:hidden;border:1px solid #75664e;background:radial-gradient(ellipse,#3b394a,#111820);color:#cdb680;font-size:4rem}
+#phase3GameplayShell .forge-live-name{text-align:center;color:#f1dfb8;margin:10px 0}
+#phase3GameplayShell .forge-live-summary{display:grid;gap:6px;margin:0 0 12px;font-size:.83rem}
+#phase3GameplayShell .forge-live-summary>div{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:6px}
+#phase3GameplayShell .forge-live-summary dt{color:#e0cba6;font-weight:600}
+#phase3GameplayShell .forge-live-summary dd{margin:0;color:#e9e3d6}
+#phase3GameplayShell .forge-creation-preview h3{font-size:.95rem;color:#ead5ae}
+#phase3GameplayShell .forge-live-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#phase3GameplayShell .forge-live-stats>div{display:flex;justify-content:space-between;gap:4px;padding:6px 4px;background:#20212a;border:1px solid #655641;font-size:.72rem;color:#efdfc3}
+#phase3GameplayShell .forge-live-resources{display:grid;gap:8px;margin-top:14px}
+#phase3GameplayShell .forge-live-resources>div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;font-size:.72rem}
+#phase3GameplayShell .forge-resource-track{height:7px;border:1px solid #75664e;background:#10141a;border-radius:8px;overflow:hidden}
+#phase3GameplayShell .forge-resource-track i{height:100%;display:block;background:#bb6664}
+#phase3GameplayShell .forge-resource-sp .forge-resource-track i{background:#7bad72}
+#phase3GameplayShell .forge-resource-mp .forge-resource-track i{background:#638fbf}
+#phase3GameplayShell .forge-creation-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;padding:10px;border:1px solid #887556;background:#151923;border-radius:7px}
+#phase3GameplayShell .forge-note{font-size:.83rem;color:#d9c9ad;text-align:center}
+@media(max-width:1100px){#phase3GameplayShell .forge-creation-shell{grid-template-columns:minmax(150px,.65fr) minmax(0,2fr)}#phase3GameplayShell .forge-creation-preview{grid-column:1/-1}#phase3GameplayShell .forge-live-portrait{height:180px;aspect-ratio:auto}#phase3GameplayShell .forge-live-portrait img{object-fit:contain}}
+@media(max-width:700px){#phase3GameplayShell .forge-creation-shell{grid-template-columns:minmax(0,1fr);gap:8px}#phase3GameplayShell .forge-creation-panel{padding:10px}#phase3GameplayShell .forge-creation-main{min-height:0}#phase3GameplayShell .forge-creation-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}#phase3GameplayShell .forge-choice-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}#phase3GameplayShell .forge-creation-footer .forge-note{order:3;width:100%}#phase3GameplayShell .forge-creation-footer button{flex:1}}
+@media(prefers-reduced-motion:reduce){#phase3GameplayShell .forge-creation-shell *{scroll-behavior:auto;transition:none}}
