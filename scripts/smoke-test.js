@@ -223,6 +223,7 @@ check('Player dashboard syncs racial info from forged character', ['renderDashbo
 const raceContentRoot = path.join(root, 'content/races');
 const raceContentDirs = fs.readdirSync(raceContentRoot, { withFileTypes:true }).filter(entry => entry.isDirectory());
 const cavernRaceFile = fs.readFileSync(path.join(raceContentRoot, 'cavern-sprite/index.md'), 'utf8');
+check('Cavern Sprite belongs to the Sprite family within the size catalogue', /^secondaryCategory: Sprite Races$/m.test(cavernRaceFile));
 const raceManifestEntries = content.entries('race');
 const raceManifest = {source:'content/races',entryCount:raceManifestEntries.length};
 check('Canonical data and registry load before the shared viewer', jsFiles.indexOf('data/compendium-index.js') < jsFiles.indexOf('js/compendium-registry.js') && jsFiles.indexOf('js/compendium-registry.js') < jsFiles.indexOf('js/universal-compendium-engine.js'));
@@ -348,8 +349,8 @@ check('Top navigation opens Account Settings directly and preserves separate Fri
   !html.includes('class="sidebar public-sidebar"'));
 check('Top bar owns Character Forge and Campaign Forge navigation', ['id="characterForgeTop"', 'id="campaignsTop"', 'Character Forge', 'Campaign Forge', 'openCharacterForgeHub', 'openCampaignHub'].every(token => html.includes(token) || coreShellJs.includes(token)) && stylesCss.includes('.top-workspace-menu .top-menu-btn'));
 check('Forge card styles load last, after site themes',
-  html.includes('css/asteria-forge-pages.css?v=forge-final-20261211') &&
-  html.indexOf('css/asteria-forge-pages.css?v=forge-final-20261211') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
+  html.includes('css/asteria-forge-pages.css?v=forge-creator-part1-20261224-r2') &&
+  html.indexOf('css/asteria-forge-pages.css?v=forge-creator-part1-20261224-r2') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
   !stylesCss.includes('Authoritative Forge gallery styles') &&
   forgeCss.includes('Authoritative Forge gallery styles'));
 check('Generic modern UI no longer overrides Forge card layout',
@@ -446,6 +447,8 @@ check('Data sync uses auth dashboard version', dataSyncJs.includes('asteria-auth
 check('Firebase setup instructions exist', fs.existsSync(path.join(root, 'FIREBASE-SETUP.md')));
 const raceGenderImageSlugs = ['abyssborn-undien','drownedborn-undien','flowborn-undien','frostborn-undien','polaris-ursa','tempestborn-undien','tideborn-undien','air-pixie','dark-pixie','death-pixie','earth-pixie','fire-pixie','life-pixie','light-pixie','water-pixie'];
 
+check('Illustrated Forge races have both canonical portrait files', ['cavern-sprite',...raceGenderImageSlugs].every(slug =>
+  ['female','male'].every(sex => fs.existsSync(path.join(root,'assets/races',slug,slug+'-'+sex+'-adult.png')))));
 // Canonical assets, category filters and historical collection routes are exercised in compendium.test.mjs.
 const localServerJs = fs.readFileSync(path.join(root, 'scripts/local-static-server.js'), 'utf8');
 check('Old standalone wiki renderer is not loaded', !jsFiles.includes('js/asteria-wiki.js') && !html.includes('id="floraWiki"') && !html.includes('floraWikiMount'));
