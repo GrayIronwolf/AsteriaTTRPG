@@ -245,7 +245,9 @@
           classMode:'single',
           extraClassSlugs:[],
           activePatronClassSlug:'',
-          patronCategory:'',
+          patronChoices:{},
+          previewTier:1,
+          classCategory:'',
           originSlug:'',
           backgroundSlug:'',
           equipmentPackSlug:'',
@@ -257,8 +259,6 @@
           classPatrons:{},
           mancerAdvantageMagicType:'',
           affinityRolls:{ magic:{}, skills:{} },
-          forgeCategories:{ race:[], class:[] },
-          forgeDrill:{ race:[], class:[] },
           forgeSearch:{ race:'', class:'', patron:'', skill:'' },
           skillCategory:'',
           skills:[],
@@ -652,8 +652,10 @@
     if(domain === 'class'){
       let entries = compendiumEntriesForDomain('class').filter(isPublicPlayerEntry);
       if(!entries.length) entries = universal();
-      const playable = entries.filter(entry => entry.playable !== false && (isPlayableEntry(entry) || entry.playable === true || entry.playable === undefined));
-      return (playable.length ? playable : entries).sort((a,b) => String(a.title).localeCompare(String(b.title)));
+      const playable = entries.filter(entry => (isPlayableEntry(entry) || metadataValue(entry,['playable']) === '') &&
+        !/^(false|no|0|non[- ]?playable|unavailable|disabled|npc|private)$/i.test(String(metadataValue(entry,['availability']))) &&
+        entry.visibility !== 'private');
+      return playable.sort((a,b) => String(a.title).localeCompare(String(b.title)));
     }
     return universal();
   }
@@ -779,22 +781,82 @@
     return classMagicCategoryKey(entry) === 'religious-classes';
   }
 
-  function patronDatabaseEntries(){
-    return databaseEntries('religion')
-      .filter(entry => String(entry?.sourcePath || '').replace(/\\/g, '/').toLowerCase().startsWith('content/theology/'))
-      .filter(isPublicPlayerEntry)
-      .sort((a, b) => String(a.title || a.name).localeCompare(String(b.title || b.name)));
+  // Theology contains pantheon pages as well as gods. Never offer a group
+  // overview as a patron, even if it shares the same public category.
+  function theologyEntries(){
+    return databaseEntries('religion').filter(entry =>
+      String(entry.sourcePath || '').replace(/\\/g, '/').toLowerCase().startsWith('content/theology/') &&
+      isPublicPlayerEntry(entry) && !/^(private|hidden)$/i.test(entry.visibility || entry.metadata?.visibility));
+  }
+
+  function isPantheon(entry){
+    return ['pantheon','court'].includes(entry.metadata?.type) || array(entry.tags || entry.metadata?.tags).includes('pantheon') ||
+      /^pantheons$/i.test(entry.category);
   }
 
   function patronCategory(entry){
-    return metadataValue(entry, ['pantheon','court','category']) || entry?.category || 'Theology';
+    return metadataValue(entry, ['pantheon','court']) || (isPantheon(entry) ? entry.title : entry.category);
   }
 
-  function patronCategories(){
-    const preferred = ['Primordials','Pantheon of Elements','Aetherion Pantheon','The Outsiders','The Nethyros Pantheon','Dark Court','Light Court','Veilborn Court','The Shadow Court'];
-    const available = new Set(patronDatabaseEntries().map(patronCategory).filter(Boolean));
-    return preferred.filter(category => available.has(category)).concat([...available].filter(category => !preferred.includes(category)).sort());
+  function patronDatabaseEntries(){
+    return theologyEntries().filter(entry => !isPantheon(entry) && patronCategory(entry) &&
+      (['theology','god','deity'].includes(entry.metadata?.type) || array(entry.tags).some(tag => ['god','deity'].includes(tag))));
   }
+
+  function patronGroups(){
+    const pages = new Map(theologyEntries().filter(isPantheon).map(entry => [patronCategory(entry),entry]));
+    const groups = new Map();
+    for(const entry of patronDatabaseEntries()){
+      const name = patronCategory(entry);
+      if(!groups.has(name)) groups.set(name,{name,page:pages.get(name),deities:[]});
+      groups.get(name).deities.push(entry);
+    }
+    return [...groups.values()];
+  }
+
+  // Only explicit Compendium constraints apply. A local draft is never evidence
+  // of GM approval. Existing, adjudicated relationships are read-only in Forge.
+  function patronRestriction(item,entry,d,group){
+    if(!entry || !group || !group.deities.includes(entry)) return 'Unavailable';
+    for(const record of [group.page,entry]){
+      if(!record) continue;
+      const meta = record.metadata || {};
+      if(meta.available === false || meta.playable === false || /^(unavailable|disabled|npc|hidden)$/i.test(meta.availability || meta.status)) return 'Unavailable';
+      if(meta.gmApprovalRequired || meta.requiresGMApproval || meta.restricted || /restricted|gm approval/i.test(meta.availability || meta.status)) return 'Requires GM approval';
+      if(meta.allowedClasses?.length && !array(meta.allowedClasses).map(slug).includes(item.slug)) return 'Unavailable to this class';
+    }
+    const rules = item.entry.metadata || {};
+    if(rules.allowedPantheons?.length && !array(rules.allowedPantheons).map(slug).includes(slug(group.name))) return 'Unavailable to this class';
+    if(rules.allowedPatrons?.length && !array(rules.allowedPatrons).map(slug).includes(entry.slug)) return 'Unavailable to this class';
+    for(const [key,value] of Object.entries(d.classPatrons || {})){
+      if(key === item.slug || value === entry.slug) continue;
+      const other = patronEntryBySlug(value);
+      const conflicts = record => array(record?.metadata?.incompatiblePatrons || record?.metadata?.incompatibleDeities).map(slug);
+      if(conflicts(entry).includes(value) || conflicts(other).includes(entry.slug)) return 'Conflicting patrons require GM approval';
+    }
+    return '';
+  }
+
+  function validPatron(item,value,d,groups = patronGroups()){
+    if(!value) return false;
+    const group = groups.find(g => g.deities.some(entry => entry.slug === value));
+    const entry = group?.deities.find(record => record.slug === value);
+    return Boolean(entry && !patronRestriction(item,entry,d,group));
+  }
+
+  function activePatronClass(d){
+    const religious = religiousClassSelections(d);
+    return religious.find(item => item.slug === d.activePatronClassSlug) ||
+      religious.find(item => !d.classPatrons?.[item.slug]) || religious[0];
+  }
+
+  function patronChoice(d,item){
+    const choice = d.patronChoices?.[item.slug];
+    if(choice) return choice;
+    const entry = patronEntryBySlug(d.classPatrons?.[item.slug]);
+    return {category:entry ? patronCategory(entry) : '',candidate:entry?.slug || ''};
+  }
+
 
   function classPatronKey(entry){
     return classSlugFromValue(entry?.slug || entry?.title || entry?.name);
@@ -817,7 +879,11 @@
 
   function syncReligiousClassPatrons(d = draft()){
     d.classPatrons = d.classPatrons && typeof d.classPatrons === 'object' && !Array.isArray(d.classPatrons) ? d.classPatrons : {};
+    if(d.editCharacterId) return d.classPatrons;
     const allowed = new Set(religiousClassSelections(d).map(item => item.slug));
+    d.patronChoices ||= {};
+    for(const key of Object.keys(d.patronChoices)) if(!allowed.has(key)) delete d.patronChoices[key];
+    if(!allowed.has(d.activePatronClassSlug)) d.activePatronClassSlug = '';
     Object.keys(d.classPatrons).forEach(key => {
       if(!allowed.has(key)) delete d.classPatrons[key];
     });
@@ -832,11 +898,11 @@
 
   function patronTitleLine(entry){
     if(!entry) return '';
-    return metadataValue(entry, ['deityTitle','deity_title','divineDomain','divine_domain','domain']) || entry.category || '';
+    return forgeText(metadataValue(entry, ['deityTitle','deity_title','divineDomain','divine_domain']));
   }
 
   function classPatronRecordsForDraft(d = draft()){
-    const patrons = syncReligiousClassPatrons(d);
+    const patrons = d.classPatrons || {};
     return religiousClassSelections(d).map(item => {
       const patronSlug = patrons[item.slug] || '';
       const patronEntry = patronEntryBySlug(patronSlug);
@@ -862,15 +928,52 @@
     return {};
   }
 
+  function establishedClasses(sheet){
+    const nested = sheet.character || {};
+    const values = window.AsteriaTalents?.characterClasses?.(sheet) ||
+      [sheet.primaryClassSlug, nested.primaryClassSlug, sheet.classSlug, nested.class?.slug,
+        sheet.classSlugs,nested.classSlugs,sheet.secondaryClassSlugs,nested.secondaryClassSlugs,
+        sheet.classInfo?.classes,sheet.klass,sheet.class,sheet.classes,sheet.talentClasses,sheet.talentClass,nested.class];
+    const classes = values.flat().filter(Boolean).flatMap(value =>
+      String(typeof value === 'object' ? value.slug || value.title || value.name || '' : value).split(/\s*[/,|+]\s*/));
+    return [...new Set(classes.filter(Boolean).map(classSlugFromValue))].slice(0,MAX_CHARACTER_CLASSES);
+  }
+
+  function establishedPatrons(sheet){
+    const nested = sheet.character || {};
+    const sources = [sheet.classPatrons,sheet.religiousPatrons,nested.classPatrons,nested.religiousPatrons,
+      nested.magic?.classPatrons,nested.magic?.patrons,nested.class?.patrons];
+    return classPatronMapFrom(sources.find(source => source && Object.keys(source).length));
+  }
+
+  function classSelectionIssue(d){
+    const extras = array(d.extraClassSlugs);
+    const selected = [d.classSlug,...extras].map(classSlugFromValue);
+    if(d.editCharacterId){
+      const sheet = window.chars?.[d.editCharacterId];
+      if(!sheet || JSON.stringify(establishedClasses(sheet)) !== JSON.stringify(selected.filter(Boolean)) ||
+        JSON.stringify(establishedPatrons(sheet)) !== JSON.stringify(d.classPatrons || {}))
+        return 'Classes and patrons are locked. Reopen this character.';
+      return '';
+    }
+    if(!d.classSlug || !classEntryFromValue(d.classSlug)) return 'Choose a primary class.';
+    if(extras.length >= MAX_CHARACTER_CLASSES || new Set(selected).size !== selected.length) return 'Choose up to two different classes.';
+    if(extras.length !== (d.classMode === 'multi' ? 1 : 0) || extras.some(value => !classEntryFromValue(value)))
+      return 'Choose a second class or cancel the extra slot.';
+    return '';
+  }
+
   function religiousPatronIssues(d = draft()){
+    if(d.editCharacterId) return [];
     const religious = religiousClassSelections(d);
     if(!religious.length) return [];
-    if(!patronDatabaseEntries().length) return ['Theology patrons are not loaded yet.'];
-    const patrons = syncReligiousClassPatrons(d);
-    return religious
-      .filter(item => !patrons[item.slug])
-      .map(item => `Choose a patron for ${item.title}.`);
+    const groups = patronGroups();
+    if(!groups.length) return ['Theology patrons are not loaded yet.'];
+    return religious.filter(item => !validPatron(item,d.classPatrons?.[item.slug],d,groups) ||
+      Boolean(d.patronChoices?.[item.slug]?.candidate && d.patronChoices[item.slug].candidate !== d.classPatrons?.[item.slug]))
+      .map(item => `Confirm a Divine Patron for ${item.title}.`);
   }
+
 
   function classMagicRulesForDraft(d = draft()){
     const entries = classEntriesFromDraft(d);
@@ -912,8 +1015,8 @@
 
   function enforceMagicRules(d = draft()){
     d.classMode = d.classMode === 'multi' ? 'multi' : 'single';
-    if(d.classMode !== 'multi') d.extraClassSlugs = [];
     const rules = classMagicRulesForDraft(d);
+    if(d.editCharacterId) return rules;
     const requiredSlugs = new Set(rules.required.map(slug));
     let selected = Array.from(new Set(array(d.magicTypes).filter(Boolean)));
     if(rules.slots > 0) selected = selected.filter(name => String(name).toLowerCase() !== 'no magic');
@@ -934,6 +1037,7 @@
 
   function magicSelectionIssues(d = draft()){
     const rules = classMagicRulesForDraft(d);
+    if(d.editCharacterId) return [];
     const selected = array(d.magicTypes).filter(name => String(name).toLowerCase() !== 'no magic');
     const issues = [];
     if(!rules.classes.length) return ['Choose a class before selecting magic.'];
@@ -1151,21 +1255,9 @@
   }
 
   function talentsForClass(classTitle){
-    const title = String(classTitle || '').toLowerCase();
-    return databaseEntries('talent').filter(entry => {
-      const metadata = entry.metadata || {};
-      const className = String(metadata.className || metadata.class_name || entry.filters?.className || '').toLowerCase();
-      return !title || className === title || entry.searchTerms?.includes(title) || array(entry.categoryPath).join(' ').toLowerCase().includes(title);
-    });
-  }
-
-  function startingTalentsForClass(classTitle){
-    const talents = talentsForClass(classTitle);
-    return talents.filter(entry => {
-      const tier = String(entry.filters?.talentTier || entry.metadata?.talentTier || entry.metadata?.talent_tier || '').toLowerCase();
-      const rank = Number(entry.metadata?.rank || entry.filters?.rank || 1);
-      return tier.includes('1') || rank <= 1;
-    }).slice(0, 4);
+    const key = slug(classTitle);
+    return databaseEntries('talent').filter(entry => !classTitle ||
+      slug(metadataValue(entry,['classSlug','className','class_name'])) === key);
   }
 
   function workspaceView(){
@@ -1202,9 +1294,9 @@
     const creating = activeSystem === 'characterCreator' && forgeMode !== 'hub';
     const previous = creating ? forgeViewState() : null;
     const root = shell();
-    const forgeDomains={Race:[],Class:['talent'],Patron:['religion'],Appearance:[],Languages:['religion'],Origin:['origin'],Characteristics:[],Magic:['spell'],Skills:['skill'],'Affinity Rolls':['spell','skill'],Equipment:['item'],Review:['talent','religion','origin','spell','skill','item']};
+    const forgeDomains={Race:[],Class:['talent','religion'],Patron:['religion'],Appearance:[],Languages:['religion'],Origin:['origin'],Characteristics:[],Magic:['spell'],Skills:['skill'],'Affinity Rolls':['spell','skill'],Equipment:['item'],Review:['talent','religion','origin','spell','skill','item']};
     const systemDomains={characterSheet:['race','class','talent','skill','spell','item'],appearanceBuilder:['race'],talentTree:['class','talent'],encounterBuilder:['creature'],lootGenerator:['item'],craftingSystem:['item','profession'],professionSystem:['profession','item']};
-    const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(forgeDomains[activeTab] || [])]) : (systemDomains[activeSystem] || []);
+    const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(forgeDomains[activeTab] || []),...(Object.keys(state.drafts?.characterCreator?.classPatrons || {}).length ? ['religion'] : [])]) : (systemDomains[activeSystem] || []);
     // A delayed content callback must not reactivate a workspace after
     // the user has returned to Home.
     const refreshIfStillVisible = () => {
@@ -1219,6 +1311,13 @@
       if(creating && activeTab !== 'Race' && !forgeRaceFamilyReady(d)) activeTab = 'Race';
       const visibleTabs = forgeTabsForDraft(d);
       if(!visibleTabs.includes(activeTab)) activeTab = visibleTabs.includes(d.activeTab) ? d.activeTab : visibleTabs[0];
+      if(creating && !['Race','Class'].includes(activeTab)){
+        const redirect = classSelectionIssue(d) ? 'Class' : religiousPatronIssues(d).length ? 'Patron' : '';
+        if(redirect && redirect !== activeTab){
+          activeTab = d.activeTab = redirect;
+          return render();
+        }
+      }
       if(forgeMode !== 'hub') d.activeTab = activeTab;
       root.classList.add('phase3-forge-shell');
       root.classList.toggle('phase3-forge-hub-shell', forgeMode === 'hub');
@@ -1283,7 +1382,7 @@
 
   function forgeTabComplete(tab,d = draft()){
     if(tab === 'Race') return forgeRaceFamilyReady(d);
-    if(tab === 'Class') return Boolean(d.classSlug) && classEntriesFromDraft(d).length === (d.classMode === 'multi' ? MAX_CHARACTER_CLASSES : 1);
+    if(tab === 'Class') return !classSelectionIssue(d);
     if(tab === 'Patron') return !religiousPatronIssues(d).length;
     if(tab === 'Magic') return !magicSelectionIssues(d).length;
     if(tab === 'Skills') return d.skills.length === 4;
@@ -1296,7 +1395,7 @@
 
   function forgeRequirement(tab,d){
     if(tab === 'Race' && !forgeRaceFamilyReady(d)) return 'Choose a family and an individual race.';
-    if(tab === 'Class' && !forgeTabComplete(tab,d)) return d.classMode === 'multi' ? 'Choose both classes.' : 'Choose a class.';
+    if(tab === 'Class') return classSelectionIssue(d);
     if(tab === 'Patron') return religiousPatronIssues(d)[0] || '';
     if(tab === 'Magic') return magicSelectionIssues(d)[0] || '';
     if(tab === 'Skills' && !forgeTabComplete(tab,d)) return 'Choose four starting skills.';
@@ -1314,7 +1413,10 @@
   function navigateForge(tab){
     const d = draft();
     if(!forgeTabsForDraft(d).includes(tab) || (tab !== 'Race' && !forgeRaceFamilyReady(d))) return;
+    if(!['Race','Class'].includes(tab) && classSelectionIssue(d)) return;
+    if(!['Race','Class','Patron'].includes(tab) && religiousPatronIssues(d).length) return;
     if(activeTab !== tab && !forgeRequirement(activeTab,d) && !d.visited.includes(activeTab)) d.visited.push(activeTab);
+    if(tab !== 'Magic') d.returnToAffinity = false;
     d.activeTab = activeTab = tab;
     d.step = tabIndex(tab,d);
     forgeFocus = '.forge-stage-title';
@@ -1372,6 +1474,13 @@
         if(event.key === 'Enter' || event.key === ' '){ event.preventDefault(); card.click(); }
       });
     });
+    qsa('[data-forge-tier]',root).forEach(tab => tab.addEventListener('keydown',event => {
+      const tier = Number(tab.dataset.forgeTier);
+      const next = {ArrowRight:tier%5+1,ArrowLeft:(tier+3)%5+1,Home:1,End:5}[event.key];
+      if(!next) return;
+      event.preventDefault();
+      root.querySelector(`[data-forge-tier="${next}"]`)?.click();
+    }));
     qsa('.forge-creation-shell img',root).forEach(img => {
       const fallback = () => { img.hidden = true; };
       img.addEventListener('error',fallback,{once:true});
@@ -1380,7 +1489,8 @@
   }
 
   function closeForgeDetails(){
-    forgeFocus = forgeDetailEntry?.domain === 'race' ? `[data-forge-race-info="${CSS.escape(forgeDetailEntry.slug)}"]` : '.forge-stage-title';
+    forgeFocus = forgeDetailEntry?.domain === 'race' ? `[data-forge-race-info="${CSS.escape(forgeDetailEntry.slug)}"]` :
+      forgeDetailEntry?.id ? `[data-forge-codex="${CSS.escape(forgeDetailEntry.id)}"]` : '.forge-stage-title';
     forgeDetailEntry = null;
     render();
   }
@@ -1426,18 +1536,12 @@
     if(legacy.aether !== undefined && migratedCharacteristics.luck === undefined) migratedCharacteristics.luck = Number(legacy.aether || 10);
     d.characteristics = Object.assign(Object.fromEntries(FORGE_CHARACTERISTICS.map(key => [key, 10])), migratedCharacteristics);
     d.magicTypes = array(d.magicTypes);
-    d.forgeCategories = Object.assign({ race:[], class:[] }, d.forgeCategories || {});
-    d.forgeCategories.race = array(d.forgeCategories.race);
-    d.forgeCategories.class = array(d.forgeCategories.class);
-    d.forgeDrill = Object.assign({ race:[], class:[] }, d.forgeDrill || {});
-    d.forgeDrill.race = array(d.forgeDrill.race);
-    d.forgeDrill.class = array(d.forgeDrill.class);
     d.forgeSearch = Object.assign({ race:'', class:'', patron:'', skill:'' }, d.forgeSearch || {});
     d.skillCategory = d.skillCategory || '';
     d.skills = array(d.skills);
     d.classMode = d.classMode === 'multi' ? 'multi' : 'single';
     d.activePatronClassSlug = d.activePatronClassSlug || '';
-    d.patronCategory = d.patronCategory || '';
+    d.patronChoices ||= {};
     d.patronMagicType = d.patronMagicType || '';
     d.mancerAdvantageMagicType = d.mancerAdvantageMagicType || '';
     // Never prune a restored draft against a partially loaded catalogue.
@@ -1454,7 +1558,7 @@
       d.affinityRolls = normalizeAffinityRolls(d.affinityRolls || {}, d);
     }
     d.equipment = array(d.equipment);
-    d.extraClassSlugs = array(d.extraClassSlugs).slice(0, Math.max(0, MAX_CHARACTER_CLASSES - 1));
+    d.extraClassSlugs = array(d.extraClassSlugs);
     d.editCharacterId = d.editCharacterId || '';
     d.lockedClassSlug = d.lockedClassSlug || '';
     d.cardColour = safeCardColour(d.cardColour);
@@ -1822,7 +1926,9 @@
       ['Level',existing?.level ?? existing?.character?.level ?? 0],
       ['Racial family',d.forgeRaceFamily || (race && forgeRaceFamily(race)) || 'Unselected'],
       ['Race',race?.title || 'Unselected'],
-      ['Class',classDisplayNameFromDraft(d) || existing?.klass || 'Unselected'],
+      ...(d.classSlug ? classRows(d).flatMap(row => [
+        [row.role+' class',row.title,row.entry],...(row.patron ? [[row.title+' patron',row.patron]] : [])
+      ]) : [['Class',existing?.klass || 'Unselected']]),
       ['Background',origin?.title || existing?.originTitle || existing?.character?.origin?.title || 'Unselected'],
       ['Starting wealth',forgeWealth(wealth)],
       ['Languages',forgeLanguages(d,race,existing).join(', ') || (race ? 'Unavailable' : '—')],
@@ -1831,7 +1937,7 @@
     return `<div class="forge-live-portrait">${portrait ? `<img src="${esc(portrait)}" alt="Character portrait">` : ''}
         <h3 class="forge-live-name">${esc(d.details.name || 'Unnamed Character')}</h3>
       </div>
-      <dl class="forge-live-summary">${rows.map(([label,value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+      <dl class="forge-live-summary">${rows.map(([label,value,entry]) => `<div><dt>${esc(label)}</dt><dd>${entry ? forgeEmblem(entry) : ''}${esc(value)}</dd></div>`).join('')}</dl>
       <h3 class="forge-divider">Characteristics</h3>
       <div class="forge-live-stats">${FORGE_CHARACTERISTICS.map(key => `<div><span>${key === 'luck' ? 'LUCK' : FORGE_STAT_LABELS[key]}</span><b>${race ? esc(stats[key]) : '—'}</b></div>`).join('')}</div>
       ${race ? `<div class="forge-racial-skills"><h3>Automatic racial skills</h3>${esc(raceSkills(race).join(', ') || 'Unavailable')}</div>` : ''}
@@ -1875,9 +1981,13 @@
     const familyOpen = activeTab === 'Race' && Boolean(d.forgeRaceFamily);
     const required = forgeRequirement(activeTab,d);
     const canLeaveRace = forgeRaceFamilyReady(d);
+    const canLeaveClass = !classSelectionIssue(d) && !religiousPatronIssues(d).length;
+    const toPatron = activeTab === 'Class' && !canLeaveClass && !required;
+    const patron = activeTab === 'Patron' && activePatronClass(d);
+    const hasDetail = (activeTab === 'Class' && d.classSlug) || (patron && patronChoice(d,patron).candidate);
     const instructions = {
-      Class:'Select a primary class or combine two classes.',
-      Patron:'Choose a patron for each religious class.',
+      Class:'Choose a primary class and an optional second class. Both become permanent when forged.',
+      Patron:'Select a pantheon and confirm a deity for each religious class.',
       Magic:'Choose the elements available to your classes.',
       Appearance:'Name your character and customise their appearance.',
       Origin:'Choose a background and record your character’s story.',
@@ -1898,8 +2008,8 @@
             <div class="forge-subtitle">${d.editCharacterId ? 'Edit Your Character' : 'Create Your Character'}</div>
             <nav class="phase3-stepper forge-creation-stepper" aria-label="Creation stages">
               ${CREATOR_STEPS.map((step,index) => {
-                const done = step !== 'Review' && tabs.filter(key => forgeStage(key) === step).every(key => forgeTabComplete(key,d));
-                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${index && !canLeaveRace ? 'disabled' : ''}>
+                const done = step !== 'Review' && tabs.filter(key => forgeStage(key) === step && key !== 'Magic').every(key => forgeTabComplete(key,d));
+                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${(index && !canLeaveRace) || (index>1 && !canLeaveClass) ? 'disabled' : ''}>
                   <b>${index+1}</b><span>${esc(FORGE_STAGES[step])}</span>${done ? '<span class="forge-step-check" aria-label="Complete">✓</span>' : ''}
                 </button></div>`;
               }).join('')}
@@ -1915,9 +2025,9 @@
       <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">
         <div class="forge-panel-scroll" data-forge-scroll="stage">
           <div id="forgeDraftStatus" role="status">${esc(notice)}${notice && !d.editCharacterId ? '<button type="button" data-forge-start-over>Start over</button>' : ''}</div>
-          ${activeTab === 'Race' ? '' : renderForgeHeading(FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
+          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
           ${stage === 'Class' ? `<div class="forge-substeps" role="group" aria-label="Class requirements">${tabs.filter(key => forgeStage(key) === 'Class').map(key =>
-            `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && !d.classSlug ? 'disabled' : ''}>${key}</button>`).join('')}</div>` : ''}
+            `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && (!forgeTabComplete('Class',d) || (key === 'Magic' && !canLeaveClass)) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
           ${renderForgeTab(activeTab)}
         </div>
       </main>
@@ -1932,173 +2042,17 @@
       <footer class="phase3-actions forge-creation-footer">
         <button type="button" class="asteria-menu-button" data-phase3-forge-prev ${current === 0 && !familyOpen ? 'disabled' : ''}>‹ &nbsp; Previous</button>
         <span class="forge-note" role="status">${familyOpen && canLeaveRace ? '<button type="button" data-forge-view-details>View selected race details ↓</button>' :
+          hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
         ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
-          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>Continue &nbsp; ›</button>`}
+          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
     </section>`;
   }
 
-  function pathKey(path){
-    return array(path).map(slug).join('/');
-  }
-
   function entryPath(entry){
     return array(entry?.categoryPath || entry?.path);
-  }
-
-  function entryInPath(entry, path){
-    const filter = array(path);
-    if(!filter.length) return true;
-    const candidate = entryPath(entry);
-    return filter.every((part, index) => candidate[index] === part);
-  }
-
-  function compendiumCategoriesForDomain(domain){
-    if(domain === 'race' && typeof window.AsteriaRaceCompendium?.categories === 'function'){
-      return window.AsteriaRaceCompendium.categories().map(category => ({
-        label:category.name,
-        path:array(category.path)
-      }));
-    }
-    return [];
-  }
-
-  function forgeCategoryChildren(domain, entries, drillPath){
-    const drill = array(drillPath);
-    const exactCategories = compendiumCategoriesForDomain(domain);
-    if(exactCategories.length){
-      return exactCategories
-        .filter(category => category.path.length === drill.length + 1 && drill.every((part, index) => category.path[index] === part))
-        .map(category => Object.assign({}, category, { count:entries.filter(item => entryInPath(item, category.path)).length }))
-        .sort((a,b) => a.label.localeCompare(b.label));
-    }
-    const children = new Map();
-    entries.forEach(entry => {
-      const path = entryPath(entry);
-      if(path.length <= drill.length) return;
-      if(!drill.every((part, index) => path[index] === part)) return;
-      const label = path[drill.length];
-      const childPath = drill.concat(label);
-      const key = pathKey(childPath);
-      const count = entries.filter(item => entryInPath(item, childPath)).length;
-      children.set(key, { label, path:childPath, count });
-    });
-    return [...children.values()].sort((a,b) => a.label.localeCompare(b.label));
-  }
-
-  function encodePath(path){
-    return encodeURIComponent(JSON.stringify(array(path)));
-  }
-
-  function decodePath(value){
-    try { return JSON.parse(decodeURIComponent(value || '[]')); } catch { return []; }
-  }
-
-  function forgeBreadcrumb(domain, path){
-    const root = domain === 'race' ? 'Races' : 'Classes';
-    const parts = [root].concat(array(path));
-    return parts.map((part, index) => `<button type="button" data-phase3-forge-crumb="${esc(domain)}" data-phase3-forge-path="${esc(encodePath(index === 0 ? [] : path.slice(0, index)))}">${esc(part)}</button>`).join('<span>/</span>');
-  }
-
-  function forgeFilteredEntries(domain, entries){
-    const d = draft();
-    const activePath = array(d.forgeCategories?.[domain]);
-    const query = String(d.forgeSearch?.[domain] || '').toLowerCase();
-    return entries
-      .filter(entry => entryInPath(entry, activePath))
-      .filter(entry => {
-        if(!query) return true;
-        const text = [
-          entry.title,
-          entry.summary,
-          entryCategory(entry, ''),
-          entryPath(entry).join(' '),
-          array(entry.tags).join(' '),
-          entry.role,
-          entry.magic_type,
-          entry.difficulty,
-          entry.size
-        ].join(' ').toLowerCase();
-        return text.includes(query);
-      });
-  }
-
-  function renderForgeCategoryPanel(domain, entries){
-    const d = draft();
-    const activePath = array(d.forgeCategories?.[domain]);
-    const drillPath = array(d.forgeDrill?.[domain]);
-    const children = forgeCategoryChildren(domain, entries, drillPath);
-    const heading = domain === 'race' ? 'Race Categories' : 'Class Categories';
-    return `
-      <aside class="workspace-category-panel clean-nav phase3-forge-categories">
-        <div class="clean-nav-head">
-          <h3>${esc(heading)}</h3>
-          <button type="button" class="clean-clear" data-phase3-forge-clear="${esc(domain)}">Clear</button>
-        </div>
-        <p>${esc(heading)}</p>
-        <div class="phase3-forge-breadcrumb">${forgeBreadcrumb(domain, drillPath)}</div>
-        <div class="phase3-forge-cat-actions">
-          <button type="button" class="clean-back" data-phase3-forge-back="${esc(domain)}" ${drillPath.length ? '' : 'disabled'}>Back</button>
-          <span>Click filters. Double-click opens category.</span>
-        </div>
-        <div class="clean-nav-buttons">
-          <button type="button" class="cat ${!activePath.length ? 'active' : ''}" data-phase3-forge-category="${esc(domain)}" data-phase3-forge-path="${esc(encodePath([]))}">
-            <span class="clean-left"><span>All ${domain === 'race' ? 'Playable Races' : 'Classes'}</span></span>
-          </button>
-          ${children.map(child => `
-            <button type="button" class="cat clean-drilldown-cat ${pathKey(activePath) === pathKey(child.path) ? 'active' : ''}" data-phase3-forge-category="${esc(domain)}" data-phase3-forge-path="${esc(encodePath(child.path))}">
-              <span class="clean-left"><span>${esc(child.label)}</span></span><span class="clean-count">${child.count}</span>
-            </button>
-          `).join('')}
-          ${!children.length ? '<div class="clean-empty">No deeper categories here.</div>' : ''}
-        </div>
-      </aside>
-    `;
-  }
-
-  function renderForgeCompendiumCards(domain, entries, selectedSlug, actionName){
-    const list = forgeFilteredEntries(domain, entries);
-    const activePath = array(draft().forgeCategories?.[domain]);
-    const title = activePath.length ? activePath[activePath.length - 1] : (domain === 'race' ? 'Playable Races' : 'Playable Classes');
-    return `
-      <section class="phase3-forge-card-window">
-        <div class="phase3-forge-card-status"><span>${esc(title)}</span><b>${list.length} entries</b></div>
-        <div class="phase3-forge-card-grid">
-          ${list.length ? list.map(entry => renderForgeEntryCard(domain, entry, selectedSlug, actionName)).join('') : '<div class="phase3-forge-empty"><h3>Information coming soon</h3><p>No playable entries match this category or search yet.</p></div>'}
-        </div>
-      </section>
-    `;
-  }
-
-  function renderForgeEntryCard(domain, entry, selectedSlug, actionName){
-    const image = entryImage(entry, domain);
-    const d = state.drafts.characterCreator;
-    const extraClassSlugs = array(d.extraClassSlugs).map(classSlugFromValue);
-    const selected = entry.slug === selectedSlug || (domain === 'class' && extraClassSlugs.includes(entry.slug));
-    if(domain === 'class'){
-      const accent = entry.class_colour || entry.metadata?.class_colour || '#1f7dff';
-      const locked = d.lockedClassSlug && entry.slug === classSlugFromValue(d.lockedClassSlug);
-      const primary = entry.slug === classSlugFromValue(d.classSlug || d.lockedClassSlug);
-      const secondary = extraClassSlugs.includes(entry.slug);
-      return `
-        <article class="phase3-pick-card phase3-forge-entry-card phase3-forge-class-card ${selected ? 'selected' : ''} ${locked ? 'locked-primary-class' : ''}" style="--class-accent:${esc(accent)}" data-${actionName}="${esc(entry.slug)}" data-phase3-entry-domain="${esc(domain)}" data-phase3-entry-slug="${esc(entry.slug)}">
-          <div class="phase3-class-symbol">${esc(entry.symbol || entry.metadata?.symbol || String(entry.title || 'C').charAt(0).toUpperCase())}</div>
-          <span>${esc(locked ? 'Primary Locked' : primary ? 'Primary Class' : secondary ? 'Secondary Class' : entryCategory(entry, 'Class'))}</span>
-          <h3>${esc(entry.title)}</h3>
-          <p>${esc([entry.role, entry.difficulty].filter(Boolean).join(' • ') || entry.summary || 'Information coming soon.')}</p>
-        </article>
-      `;
-    }
-    return `
-      <article class="phase3-pick-card phase3-forge-entry-card ${selected ? 'selected' : ''}" data-${actionName}="${esc(entry.slug)}" data-phase3-entry-domain="${esc(domain)}" data-phase3-entry-slug="${esc(entry.slug)}">
-        ${image ? `<div class="phase3-pick-art"><img src="${esc(image)}" alt="${esc(entry.title)}" loading="lazy" decoding="async"></div>` : `<div class="phase3-pick-art phase3-pick-symbol">${esc(String(entry.title || '?').charAt(0).toUpperCase())}</div>`}
-        <span>${esc(entryCategory(entry, 'Race'))}</span>
-        <h3>${esc(entry.title)}</h3>
-        <p>${esc(entry.summary || 'Information coming soon.')}</p>
-      </article>
-    `;
   }
 
   function renderForgeTab(tab){
@@ -2106,7 +2060,7 @@
     // Campaign-specific race limits will be controlled later in Campaign Forge.
     if(tab === 'Race') return renderForgeRaceStage(d);
     if(tab === 'Languages') return renderForgeLanguages(d);
-    if(tab === 'Class') return renderForgeChoice('class', d.classSlug, 'phase3-class', 'Choose Class', 'Playable classes are pulled from the Class Compendium. Talents are previewed only and are not chosen freely.');
+    if(tab === 'Class') return renderClassSelection(d);
     if(tab === 'Patron') return renderPatronSelection();
     if(tab === 'Appearance') return renderIdentityFields(d) + renderAppearanceBuilder(d.raceSlug, true);
     if(tab === 'Origin') return renderOriginBuilder();
@@ -2118,118 +2072,287 @@
     return renderCharacterReview(true);
   }
 
-  function renderClassModeControls(){
-    const d = draft();
-    const rules = classMagicRulesForDraft(d);
-    return `
-      <article class="phase3-class-mode-panel">
-        <div class="phase3-class-mode-actions">
-          <button type="button" class="${d.classMode !== 'multi' ? 'active' : ''}" data-phase3-class-mode="single">Single Class</button>
-          <button type="button" class="${d.classMode === 'multi' ? 'active' : ''}" data-phase3-class-mode="multi">Multi-Class</button>
-        </div>
-        <div class="phase3-class-magic-summary">
-          <b>${rules.slots || 0} magical element slot${rules.slots === 1 ? '' : 's'}</b>
-          <span>${d.classMode === 'multi' ? 'Primary class slots + secondary class bonus.' : 'Single class uses primary class slots only.'}</span>
-        </div>
-        ${rules.classes.length ? `<div class="phase3-class-rule-grid">${rules.classes.map(item => `
-          <div>
-            <strong>${esc(item.role)}: ${esc(item.title)}</strong>
-            <span>${esc(item.category)} / ${item.appliedSlots} slot${item.appliedSlots === 1 ? '' : 's'}</span>
-            ${item.required.length ? `<em>Required: ${esc(item.required.join(', '))}</em>` : ''}
-          </div>
-        `).join('')}</div>` : '<p class="muted smallnote">Choose a class to calculate magical element slots.</p>'}
-      </article>
-    `;
+  // These are coordinates in the illustrative fallback sheets, never the
+  // catalogue. A new entry works without art and its own images take priority.
+  const classPortraitTiles = [
+    'artificer','barbarian','bloodhunter','cleric','creed','druid',
+    'duelist','fighter','guardian','inquisitor','mancer','monk',
+    'nightstalker','occultist','paladin','phantom','primal','ranger',
+    'reaper','rogue','scout','sentinel','shadow-blade','sorcerer',
+    'spellblade','summoner','warden','warlock','warrior','wizard'
+  ];
+  const pantheonTiles = ['pantheon-of-elements','aetherion-pantheon','light-court','the-nethyros-pantheon',
+    'the-outsiders','dark-court','primordials','old-iron-saints'];
+
+  function forgeIllustration(entry,kind){
+    const artwork = entry.images?.portrait || entry.images?.artwork || entry.imagePath || entry.metadata?.image;
+    const id = slug(entry.slug || entry.title);
+    const index = kind === 'class' ? classPortraitTiles.indexOf(id) : kind === 'pantheon' ?
+      pantheonTiles.indexOf(id) : 8 + [...id].reduce((hash,ch) => (hash * 31 + ch.charCodeAt(0)) % 8,0);
+    const columns = kind === 'class' ? 6 : 4;
+    const rows = kind === 'class' ? 5 : 4;
+    const x = index % columns * 100 / (columns-1);
+    const y = Math.floor(index / columns) * 100 / (rows-1);
+    return `<span class="forge-illustration" aria-hidden="true">
+      ${index < 0 ? '' : `<i class="forge-tile-${kind}" style="background-position:${x}% ${y}%"></i>`}
+      ${artwork ? `<img alt="" src="${esc(artwork)}" loading="lazy">` : ''}
+    </span>`;
   }
 
-  function renderForgeChoice(domain, selectedSlug, actionName, title, intro){
-    const d = draft();
-    const selected = selectedSlug ? entryBySlug(domain, selectedSlug) : null;
-    const entries = forgeDatabaseEntries(domain);
-    const classLockNotice = domain === 'class' && d.editCharacterId && d.lockedClassSlug ? `
-      <article class="phase3-class-lock-notice">
-        <h3>Primary Class Locked</h3>
-        <p>${esc(entryBySlug('class', d.lockedClassSlug)?.title || 'Primary class')} is locked for this forged character. You may add or swap one secondary class, up to ${MAX_CHARACTER_CLASSES} classes total.</p>
-      </article>
-    ` : '';
-    return `
-      <section class="phase3-card">
-        <div class="phase3-panel-head">
-          <div><h2>${esc(title)}</h2><p>${esc(intro)}</p></div>
+  function forgeEmblem(entry,kind = 'class'){
+    const icon = entry.images?.symbol || entry.images?.emblem || entry.metadata?.emblemPath || (kind === 'talent' && entry.imagePath);
+    const symbol = entry.metadata?.symbol || entry.symbol || entry.title?.charAt(0) || '✦';
+    const colour = entry.metadata?.classColour || entry.classColour;
+    return `<span aria-hidden="true" class="forge-emblem" style="--crest:${/^#[0-9a-f]{6}$/i.test(colour) ? colour : '#edcc84'}">
+      ${esc(String(symbol).length > 3 ? entry.title.charAt(0) : symbol)}${icon ? `<img src="${esc(icon)}" alt="">` : ''}
+    </span>`;
+  }
+
+  function forgeText(value){
+    const text = array(value).map(item => typeof item === 'object' ? item.title || item.name : item)
+      .filter(Boolean).join(' · ').replace(/[*_\x60#]/g,'').trim();
+    return /^(information coming soon|gm-only|excellent —|here[’']s |certainly[!,])/i.test(text) ? '' : text;
+  }
+
+  function forgeDescription(entry){
+    if(!entry) return '';
+    const overview = String(entry.sections?.Overview || '').replace(/^# .*$/m,'').trim();
+    const text = [entry.metadata?.description,overview,entry.summary,entry.description].map(forgeText)
+      .find(value => value && value !== entry.title) || '';
+    return text.split(/\r?\n/)[0];
+  }
+
+  // Keep complete lore in the panel and dialogue. Long title lists and
+  // domain paragraphs otherwise change the height of every card in the grid.
+  function cardExcerpt(value,words){
+    const parts = forgeText(value).split(/\s+/);
+    return parts.slice(0,words).join(' ') + (parts.length > words ? '…' : '');
+  }
+
+  function forgeCompendiumButton(entry,label){
+    return `<button type="button" class="forge-secondary" data-forge-codex="${esc(entry.id)}">${esc(label)}</button>`;
+  }
+
+  function renderClassTalents(entry,d){
+    const tier = Number(d.previewTier) || 1;
+    const entries = talentsForClass(entry.title).filter(isPublicPlayerEntry);
+    // Use the same class identity and duplicate resolution as the dashboard.
+    const catalogue = window.AsteriaTalents?.buildTalentCatalog?.({classSlug:entry.slug},entries);
+    const visible = catalogue ? catalogue.filter(t => t.tier === tier)
+      .map(t => entries.find(e => (e.id || e.slug) === t.sourceId)).filter(Boolean) :
+      entries.filter(t => Number(String(metadataValue(t,['talentTier','tier'])).match(/\d+/)?.[0]) === tier);
+    return `<section class="forge-talents" aria-label="Class talent preview">
+      <h4>Class Talents</h4>
+      <div role="tablist" aria-label="Talent tiers">${[1,2,3,4,5].map(n =>
+        `<button type="button" role="tab" id="forge-tier-${n}" data-forge-tier="${n}" aria-label="Tier ${n}" aria-controls="forge-talents"
+          tabindex="${n===tier?0:-1}" aria-selected="${n===tier}">T${n}</button>`).join('')}</div>
+      <div id="forge-talents" role="tabpanel" aria-labelledby="forge-tier-${tier}" tabindex="0" data-forge-scroll="tier-${entry.slug}-${tier}">
+        ${visible.map(talent => {
+          const m = talent.metadata || {};
+          const rank = String(m.rankDetails?.[0] || '').split(/^### /m).find(section => /^Description/i.test(section));
+          const description = forgeText(rank?.split(/\n/).slice(1).find(line => line.trim())) || forgeDescription(talent);
+          const costs = [m.cost,m.hpCost,m.staminaCost,m.manaCost,m.resourceCost].map(forgeText).filter(v => v && !/^none$/i.test(v));
+          const details = [m.abilityType,m.range,m.duration].map(forgeText).filter(Boolean);
+          return `<article>${forgeEmblem(talent,'talent')}<div>
+            <button type="button" data-forge-codex="${esc(talent.id)}" aria-label="Inspect ${esc(talent.title)}">${esc(talent.title)}</button>
+            <p>${esc(description || 'Description unavailable')}</p>
+            <small>Requires ${esc(forgeText(m.prerequisite || m.requirements) || 'unavailable')}${costs.length ? ` · ${esc(costs.join(' · '))}` : ''}</small>
+            ${details.length ? `<small>${esc(details.join(' · '))}</small>` : ''}
+          </div></article>`;
+        }).join('') || `<p>Tier ${tier} information unavailable for ${esc(entry.title)}.</p>`}
+      </div>
+      <small>Preview only. Tier 1 purchases unlock at Level 1.</small>
+    </section>`;
+  }
+
+  function selectedClassInfo(entry,d){
+    const info = classInfoFromEntry(entry);
+    const m = entry.metadata;
+    return `<section class="forge-inspection" tabindex="-1" aria-label="Selected class">
+      <div class="forge-selected-portrait">${forgeIllustration(entry,'class')}${forgeEmblem(entry)}</div>
+      <div class="forge-profile">
+        <h3>${esc(entry.title)}</h3><p>${esc(forgeDescription(entry) || 'Description unavailable')}</p>
+        ${renderForgeFacts('Class focus',[
+          ['Role',info.role],['Focus',forgeText(m.focus || info.combatStyle)],
+          ['Recommended',forgeText(m.recommendedCharacteristics || [info.primaryStat,info.secondaryStat])],
+          ['Strengths',forgeText(m.strengths || entry.sections?.Strengths)],['Weaknesses',forgeText(m.weaknesses || entry.sections?.Weaknesses)]
+        ])}
+        ${forgeCompendiumButton(entry,'Class Compendium')}
+      </div>
+      ${renderClassTalents(entry,d)}
+    </section>`;
+  }
+
+  function classRows(d){
+    const patrons = classPatronRecordsForDraft(d);
+    return classSlugsFromDraft(d).map((id,index) => {
+      const entry = classEntryFromValue(id);
+      const patron = patrons.find(record => record.classSlug === id);
+      return {id,entry,title:entry?.title || titleCase(id),role:index ? 'Secondary' : 'Primary',
+        patron:patron?.patronName || (isReligiousClassEntry(entry) ? (d.editCharacterId ? 'Unrecorded' : 'Awaiting confirmation') : '')};
+    });
+  }
+
+  function renderSelectedClasses(d){
+    return `<section class="forge-selected-classes" tabindex="-1" aria-label="Selected classes">
+      <h3>Selected Classes</h3>
+      <div class="forge-slot-list">
+        ${classRows(d).map(({id,entry,role,title,patron},i) => `<div class="forge-slot">
+          <button type="button" data-forge-inspect-class="${esc(id)}" aria-pressed="${(d.previewClass || d.classSlug) === id}">
+            ${forgeEmblem(entry || {title})}<span><small>${role} class</small>${esc(title)}</span>
+          </button>
+          ${patron ? `<button type="button" data-phase3-patron-class="${esc(id)}">Patron · ${esc(patron)}</button>` : ''}
+          ${d.editCharacterId ? '' : `<div><button type="button" data-forge-change="${i}">Change ${role.toLowerCase()}</button>
+            ${i ? '<button type="button" data-phase3-class-mode="single">Remove</button>' : ''}</div>`}
+        </div>`).join('')}
+        ${!d.editCharacterId && d.classSlug && !d.extraClassSlugs.length ? (d.classMode === 'multi' ?
+          '<button type="button" class="forge-secondary" data-phase3-class-mode="single">Cancel second class</button>' :
+          '<button type="button" class="forge-secondary" data-phase3-class-mode="multi">＋ Add Second Class</button>') : ''}
+        <aside><h4>Multiclass rules</h4>Choose up to two classes. Both progress with your character level. Classes are permanent once forged.</aside>
+      </div>
+    </section>`;
+  }
+
+  function renderClassSelection(d){
+    const catalogue = forgeDatabaseEntries('class');
+    const categories = [...new Set(catalogue.map(entry => entryCategory(entry)))].sort();
+    const selected = classSlugsFromDraft(d);
+    const search = d.forgeSearch.class.trim().toLowerCase();
+    const filtered = catalogue.filter(entry => (!d.classCategory || entryCategory(entry) === d.classCategory) &&
+      [entry.title,entryCategory(entry),entry.metadata.role,entry.metadata.combatStyle].join(' ').toLowerCase().includes(search));
+    const current = classEntryFromValue(selected.includes(d.previewClass) ? d.previewClass : d.classSlug);
+    const slot = d.classMode === 'multi' && d.classSlot !== 0 ? 'secondary' : 'primary';
+    return `<section class="forge-stage-two">
+      ${d.editCharacterId ? '<p class="forge-rule-note">Classes are permanent. Patron changes require GM approval in play.</p>' : `
+      <div class="forge-catalogue-tools">
+        <label>Class filter<select data-forge-class-category><option value="">All classes</option>${categories.map(name =>
+          `<option ${d.classCategory===name?'selected':''}>${esc(name)}</option>`).join('')}</select></label>
+        <label>Search<input data-phase3-forge-search="class" type="search" value="${esc(d.forgeSearch.class)}" placeholder="Search classes"></label>
+      </div>
+      <div class="forge-grid-heading"><span role="status">Choose ${slot} class · ${filtered.length} available</span>
+        ${d.classSlug ? '<button type="button" data-forge-jump="classes">Selected classes ↓</button>' : ''}</div>
+      <div class="forge-catalogue-grid" role="group" aria-label="Playable classes" data-forge-scroll="classes-${esc(d.classCategory)}-${esc(search)}">
+        ${filtered.map(entry => {
+          const i = selected.indexOf(entry.slug);
+          return `<button type="button" class="forge-illustrated" data-phase3-class="${esc(entry.slug)}" aria-pressed="${i>=0}">
+            ${forgeIllustration(entry,'class')}${i>=0 ? `<small>✓ ${i ? 'Secondary':'Primary'}</small>` : ''}
+            ${forgeEmblem(entry)}<strong>${esc(entry.title)}</strong>
+          </button>`;
+        }).join('') || '<p>No matching classes. Change your filter or search.</p>'}
+      </div>`}
+      ${current ? selectedClassInfo(current,d) : ''}
+      ${renderSelectedClasses(d)}
+    </section>`;
+  }
+
+  function deityField(entry,keys,headings=[]){
+    const value = forgeText(metadataValue(entry,keys));
+    if(value) return value;
+    for(const heading of headings){
+      const section = forgeText(entry.sections?.[heading]);
+      if(section) return section;
+      const line = (entry.body || '').split(/\n/).map(forgeText).find(text => text.toLowerCase().startsWith(heading.toLowerCase()+':'));
+      if(line) return line.slice(heading.length+1).trim();
+    }
+    return '';
+  }
+
+  function deityDomains(entry){
+    return deityField(entry,['divineDomains','domains'],['Domains','Domain']) || forgeText(entry.metadata?.divineDomain);
+  }
+
+  function renderPatronInfo(entry,item,d,group){
+    const issue = patronRestriction(item,entry,d,group);
+    const confirmed = d.classPatrons[item.slug] === entry.slug && !issue;
+    const title = forgeText(entry.metadata?.deityTitle);
+    return `<section class="forge-inspection forge-divinity" tabindex="-1" aria-label="Divine patron details">
+      <div class="forge-selected-portrait">${forgeIllustration(entry,'deity')}${forgeEmblem(entry,'deity')}</div>
+      <div class="forge-profile">
+        <h3>${esc(entry.title)}${title ? ` · ${esc(title)}` : ''}</h3>
+        <p>${esc(forgeDescription(entry) || 'Description unavailable')}</p>
+        <div class="forge-divine-facts">
+          ${renderForgeFacts('Divinity',[
+            ['Domains',deityDomains(entry)],
+            ['Associated magic',deityField(entry,['magicalElements','associatedMagic','elements','magicType'],['Associated Magic','Elements'])],
+            ['Blessings',deityField(entry,['blessings','divineBlessings'],['Blessings'])]
+          ])}
+          ${renderForgeFacts('Beliefs',[
+            ['Beliefs',deityField(entry,['beliefs'],['Beliefs','Worship'])],
+            ['Teachings',deityField(entry,['teachings','doctrine'],['Teachings','Doctrine'])],
+            ['Philosophy',deityField(entry,['philosophy'],['Philosophy'])]
+          ])}
+          ${renderForgeFacts('Patronage',[
+            ['Obligations',deityField(entry,['obligations','duties'],['Obligations','Duties'])],
+            ['Restrictions',issue || deityField(entry,['restrictions'],['Restrictions'])],
+            ['Requirements',deityField(entry,['patronageRequirements','requirements'],['Requirements','Patronage Requirements'])]
+          ])}
         </div>
-        ${classLockNotice}
-        ${domain === 'class' ? renderClassModeControls() : ''}
-        <div class="phase3-forge-search-row">
-          <label>Search<input data-phase3-forge-search="${esc(domain)}" value="${esc(draft().forgeSearch?.[domain] || '')}" placeholder="Search ${esc(domain === 'race' ? 'races' : 'classes')}..."></label>
-          ${selected ? `<span>Selected: ${esc(domain === 'class' ? classDisplayNameFromDraft(d) : selected.title)}</span>` : '<span>No selection yet</span>'}
+        <div class="forge-patron-actions">
+          ${forgeCompendiumButton(entry,'Deity Compendium')}
+          <button type="button" class="forge-secondary" data-forge-confirm="${esc(item.slug)}" ${confirmed || issue || d.editCharacterId ? 'disabled':''}>
+            ${esc(issue || (confirmed ? '✓ Confirmed for '+item.title : 'Confirm Divine Patron'))}
+          </button>
         </div>
-        ${domain === 'race' && selected ? renderSelectedRaceInfo(selected) : ''}
-        <div class="phase3-forge-compendium">
-          ${renderForgeCategoryPanel(domain, entries)}
-          ${renderForgeCompendiumCards(domain, entries, selectedSlug, actionName)}
-        </div>
-      </section>
-    `;
+      </div>
+    </section>`;
   }
 
   function renderPatronSelection(){
     const d = draft();
-    const religious = religiousClassSelections(d);
-    const patrons = patronDatabaseEntries();
-    if(!religious.length) return '<section class="phase3-card"><h2>Patron</h2><p>This step appears when a Religious Class is selected.</p></section>';
-
-    const classPatrons = syncReligiousClassPatrons(d);
-    const activeClass = religious.find(item => item.slug === d.activePatronClassSlug) || religious[0];
-    d.activePatronClassSlug = activeClass.slug;
-    const selectedPatron = classPatrons[activeClass.slug] || '';
-    const query = String(d.forgeSearch?.patron || '').trim().toLowerCase();
-    const category = d.patronCategory || '';
-    const filtered = patrons.filter(entry => {
-      if(category && patronCategory(entry) !== category) return false;
-      if(!query) return true;
-      return [entry.title, entry.name, patronCategory(entry), patronTitleLine(entry), entry.summary, array(entry.tags).join(' ')]
-        .join(' ')
-        .toLowerCase()
-        .includes(query);
-    });
-    const selectedEntry = patronEntryBySlug(selectedPatron);
-
-    return `
-      <section class="phase3-card phase3-patron-page">
-        <div class="phase3-panel-head">
-          <div><h2>Patron</h2><p>Choose one Theology Compendium patron for each selected Religious Class.</p></div>
-          <span>${religious.filter(item => classPatrons[item.slug]).length}/${religious.length} chosen</span>
-        </div>
-        <nav class="phase3-patron-class-tabs" aria-label="Religious classes requiring patrons">
-          ${religious.map(item => `<button type="button" class="${item.slug === activeClass.slug ? 'active' : ''} ${classPatrons[item.slug] ? 'complete' : ''}" data-phase3-patron-class="${esc(item.slug)}">${esc(item.role)} ${esc(item.title)}${classPatrons[item.slug] ? ' - Chosen' : ''}</button>`).join('')}
-        </nav>
-        <div class="phase3-patron-selection-status">
-          <div><span>Choosing for</span><strong>${esc(activeClass.role)} ${esc(activeClass.title)}</strong></div>
-          <div><span>Selected patron</span><strong>${esc(selectedEntry?.title || selectedEntry?.name || 'None selected')}</strong></div>
-        </div>
-        <div class="phase3-patron-filters">
-          <label>Search<input data-phase3-patron-search value="${esc(d.forgeSearch?.patron || '')}" placeholder="Search gods, goddesses, domains..."></label>
-          <label>Pantheon or Court<select data-phase3-patron-category><option value="">All Theology Categories</option>${patronCategories().map(item => `<option value="${esc(item)}" ${category === item ? 'selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-        </div>
-        <div class="phase3-patron-card-status"><span>${esc(category || 'All Theology Entries')}</span><b>${filtered.length} patrons</b></div>
-        <div class="phase3-patron-card-grid">
-          ${filtered.map(entry => {
-            const value = entry.slug || slug(entry.title || entry.name);
-            const image = entryImage(entry, 'religion');
-            const selected = slug(selectedPatron) === slug(value);
-            return `
-              <article class="phase3-pick-card phase3-patron-card ${selected ? 'selected' : ''}" tabindex="0" role="button" data-phase3-class-patron-card="${esc(value)}" data-phase3-entry-domain="religion" data-phase3-entry-slug="${esc(value)}">
-                <span class="phase3-patron-category">${esc(patronCategory(entry))}</span>
-                ${image ? `<div class="phase3-patron-art"><img src="${esc(image)}" alt="${esc(entry.title || entry.name)}" loading="lazy" decoding="async"></div>` : `<div class="phase3-patron-art phase3-patron-symbol">${esc(String(entry.title || entry.name || '?').charAt(0).toUpperCase())}</div>`}
-                <h3>${esc(entry.title || entry.name)}</h3>
-                <p>${esc(patronTitleLine(entry) || 'Divine information coming soon.')}</p>
-              </article>
-            `;
-          }).join('') || '<div class="phase3-forge-empty"><h3>No patrons found</h3><p>Try another search or Theology category.</p></div>'}
-        </div>
-      </section>
-    `;
+    const item = activePatronClass(d);
+    if(!item) return '';
+    const choice = patronChoice(d,item);
+    const groups = patronGroups();
+    const selected = groups.find(group => group.name === choice.category);
+    const deity = selected?.deities.find(entry => entry.slug === choice.candidate);
+    const search = d.forgeSearch.patron.trim().toLowerCase();
+    const visible = (selected?.deities || []).filter(entry =>
+      [entry.title,patronTitleLine(entry),deityDomains(entry)].join(' ').toLowerCase().includes(search));
+    const requirement = religiousPatronIssues(d)[0];
+    return `<section class="forge-stage-two">
+      <div class="forge-patron-switch" role="group" aria-label="Religious classes">
+        ${religiousClassSelections(d).map(row => `<button type="button" data-phase3-patron-class="${esc(row.slug)}" aria-pressed="${row.slug===item.slug}">
+          ${forgeEmblem(row.entry)}<span>${row.role} · ${esc(row.title)}<small>${esc(patronEntryBySlug(d.classPatrons[row.slug])?.title || d.classPatrons[row.slug] || 'Requires Divine Patron')}</small></span>
+        </button>`).join('')}
+        <p>${esc(item.entry.metadata.role || item.title)}<small role="status">${esc(d.editCharacterId ? 'Changes require GM approval in play.' : requirement || 'Patronage confirmed.')}</small></p>
+      </div>
+      ${d.editCharacterId ? '' : `<h3>1. Select a Pantheon</h3>
+      <div class="forge-catalogue-grid forge-pantheons" data-forge-scroll="pantheons-${esc(item.slug)}">
+        ${groups.map(group => {
+          const available = group.deities.filter(entry => !patronRestriction(item,entry,d,group)).length;
+          const record = group.page || {title:group.name};
+          return `<button type="button" class="forge-illustrated" data-forge-pantheon="${esc(group.name)}"
+            aria-pressed="${group===selected}" ${!available ? 'disabled':''}>
+            ${forgeIllustration(record,'pantheon')}
+            <strong>${forgeEmblem(record,'pantheon')}${esc(group.name)}${group===selected?' ✓':''}</strong>
+            <span>${esc(cardExcerpt(forgeDescription(record),9) || 'Description unavailable')}</span>
+            <b>${available ? `${available} ${available===1?'deity':'deities'}` : 'Unavailable · Check with GM'}</b>
+          </button>`;
+        }).join('') || '<p>Pantheon information unavailable.</p>'}
+      </div>
+      ${selected ? `<div class="forge-grid-heading">
+        <h3 tabindex="-1" id="forgeDeityHeading">2. Select a Deity · ${esc(selected.name)}</h3>
+        <button type="button" data-forge-pantheon-back>Back to pantheons</button></div>
+        <input type="search" aria-label="Search deities" data-phase3-patron-search value="${esc(d.forgeSearch.patron)}" placeholder="Search deities and domains">
+        <div class="forge-catalogue-grid forge-deities" data-forge-scroll="deities-${esc(selected.name)}-${esc(search)}">
+          ${visible.map(entry => {
+            const title = forgeText(entry.metadata?.deityTitle);
+            const domains = deityDomains(entry);
+            const issue = patronRestriction(item,entry,d,selected);
+            const summary = forgeDescription(entry).replace(/^Titles?:\s*/i,'').split(',')[0];
+            return `<button type="button" class="forge-illustrated" data-phase3-class-patron-card="${esc(entry.slug)}" aria-pressed="${deity===entry}">
+              ${forgeIllustration(entry,'deity')}
+              <strong>${forgeEmblem(entry,'deity')}${esc(entry.title)}${deity===entry?' ✓':''}</strong>
+              <span>${esc(cardExcerpt([title,domains!==title && domains].filter(Boolean).join(' · '),6) || 'Domain unavailable')}</span>
+              ${issue ? `<b>${esc(issue)}</b>` : ''}<span>${esc(cardExcerpt(summary,5) || 'Description unavailable')}</span>
+            </button>`;
+          }).join('') || '<p>No deities match your search.</p>'}
+        </div>` : ''}`}
+      ${deity ? renderPatronInfo(deity,item,d,selected) : ''}
+      ${renderSelectedClasses(d)}
+    </section>`;
   }
+
 
   function renderOriginBuilder(){
     const d = draft();
@@ -2302,6 +2425,7 @@
   }
 
   function renderMagicRuleControls(rules, d){
+    if(d.editCharacterId) return [];
     const selected = array(d.magicTypes).filter(name => String(name).toLowerCase() !== 'no magic');
     const options = selected.map(name => `<option value="${esc(name)}" ${slug(d.patronMagicType) === slug(name) ? 'selected' : ''}>${esc(name)}</option>`).join('');
     const mancerOptions = selected.map(name => `<option value="${esc(name)}" ${slug(d.mancerAdvantageMagicType) === slug(name) ? 'selected' : ''}>${esc(name)}</option>`).join('');
@@ -2515,19 +2639,13 @@
   }
 
   function renderClassTalentsReview(){
-    const classTitle = classNameFromDraft(draft());
-    const starting = startingTalentsForClass(classTitle);
-    const future = talentsForClass(classTitle).filter(item => !starting.includes(item));
-    return `
-      <section class="phase3-card">
-        <h2>Automatic Class Talents</h2>
-        <p>Players do not freely choose talents during creation. Starting talents are displayed from class progression metadata when available.</p>
-        <div class="phase3-two-col">
-          <div><h3>Starting Talents</h3>${talentMiniList(starting, 'Unlocked at start')}</div>
-          <div><h3>Future Talent Tree</h3>${talentMiniList(future, 'Locked future talent')}</div>
-        </div>
-      </section>
-    `;
+    const d = draft();
+    return `<article class="phase3-card">
+      <h2>Classes &amp; Divine Patrons</h2>
+      ${classRows(d).map(row => `<p>${row.role} · ${esc(row.title)}${row.patron ? ' · '+esc(row.patron) : ''}</p>`).join('')}
+      <p>${d.editCharacterId ? 'Existing classes, patrons, talents and spells are preserved.' :
+        'Level 0 · No starting talents or spells. Tier 1 talent purchases unlock at Level 1.'}</p>
+    </article>`;
   }
 
   function talentMiniList(list, label){
@@ -2562,7 +2680,10 @@
     const metadata = entry?.metadata || {};
     const rows = [
       ['Category', entryCategory(entry, '')],
-      ['Playable', isPlayableEntry(entry) ? 'Yes' : 'No'],
+      ['Playable',['class','race'].includes(entry.domain) ? (isPlayableEntry(entry) ? 'Yes' : 'No') : ''],
+      ['Pantheon',metadata.pantheon],['Domain',forgeText(metadata.divineDomain)],
+      ['Talent tier',metadata.talentTier],['Prerequisite',metadata.prerequisite],
+      ['Cost',forgeText([metadata.cost,metadata.manaCost,metadata.staminaCost,metadata.hpCost].filter(cost => cost !== 'None'))],
       ['Size', metadata.size || entry.filters?.size],
       ['Role', metadata.role || entry.filters?.role],
       ['Difficulty', metadata.difficulty || entry.filters?.difficulty],
@@ -2952,8 +3073,8 @@
       render();
       return;
     }
-    if(target.dataset.phase3PatronCategory !== undefined){
-      draft().patronCategory = target.value;
+    if(target.dataset.forgeClassCategory !== undefined){
+      draft().classCategory = target.value;
       persistForgeDraft();
       render();
       return;
@@ -3130,21 +3251,9 @@
       lockAffinityRoll(target.dataset.phase3AffinityKind, target.dataset.phase3AffinityLock);
       return;
     }
-    if(target.dataset.phase3PatronClass){
-      draft().activePatronClassSlug = target.dataset.phase3PatronClass;
-      persistForgeDraft();
-      render();
-      return;
-    }
-    if(target.dataset.phase3ClassPatronCard){
-      const d = draft();
-      const religious = religiousClassSelections(d);
-      const activeClass = religious.find(item => item.slug === d.activePatronClassSlug) || religious[0];
-      if(!activeClass) return;
-      d.classPatrons = d.classPatrons && typeof d.classPatrons === 'object' && !Array.isArray(d.classPatrons) ? d.classPatrons : {};
-      d.classPatrons[activeClass.slug] = target.dataset.phase3ClassPatronCard;
-      persistForgeDraft();
-      render();
+    if(['forgeCodex','forgeChange','forgeInspectClass','forgeTier','forgeJump','phase3PatronClass','forgePantheon',
+        'forgePantheonBack','phase3ClassPatronCard','forgeConfirm'].some(key => target.dataset[key] !== undefined)){
+      classAction(target.dataset);
       return;
     }
     if(target.dataset.forgeCharacterId){
@@ -3157,42 +3266,6 @@
       qsa('.forge-character-card').forEach(card => card.classList.toggle('selected', card.dataset.forgeCharacterId === target.dataset.forgeCharacterId));
       window.selected = target.dataset.forgeCharacterId;
       window.toast?.('Character selected. Double-click the card to open the dashboard.');
-      return;
-    }
-    if(target.dataset.phase3ForgeCategory){
-      const domain = target.dataset.phase3ForgeCategory;
-      draft().forgeCategories[domain] = decodePath(target.dataset.phase3ForgePath);
-      persistForgeDraft();
-      render();
-      return;
-    }
-    if(target.dataset.phase3ForgeBack){
-      const domain = target.dataset.phase3ForgeBack;
-      const d = draft();
-      d.forgeDrill[domain] = array(d.forgeDrill[domain]).slice(0, -1);
-      d.forgeCategories[domain] = array(d.forgeDrill[domain]);
-      persistForgeDraft();
-      render();
-      return;
-    }
-    if(target.dataset.phase3ForgeClear){
-      const domain = target.dataset.phase3ForgeClear;
-      const d = draft();
-      d.forgeCategories[domain] = [];
-      d.forgeDrill[domain] = [];
-      d.forgeSearch[domain] = '';
-      persistForgeDraft();
-      render();
-      return;
-    }
-    if(target.dataset.phase3ForgeCrumb){
-      const domain = target.dataset.phase3ForgeCrumb;
-      const path = decodePath(target.dataset.phase3ForgePath);
-      const d = draft();
-      d.forgeDrill[domain] = path;
-      d.forgeCategories[domain] = path;
-      persistForgeDraft();
-      render();
       return;
     }
     const magicCard = target.closest?.('[data-phase3-magic]');
@@ -3248,19 +3321,6 @@
       openCharacterDashboardFromForge(characterCard.dataset.forgeCharacterId);
       return;
     }
-    const category = event.target.closest('[data-phase3-forge-category][data-phase3-forge-path]');
-    if(category){
-      event.preventDefault();
-      event.stopPropagation();
-      const domain = category.dataset.phase3ForgeCategory;
-      const path = decodePath(category.dataset.phase3ForgePath);
-      const d = draft();
-      d.forgeDrill[domain] = path;
-      d.forgeCategories[domain] = path;
-      persistForgeDraft();
-      render();
-      return;
-    }
     const target = event.target.closest('[data-phase3-entry-domain][data-phase3-entry-slug]');
     if(!target) return;
     const entry = entryBySlug(target.dataset.phase3EntryDomain, target.dataset.phase3EntrySlug);
@@ -3283,6 +3343,19 @@
     }
     if(activeTab === 'Race' && delta > 0 && !forgeRaceFamilyReady(d)) return;
     if(delta > 0 && forgeRequirement(activeTab,d)) return;
+    // Element selection remains accessible within Class, and is required
+    // before the first affinity roll. It never teaches a spell.
+    if(delta > 0 && activeTab === 'Class' && religiousPatronIssues(d).length) return navigateForge('Patron');
+    if(delta > 0 && ['Class','Patron'].includes(activeTab)) return navigateForge('Appearance');
+    if(delta < 0 && activeTab === 'Appearance') return navigateForge(tabs.includes('Patron') ? 'Patron' : 'Class');
+    if(delta > 0 && activeTab === 'Skills' && magicSelectionIssues(d).length){
+      d.returnToAffinity = true;
+      return navigateForge('Magic');
+    }
+    if(activeTab === 'Magic' && d.returnToAffinity){
+      d.returnToAffinity = false;
+      return navigateForge(delta > 0 ? 'Affinity Rolls' : 'Skills');
+    }
     navigateForge(tabs[tabIndex(activeTab,d) + delta]);
   }
 
@@ -3387,6 +3460,23 @@
     render();
   }
 
+  // Preserve even absent keys on legacy sheets. Creating another spelling of
+  // an established class can change which talent trees the dashboard resolves.
+  function preserveEstablishedClasses(next,prior){
+    const fields = ['class','klass','classSlug','classSlugs','classMode','classInfo','classLimit','primaryClassSlug',
+      'secondaryClassSlugs','talentClass','talentClasses','classPatrons','religiousPatrons','classTalents',
+      'magicTypes','magicRules','mancerAffinity','patronMagicType'];
+    function restore(target,source,keys){
+      for(const key of keys){
+        if(Object.hasOwn(source,key)) target[key] = source[key];
+        else delete target[key];
+      }
+    }
+    restore(next,prior,fields);
+    restore(next.character,prior.character || {},fields);
+    restore(next.character.magic,prior.character?.magic || {},['types','patronLinkedType','classPatrons','patrons','rules','mancerAffinity']);
+  }
+
   async function saveCharacterFromDraft(){
     try {
       const required=['race','class','talent','religion','origin','spell','skill','item'];
@@ -3414,19 +3504,13 @@
       render();
       return;
     }
-    if(!d.classSlug || !entryBySlug('class',d.classSlug)){
+    const classIssue = classSelectionIssue(d);
+    if(classIssue){
       activeTab = 'Class';
       persistForgeDraft();
-      window.toast?.('Choose a class before saving.');
+      window.toast?.(classIssue);
       render();
-      return;
-    }
-    if(d.classMode === 'multi' && classSlugsFromDraft(d).length < MAX_CHARACTER_CLASSES){
-      activeTab = 'Class';
-      persistForgeDraft();
-      window.toast?.('Choose a secondary class or switch back to Single Class.');
-      render();
-      return;
+      return false;
     }
     const patronIssues = religiousPatronIssues(d);
     if(patronIssues.length){
@@ -3475,9 +3559,8 @@
     const originEntry = entryBySlug('origin', d.originSlug) || FALLBACK_BACKGROUNDS.find(bg => bg.slug === d.originSlug || bg.slug === d.backgroundSlug);
     const race = raceEntry?.title || raceNameFromDraft(d) || 'Unselected';
     const klass = classDisplayNameFromDraft(d) || classEntry?.title || classNameFromDraft(d) || 'Unselected';
-    const startingTalentNames = Array.from(new Set(classEntries.flatMap(entry => startingTalentsForClass(entry.title).map(talent => talent.title))));
-    const talentClassKey = classKeyFromEntry(classEntry, klass);
-    const talentClasses = classEntries.map(entry => classKeyFromEntry(entry, entry.title)).filter(Boolean).slice(0, MAX_CHARACTER_CLASSES);
+    const talentClassKey = classEntry?.slug || classKeyFromEntry(classEntry, klass);
+    const talentClasses = classSlugs.slice();
     const classInfo = Object.assign(classInfoFromEntry(classEntry, classEntry?.title || klass, talentClassKey), {
       lockedPrimary:true,
       maxClasses:MAX_CHARACTER_CLASSES,
@@ -3568,7 +3651,9 @@
         slug:classSlugs[0] || d.classSlug,
         title:klass,
         key:talentClassKey,
-        metadata:classEntry?.metadata || {},
+        // The decorated class also contains the full talent tree. Store
+        // just the authored class metadata, never the preview catalogue.
+        metadata:classEntry?.metadata?.metadata || {},
         info:classInfo,
         patrons:classPatrons
       },
@@ -3666,8 +3751,9 @@
       affinityRolls,
       magicAffinities:affinityRolls.magic,
       skillAffinities:affinityRolls.skills,
-      talents:Object.assign({}, existingCharacter?.talents || {}, Object.fromEntries(startingTalentNames.map(name => [name, existingCharacter?.talents?.[name] || { rank:1, source:'Character Forge' }]))),
-      classTalents:existingCharacter?.classTalents ?? startingTalentNames.slice(),
+      talents:existingCharacter?.talents ?? {},
+      classTalents:existingCharacter?.classTalents ?? [],
+      ...(!existingCharacter ? {forgeClassVersion:2} : {}),
       talentClass:talentClassKey,
       talentClasses,
       spells:array(existingCharacter?.spells),
@@ -3696,6 +3782,7 @@
     };
     window.AsteriaCharacterDashboards = window.AsteriaCharacterDashboards || {};
     window.AsteriaCharacterDashboards[id] = window.ensureCharacterDashboardLink?.(id) || dashboard;
+    if(existingCharacter) preserveEstablishedClasses(window.chars[id],existingCharacter);
     if(window.AsteriaTalents) window.chars[id]=window.AsteriaTalents.prepareForgeTalents(existingCharacter,window.chars[id],window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
     if(existingCharacter){
       // Rebuilding a starter pack or recalculating a talent must never replace owned state.
@@ -3904,62 +3991,130 @@
     render();
   }
 
-  function setForgeClassMode(mode){
-    const d = draft();
-    d.classMode = mode === 'multi' ? 'multi' : 'single';
-    if(d.classMode !== 'multi') d.extraClassSlugs = [];
-    enforceMagicRules(d);
+  function updateClassView(focus = ''){
+    forgeFocus = focus;
     persistForgeDraft();
     render();
   }
 
+  function editClassSlot(d,slot){
+    if(d.editCharacterId || (slot && !d.classSlug)) return;
+    d.classSlot = slot;
+    if(slot) d.classMode = 'multi';
+    d.forgeSearch.class = '';
+    d.classCategory = '';
+    if(activeTab !== 'Class') navigateForge('Class');
+    else updateClassView('[data-forge-class-category]');
+  }
+
+  function setForgeClassMode(mode){
+    const d = draft();
+    if(d.editCharacterId || !d.classSlug) return;
+    if(mode === 'multi') return editClassSlot(d,1);
+    d.classMode = 'single';
+    d.extraClassSlugs = [];
+    d.classSlot = 0;
+    d.previewClass = d.classSlug;
+    d.previewTier = 1;
+    enforceMagicRules(d);
+    if(activeTab === 'Patron' && !religiousClassSelections(d).length) return navigateForge('Class');
+    updateClassView('.forge-selected-classes');
+  }
+
   function chooseForgeClass(slugValue){
     const d = draft();
-    const picked = classSlugFromValue(slugValue);
-    if(d.editCharacterId && d.lockedClassSlug){
-      const locked = classSlugFromValue(d.lockedClassSlug);
-      if(picked === locked){
-        window.toast?.('Primary class is locked for this character.');
-        return;
-      }
-      if(d.classMode !== 'multi'){
-        window.toast?.('Choose Multi-Class to add a secondary class.');
-        return;
-      }
-      d.extraClassSlugs = array(d.extraClassSlugs).filter(value => classSlugFromValue(value) !== locked);
-      if(d.extraClassSlugs.includes(picked)){
-        d.extraClassSlugs = d.extraClassSlugs.filter(value => value !== picked);
-      }else{
-        d.extraClassSlugs = [picked].slice(0, MAX_CHARACTER_CLASSES - 1);
-      }
+    if(activeTab !== 'Class' || d.editCharacterId) return;
+    const entry = classEntryFromValue(slugValue);
+    if(!entry) return;
+    const picked = entry.slug;
+    const selected = classSlugsFromDraft(d);
+    const index = d.classMode === 'multi' && d.classSlot !== 0 && d.classSlug ? 1 : 0;
+    if(!selected.includes(picked)){
+      const previous = selected[index];
+      const priorPatron = d.classPatrons[previous];
+      if(index) d.extraClassSlugs = [picked];
+      else d.classSlug = picked;
+      d.lockedClassSlug = '';
       enforceMagicRules(d);
-      persistForgeDraft();
-      render();
-      return;
+      const item = religiousClassSelections(d).find(row => row.slug === picked);
+      if(priorPatron && item && validPatron(item,priorPatron,d)) d.classPatrons[picked] = priorPatron;
+      // A new combination starts at the first unconfirmed religious class.
+      d.activePatronClassSlug = '';
     }
-    if(d.classMode === 'multi' && d.classSlug){
-      const primary = classSlugFromValue(d.classSlug);
-      if(picked === primary){
-        window.toast?.('Primary class selected. Choose a different card for secondary class.');
-        return;
-      }
-      if(d.extraClassSlugs.includes(picked)){
-        d.extraClassSlugs = d.extraClassSlugs.filter(value => value !== picked);
-      }else{
-        d.extraClassSlugs = [picked].slice(0, MAX_CHARACTER_CLASSES - 1);
-      }
-      enforceMagicRules(d);
-      persistForgeDraft();
-      render();
-      return;
-    }
-    d.classSlug = picked;
-    d.lockedClassSlug = '';
-    d.extraClassSlugs = [];
-    enforceMagicRules(d);
-    persistForgeDraft();
-    render();
+    d.previewClass = picked;
+    d.previewTier = 1;
+    updateClassView();
   }
+
+  function patronAction(data,d){
+    if(data.phase3PatronClass){
+      if(!religiousClassSelections(d).some(row => row.slug === data.phase3PatronClass)) return;
+      d.activePatronClassSlug = data.phase3PatronClass;
+      d.forgeSearch.patron = '';
+      return navigateForge('Patron');
+    }
+    if(activeTab !== 'Patron' || d.editCharacterId) return;
+    const item = activePatronClass(d);
+    if(!item) return;
+    const choice = patronChoice(d,item);
+    const groups = patronGroups();
+    const group = groups.find(record => record.name === choice.category);
+    if(data.forgePantheonBack !== undefined){
+      d.patronChoices[item.slug] = {category:'',candidate:''};
+      d.forgeSearch.patron = '';
+      return updateClassView('.forge-stage-title');
+    }
+    if(data.forgePantheon){
+      const match = groups.find(record => record.name === data.forgePantheon);
+      if(!match?.deities.some(entry => !patronRestriction(item,entry,d,match))) return;
+      const confirmed = d.classPatrons[item.slug];
+      d.patronChoices[item.slug] = {category:match.name,candidate:match === group ? choice.candidate :
+        match.deities.some(entry => entry.slug === confirmed) ? confirmed : ''};
+      d.forgeSearch.patron = '';
+      return updateClassView('#forgeDeityHeading');
+    }
+    if(data.phase3ClassPatronCard){
+      const entry = group?.deities.find(record => record.slug === data.phase3ClassPatronCard);
+      if(!entry) return;
+      d.patronChoices[item.slug] = {...choice,candidate:entry.slug};
+      return updateClassView('.forge-divinity');
+    }
+    if(data.forgeConfirm !== item.slug || !validPatron(item,choice.candidate,d,groups) ||
+       !group?.deities.some(entry => entry.slug === choice.candidate)) return;
+    d.classPatrons[item.slug] = choice.candidate;
+    delete d.patronChoices[item.slug];
+    d.forgeSearch.patron = '';
+    const next = religiousClassSelections(d).find(row => !validPatron(row,d.classPatrons[row.slug],d,groups) ||
+      (d.patronChoices[row.slug]?.candidate && d.patronChoices[row.slug].candidate !== d.classPatrons[row.slug]));
+    if(next) d.activePatronClassSlug = next.slug;
+    updateClassView(next ? '.forge-stage-title' : '[data-phase3-forge-next]');
+  }
+
+  function classAction(data){
+    const d = draft();
+    if(data.forgeCodex){
+      const domain = activeTab === 'Class' ? ['class','talent'] : ['religion'];
+      const entry = domain.flatMap(name => name === 'class' ? forgeDatabaseEntries(name) : databaseEntries(name))
+        .find(record => record.id === data.forgeCodex && isPublicPlayerEntry(record));
+      if(entry){
+        forgeDetailEntry = entry;
+        render();
+      }
+    }else if(data.forgeChange !== undefined){
+      editClassSlot(d,Number(data.forgeChange) === 1 ? 1 : 0);
+    }else if(data.forgeInspectClass && classSlugsFromDraft(d).includes(data.forgeInspectClass)){
+      d.previewClass = data.forgeInspectClass;
+      d.previewTier = 1;
+      if(activeTab === 'Class') updateClassView('.forge-inspection');
+      else navigateForge('Class');
+    }else if(data.forgeTier && /^[1-5]$/.test(data.forgeTier)){
+      d.previewTier = Number(data.forgeTier);
+      updateClassView(`[data-forge-tier="${d.previewTier}"]`);
+    }else if(data.forgeJump){
+      updateClassView(data.forgeJump === 'classes' ? '.forge-selected-classes' : '.forge-inspection');
+    }else patronAction(data,d);
+  }
+
 
   function setCharacterCardColour(id, colour){
     if(!accountCharacterIds().includes(id)) { window.toast?.('Only the character owner can use Character Forge controls.'); return false; }
@@ -3982,11 +4137,7 @@
       return false;
     }
     const schema = character.character || {};
-    const primaryClassSlug = classSlugFromValue(character.primaryClassSlug || schema.class?.slug || character.classSlug || character.talentClass || character.klass);
-    const savedClassSlugs = array(character.classSlugs || schema.classSlugs || character.secondaryClassSlugs)
-      .map(classSlugFromValue)
-      .filter(Boolean);
-    const secondaryClassSlugs = savedClassSlugs.filter(value => value !== primaryClassSlug).slice(0, MAX_CHARACTER_CLASSES - 1);
+    const [primaryClassSlug = '',...secondaryClassSlugs] = establishedClasses(character);
     const skillSource = character.skills ?? character.selectedSkills ?? schema.skills ?? {};
     const skillKeys = Array.isArray(skillSource)
       ? skillSource.map(row => typeof row === 'string' ? row : row?.name || row?.title).filter(Boolean)
@@ -3995,7 +4146,7 @@
       ? schema.skills.map(row => typeof row === 'string' ? row : row?.name || row?.title).filter(Boolean)
       : [];
     const equipmentItems = array(schema.equipment?.items || character.inventory).map(item => item?.id || item?.slug || slug(item?.name || item?.title || item)).filter(Boolean);
-    const savedClassPatrons = classPatronMapFrom(character.classPatrons || character.religiousPatrons || schema.classPatrons || schema.religiousPatrons || schema.magic?.classPatrons || schema.magic?.patrons || schema.class?.patrons);
+    const savedClassPatrons = establishedPatrons(character);
     const resumed = restoreLocalDraft(id);
     const {race:raceSlug,base} = savedForgeStats(character);
     const awaitingRaceRules = window.AsteriaContent?.domainsReady?.(['race']) === false;
@@ -4026,6 +4177,11 @@
       family_tree:Object.assign(defaultState().drafts.characterCreator.family_tree, character.family_tree || schema.family_tree || {}),
       details:{ name:character.name || schema.name || '', age:character.age ?? schema.age ?? '', pronouns:character.pronouns || schema.pronouns || '' }
     });
+    // Never restore editable class aliases or draft deity choices over a saved sheet.
+    Object.assign(state.drafts.characterCreator,{
+      classSlug:primaryClassSlug,lockedClassSlug:primaryClassSlug,extraClassSlugs:secondaryClassSlugs,
+      classMode:secondaryClassSlugs.length ? 'multi' : 'single',classPatrons:savedClassPatrons,patronChoices:{}
+    });
     const editedRace = entryBySlug('race', state.drafts.characterCreator.raceSlug);
     if(!resumed) state.drafts.characterCreator.forgeRaceFamily = !awaitingRaceRules && editedRace ? forgeRaceFamily(editedRace) : null;
     activeSystem = 'characterCreator';
@@ -4033,7 +4189,7 @@
     activeTab = state.drafts.characterCreator.activeTab;
     render();
     window.scrollTo?.({ top:0, left:0, behavior:'auto' });
-    window.toast?.(`Editing ${character.name || 'character'}. Primary class is locked.`);
+    window.toast?.(`Editing ${character.name || 'character'}. Classes and patrons are locked.`);
     return true;
   }
 

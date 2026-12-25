@@ -3814,3 +3814,17 @@ test('Grandmaster affinity follows seven verified training advances on both char
     assert.equal(blocked.ok,false);
   }
 });
+
+test('both classes use character level and Tier 1 cannot be purchased until Level 1',async()=>{
+  const ref=db.doc('campaigns/c/characters/a');
+  await ref.update({klass:'Fighter / Spellblade',classSlugs:['fighter','spellblade'],level:0,tp:50,mp:[50,100],talents:{}});
+  const args=['c','a',{id:'spellblade:mana-well',expectedRank:0}];
+  const locked=await action('alice','purchaseTalentRank',args,'forge-tier-zero');
+  assert.equal(locked.ok,false);
+  assert.match(locked.error,/locked at this level/i);
+  assert.equal((await ref.get()).data().tp,50);
+  await ref.update({level:1});
+  const purchased=await action('alice','purchaseTalentRank',args,'forge-tier-one');
+  assert.equal(purchased.ok,true,purchased.error);
+  assert.equal((await ref.get()).data().talents['Mana Well'].rank,1);
+});
