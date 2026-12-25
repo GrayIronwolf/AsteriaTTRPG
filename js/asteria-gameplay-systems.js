@@ -281,7 +281,7 @@
             partner:'',
             children:''
           },
-          details:{ name:'', age:'', pronouns:'' }
+          details:{ name:'', nickname:'', age:'', gender:'', pronouns:'' }
         }
       },
       characters:{},
@@ -1097,48 +1097,18 @@
     return entries.length ? entries : fallback;
   }
 
-  function appearanceOptionsForRace(raceEntry){
-    const meta = raceEntry?.metadata || {};
-    const text = [raceEntry?.title, raceEntry?.category, array(raceEntry?.categoryPath).join(' '), array(raceEntry?.tags).join(' '), JSON.stringify(meta)].join(' ').toLowerCase();
-    const opts = {
-      height_range: meta.heightRange || meta.height_range || 'Average for race',
-      weight_range: meta.weightRange || meta.weight_range || 'Average for race',
-      body_types: array(meta.bodyTypes || meta.body_types || ['Lean','Balanced','Broad']),
-      skin_colours: array(meta.skinColours || meta.skin_colours || ['Pale','Tan','Brown','Ash','Umber']),
-      fur_colours: [],
-      scale_colours: [],
-      feather_colours: [],
-      hair_styles: array(meta.hairStyles || meta.hair_styles || ['Loose','Braided','Cropped','Shaved','Tied back']),
-      hair_colours: array(meta.hairColours || meta.hair_colours || ['Black','Brown','Silver','White','Auburn']),
-      eye_colours: array(meta.eyeColours || meta.eye_colours || ['Brown','Blue','Green','Gold','Grey']),
-      facial_features: array(meta.facialFeatures || meta.facial_features || ['Soft','Sharp','Scarred','Weathered']),
-      special_features:{
-        horns:false,
-        wings:false,
-        tail:false,
-        beak:false,
-        claws:false,
-        ears:true,
-        decay:false,
-        spectral:false
-      }
+  function appearanceOptionsForRace(entry){
+    const config=identity.options(entry,draft().details.gender);
+    const label=value=>value ? identity.rangeLabel(value) : '';
+    const {fields,palettes}=config;
+    return {
+      height_range:label(config.height),weight_range:label(config.weight),
+      body_types:fields.body_type?.values || [],hair_styles:fields.hair_style?.values || [],
+      facial_features:fields.facial_features?.values || [],
+      skin_colours:palettes.skin_colour || [],eye_colours:palettes.eye_colour || [],hair_colours:palettes.hair_colour || [],
+      fur_colours:palettes.fur_colour || [],feather_colours:palettes.feather_colour || [],scale_colours:palettes.scale_colour || [],
+      special_features:Object.fromEntries(Object.keys(fields).filter(key=>key.startsWith('feature_')).map(key=>[key.slice(8),true]))
     };
-    if(/beast|wolf|fox|canine|feline|bear|hyena/.test(text)){
-      opts.fur_colours = ['Black','Brown','Grey','White','Russet','Spotted'];
-      Object.assign(opts.special_features, { tail:true, claws:true, ears:true });
-    }
-    if(/bird|avian|kenku|owlin|aarakocra/.test(text)){
-      opts.feather_colours = ['Black','White','Brown','Grey','Iridescent','Gold-tipped'];
-      Object.assign(opts.special_features, { wings:true, beak:true, claws:true });
-    }
-    if(/reptile|dragon|scale|lizard|serpent/.test(text)){
-      opts.scale_colours = ['Emerald','Obsidian','Sand','Copper','Blue-black'];
-      Object.assign(opts.special_features, { tail:true, claws:true, horns:true });
-    }
-    if(/demon|devil|infernal/.test(text)) Object.assign(opts.special_features, { horns:true, tail:true, claws:true });
-    if(/undead|specter|wraith|ghoul|bone/.test(text)) Object.assign(opts.special_features, { decay:true, spectral:true });
-    if(/fae|sprite|fairy/.test(text)) Object.assign(opts.special_features, { ears:true, wings:true });
-    return opts;
   }
 
   function suggestedSkills(draft){
@@ -1342,6 +1312,7 @@
       if(creating){
         if(activeTab === 'Race' && !d.forgeRaceFamily && d.forgeSearch.race) filterForgeFamilies(root,d);
         restoreForgeView(root, previous);
+        if(activeTab==='Appearance') bindPortrait(root);
       }
       return;
     }
@@ -1385,9 +1356,9 @@
     if(tab === 'Class') return !classSelectionIssue(d);
     if(tab === 'Patron') return !religiousPatronIssues(d).length;
     if(tab === 'Magic') return !magicSelectionIssues(d).length;
-    if(tab === 'Skills') return d.skills.length === 4;
-    if(tab === 'Affinity Rolls') return !magicSelectionIssues(d).length && affinityRollsComplete(d);
-    if(tab === 'Appearance' && (d.details.name || Object.keys(d.appearance).length)) return true;
+    if(tab === 'Skills') return cosmeticEdit(d) || d.skills.length === 4;
+    if(tab === 'Affinity Rolls') return cosmeticEdit(d) || (!magicSelectionIssues(d).length && affinityRollsComplete(d));
+    if(tab === 'Appearance') return !identityIssue(d);
     if(tab === 'Origin' && (d.originSlug || Object.values(d.origin).some(Boolean))) return true;
     if(tab === 'Equipment' && (d.editCharacterId || d.equipmentPackSlug)) return true;
     return d.visited.includes(tab);
@@ -1395,6 +1366,7 @@
 
   function forgeRequirement(tab,d){
     if(tab === 'Race' && !forgeRaceFamilyReady(d)) return 'Choose a family and an individual race.';
+    if(tab === 'Appearance') return identityIssue(d);
     if(tab === 'Class') return classSelectionIssue(d);
     if(tab === 'Patron') return religiousPatronIssues(d)[0] || '';
     if(tab === 'Magic') return magicSelectionIssues(d)[0] || '';
@@ -1415,6 +1387,7 @@
     if(!forgeTabsForDraft(d).includes(tab) || (tab !== 'Race' && !forgeRaceFamilyReady(d))) return;
     if(!['Race','Class'].includes(tab) && classSelectionIssue(d)) return;
     if(!['Race','Class','Patron'].includes(tab) && religiousPatronIssues(d).length) return;
+    if(CREATOR_STEPS.indexOf(tab)>2 && identityIssue(d)) return;
     if(activeTab !== tab && !forgeRequirement(activeTab,d) && !d.visited.includes(activeTab)) d.visited.push(activeTab);
     if(tab !== 'Magic') d.returnToAffinity = false;
     d.activeTab = activeTab = tab;
@@ -1549,6 +1522,7 @@
       // The gallery can open an edit before full race rules have loaded.
       if(d.awaitingRaceRules && d.editCharacterId && window.chars?.[d.editCharacterId]){
         d.characteristics = savedForgeStats(window.chars[d.editCharacterId]).base;
+        d.captureBuild=true;
         delete d.awaitingRaceRules;
       }
       // An empty family is deliberate while browsing back from a selected race.
@@ -1565,13 +1539,18 @@
     d.appearance = d.appearance || {};
     d.origin = Object.assign(defaultState().drafts.characterCreator.origin, d.origin || {});
     d.family_tree = Object.assign(defaultState().drafts.characterCreator.family_tree, d.family_tree || {});
-    d.details = Object.assign({ name:'', age:'', pronouns:'' }, d.details || {});
+    d.details = Object.assign({ name:'', nickname:'', age:'', gender:'', pronouns:'' }, d.details || {});
+    d.details.name=String(d.details.name ?? '');
     const religious = religiousClassSelections(d);
     const religiousSlugs = new Set(religious.map(item => item.slug));
     if(!religiousSlugs.has(d.activePatronClassSlug)) d.activePatronClassSlug = religious[0]?.slug || '';
     const visibleTabs = forgeTabsForDraft(d);
     if(!visibleTabs.includes(d.activeTab)) d.activeTab = visibleTabs[Math.max(0, Math.min(visibleTabs.length - 1, Number(d.step || 0)))] || visibleTabs[0];
     d.step = tabIndex(d.activeTab, d);
+    if(d.captureBuild){
+      d.editBuild=buildFingerprint(d);
+      delete d.captureBuild;
+    }
     return d;
   }
 
@@ -1581,23 +1560,35 @@
       character?.portrait,
       character?.image,
       character?.avatar,
+      character?.characterImage,
+      character?.appearance?.image,
       character?.appearance?.portrait,
       schema?.appearance?.portrait,
       schema?.image,
       schema?.race?.metadata?.imagePath,
       schema?.race?.metadata?.image
     ].filter(Boolean);
-    return candidates[0] || '';
+    for(const value of candidates){
+      const url=typeof value==='string' ? value : value.url || value.src || value.downloadURL;
+      if(url) return url;
+    }
+    return '';
   }
 
   function characterCampaignName(character){
-    return character?.campaign || character?.character?.campaign?.name || activeCampaign()?.name || 'Unassigned Campaign';
+    const saved=character?.campaign?.name || (typeof character?.campaign==='string' && character.campaign) || character?.campaignName || character?.character?.campaign?.name;
+    const linked=[character?.campaignId,character?.sharedCampaignId,...array(character?.linkedCampaignIds)].filter(Boolean);
+    return saved || (window.campaigns || []).find(c=>linked.includes(c.id))?.name || 'Unassigned Campaign';
   }
 
   function renderCharacterForgeCard(id){
     const character = window.chars?.[id];
     if(!character) return '';
     const dashboard = window.ensureCharacterDashboardLink?.(id) || character.dashboard || {};
+    return renderCharacterCard(character,id,dashboard);
+  }
+
+  function renderCharacterCard(character,id,dashboard){
     const image = characterImage(character);
     const title = character.name || 'Unnamed Character';
     const colour = safeCardColour(character.cardColour || character.cardColor || character.character?.cardColour);
@@ -1605,20 +1596,20 @@
     const classes = array(character.classSlugs || character.talentClasses || [character.talentClass]).filter(Boolean);
     const classLabel = character.klass || classes.join(' / ') || 'Unselected Class';
     const level = Number(character.level ?? character.character?.level ?? character.characterLevel ?? 1);
-    const displayLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
+    const displayLevel = Number.isFinite(level) ? Math.max(0, Math.floor(level)) : 1;
     return `
-      <article class="forge-character-card" tabindex="0" role="group" aria-label="${esc(title)} character. Double-click or press Enter to open." style="--character-card-colour:${esc(colour)}" data-forge-character-id="${esc(id)}" data-dashboard-id="${esc(dashboard.id || '')}">
+      <article class="forge-character-card" style="--character-card-colour:${esc(colour)}" ${id ? `tabindex="0" role="group" aria-label="${esc(title)} character. Double-click or press Enter to open." data-forge-character-id="${esc(id)}" data-dashboard-id="${esc(dashboard.id || '')}"` : 'aria-label="Character card preview"'}>
         <div class="forge-character-image">
-          ${image ? `<img src="${esc(image)}" alt="${esc(title)} portrait" loading="lazy" decoding="async">` : `<span>${esc(character.initial || title.charAt(0).toUpperCase() || '?')}</span>`}
+          ${image ? `<img data-forge-framed src="${esc(image)}" style="${identity?.cropStyle(character.appearance?.portraitCrop || character.character?.appearance?.portraitCrop) || ''}" alt="${esc(title)} portrait" loading="lazy" decoding="async">` : `<span>${esc(character.initial || title.charAt(0).toUpperCase() || '?')}</span>`}
         </div>
-        <details class="forge-card-menu">
+        ${id ? `<details class="forge-card-menu">
           <summary class="forge-card-colour-settings" aria-label="${esc(title)} card settings" title="Card settings"><span></span><span></span><span></span></summary>
           <div class="forge-card-menu-options">
             <button type="button" data-forge-edit-character="${esc(id)}">Edit</button>
             <button type="button" data-forge-card-colour-settings="${esc(id)}">Border colour</button>
             <button type="button" data-forge-delete-character="${esc(id)}">Delete</button>
           </div>
-        </details>
+        </details>` : ''}
         <div class="forge-character-card-body">
           <div class="forge-character-level" aria-label="Level ${displayLevel}"><span>${displayLevel}</span></div>
           <div class="forge-character-details">
@@ -1890,8 +1881,8 @@
   }
 
   function forgePortrait(d,race,existing){
-    const custom = existing?.portrait || existing?.image || existing?.avatar || existing?.character?.image;
-    return d.appearance?.portrait || custom || entryImage(race,'race');
+    if(d.appearance?.portraitSource==='race') return d.appearance.portrait || entryImage(race,'race');
+    return d.appearance?.portrait || characterImage(existing) || entryImage(race,'race');
   }
 
   function forgeWealth(value){
@@ -1924,6 +1915,7 @@
     const wealth = d.startingWealth ?? existing?.startingWealth ?? existing?.character?.startingWealth ?? origin?.metadata?.startingWealth ?? origin?.metadata?.starting_wealth;
     const rows = [
       ['Level',existing?.level ?? existing?.character?.level ?? 0],
+      ...(d.details.nickname ? [['Title',d.details.nickname]] : []),
       ['Racial family',d.forgeRaceFamily || (race && forgeRaceFamily(race)) || 'Unselected'],
       ['Race',race?.title || 'Unselected'],
       ...(d.classSlug ? classRows(d).flatMap(row => [
@@ -1934,7 +1926,7 @@
       ['Languages',forgeLanguages(d,race,existing).join(', ') || (race ? 'Unavailable' : '—')],
       ['Starting skills',d.skills.join(', ') || 'None selected']
     ];
-    return `<div class="forge-live-portrait">${portrait ? `<img src="${esc(portrait)}" alt="Character portrait">` : ''}
+    return `<div class="forge-live-portrait">${portraitMarkup(portrait,d.appearance.portraitCrop)}
         <h3 class="forge-live-name">${esc(d.details.name || 'Unnamed Character')}</h3>
       </div>
       <dl class="forge-live-summary">${rows.map(([label,value,entry]) => `<div><dt>${esc(label)}</dt><dd>${entry ? forgeEmblem(entry) : ''}${esc(value)}</dd></div>`).join('')}</dl>
@@ -1944,12 +1936,262 @@
       <div class="forge-live-resources">${[['HP','constitution','hp','♥'],['SP','endurance','sp','ϟ'],['MP','wisdom','mp','♦']].map(([label,key,resource,icon]) => {
         const [current,max] = forgeResource(stats[key],existing,resource,key);
         return `<div class="forge-resource-${resource}"><b><i aria-hidden="true">${icon}</i> ${label}</b><span class="forge-resource-track"><i style="width:${race && max > 0 ? Math.max(0,Math.min(100,current/max*100)) : 0}%"></i></span><span>${race ? esc(current+' / '+max) : '— / —'}</span></div>`;
-      }).join('')}</div>`;
+      }).join('')}</div>
+      ${activeTab==='Appearance' ? `<p class="identity-live" aria-label="Identity and appearance">${esc([d.details.age && 'Age '+d.details.age,d.details.gender,d.details.pronouns,identity.description(d.appearance)].filter(Boolean).join(' · '))}</p>` : ''}`;
   }
+
+  const identity = window.AsteriaForgeIdentity;
+  const uploads = new WeakMap();
+  // Established sheets can have legacy skill counts and missing affinity
+  // records. Identity edits preserve the original sheet without re-forging it.
+  function buildFingerprint(d){
+    return JSON.stringify([d.raceSlug,d.characteristics,d.skills,d.magicTypes,d.originSlug,
+      d.origin,d.family_tree,d.equipmentPackSlug,d.equipment,d.cardColour,
+      Object.entries(d.affinityRolls?.magic || {}).map(([key,record])=>[key,record.value,record.locked])]);
+  }
+
+  function cosmeticEdit(d){
+    return Boolean(d.editCharacterId && d.editBuild && d.editBuild===buildFingerprint(d));
+  }
+
+  function identityIssue(d){
+    if(!String(d.details.name ?? '').trim()) return 'Enter a character name.';
+    if(uploads.get(d)?.busy) return 'Wait for the portrait upload to finish.';
+    for(const key of ['height','weight']){
+      const v=d.appearance[key];
+      if(v!=='' && v!=null && Number.isFinite(Number(v)) && Number(v)<=0) return 'Height and weight must be positive or empty.';
+    }
+    return '';
+  }
+
+  function portraitMarkup(url,style,alt='Character portrait'){
+    return url ? `<img data-forge-framed src="${esc(url)}" style="${identity?.cropStyle(style) || ''}" alt="${esc(alt)}">` : '';
+  }
+
+  function draftCard(d,race,portrait){
+    const saved=window.chars?.[d.editCharacterId];
+    const character={
+      name:d.details.name.trim() || 'Unnamed Character',race:race?.title,klass:classDisplayNameFromDraft(d),
+      level:saved?.level ?? saved?.character?.level ?? saved?.characterLevel ?? 0,
+      campaign:saved ? characterCampaignName(saved) : 'Unassigned Campaign',
+      portrait,cardColour:d.cardColour,appearance:d.appearance
+    };
+    return renderCharacterCard(character,'',null);
+  }
+
+  function identityStage(d){
+    const race=entryBySlug('race',d.raceSlug);
+    const portrait=forgePortrait(d,race,window.chars?.[d.editCharacterId]);
+    return identity.render(d,race,{esc,portrait,card:draftCard(d,race,portrait),...uploads.get(d)});
+  }
+
+  function refreshIdentity(root,d){
+    const preview=root.querySelector('[data-forge-live-preview]');
+    if(preview) preview.innerHTML=renderForgeLivePreview(d);
+    const card=root.querySelector('[data-identity-card]');
+    if(card){
+      const race=entryBySlug('race',d.raceSlug);
+      card.innerHTML=draftCard(d,race,forgePortrait(d,race,window.chars?.[d.editCharacterId]));
+    }
+    const issue=identityIssue(d);
+    const required=forgeRequirement(activeTab,d);
+    const button=root.querySelector('[data-phase3-forge-next],[data-phase3-save-character]');
+    if(button) button.disabled=Boolean(required || forgeSaving);
+    const field=root.querySelector('[data-phase3-detail=name]');
+    if(field) field.setAttribute('aria-invalid',String(!d.details.name.trim()));
+    const note=root.querySelector('.forge-note');
+    if(note) note.textContent=required || (activeTab==='Review'?'Ready to save.':'Appearance is cosmetic. You can update it in My Characters.');
+    const steps=qsa('[data-phase3-step]',root);
+    for(const step of steps){
+      const stage=CREATOR_STEPS[Number(step.dataset.phase3Step)];
+      if(stage==='Appearance'){
+        step.classList.toggle('done',!issue);
+        const check=step.querySelector('.forge-step-check');
+        if(issue) check?.remove();
+        else if(!check) step.insertAdjacentHTML('beforeend','<span class="forge-step-check" aria-label="Complete">✓</span>');
+      }
+      if(CREATOR_STEPS.indexOf(stage)>2) step.disabled=Boolean(issue);
+    }
+  }
+
+  function setFrame(d,value,root){
+    identity.frame(d.appearance,value);
+    const style=identity.cropStyle(d.appearance.portraitCrop);
+    qsa('[data-forge-framed]',root).forEach(image=>image.style.cssText=style);
+    qsa('[data-forge-frame]',root).forEach(control=>{
+      control.value=d.appearance.portraitCrop[control.dataset.forgeFrame];
+      control.nextElementSibling.textContent=control.value+'%';
+    });
+  }
+
+  function bindPortrait(root){
+    const area=root.querySelector('.identity-frame');
+    if(!area) return;
+    const d=state.drafts.characterCreator;
+    const file=root.querySelector('[data-forge-file]');
+    file.addEventListener('change',()=>{
+      const selected=file.files?.[0];
+      file.value='';
+      if(selected) uploadPortrait(d,selected);
+    });
+    const progress=root.querySelector('[data-forge-upload-progress]');
+    if(uploads.get(d)?.percent!=null) progress.value=uploads.get(d).percent;
+    const img=area.querySelector('img');
+    if(!img) return;
+    const reportError=()=>{
+      const status=root.querySelector('[data-forge-upload-message]');
+      if(status) status.textContent='Portrait unavailable. Check the connection or choose another image.';
+    };
+    img.addEventListener('error',reportError,{once:true});
+    if(img.complete && !img.naturalWidth) reportError();
+    let start=null;
+    area.addEventListener('pointerdown',event=>{
+      if(event.button!==0 || start) return;
+      area.setPointerCapture(event.pointerId);
+      start={pointer:event.pointerId,x:event.clientX,y:event.clientY,value:identity.crop(d.appearance.portraitCrop)};
+    });
+    area.addEventListener('pointermove',event=>{
+      if(!start || start.pointer!==event.pointerId) return;
+      const {width,height}=area.getBoundingClientRect();
+      const zoom=start.value.zoom/100;
+      const scale=Math.max(width/img.naturalWidth,height/img.naturalHeight);
+      const dx=Math.max(1,img.naturalWidth*scale*zoom-width);
+      const dy=Math.max(1,img.naturalHeight*scale*zoom-height);
+      setFrame(d,{...start.value,x:dx<=1?start.value.x:start.value.x+(start.x-event.clientX)*100/dx,
+        y:dy<=1?start.value.y:start.value.y+(start.y-event.clientY)*100/dy},root);
+    });
+    area.addEventListener('lostpointercapture',()=>{start=null;persistForgeDraft();});
+  }
+
+  async function uploadPortrait(d,file){
+    const firebase=window.AsteriaFirebase;
+    const uid=forgeOwner();
+    if(uploads.get(d)?.busy) return;
+    const stateForUpload={busy:true,message:'Preparing portrait…'};
+    uploads.set(d,stateForUpload);
+    const current=()=>d===state.drafts.characterCreator && uid===forgeOwner() && draftOwner===uid;
+    const visible=()=>current() && activeSystem==='characterCreator' && forgeMode==='create' && activeTab==='Appearance';
+    if(visible()) render();
+    try{
+      if(!firebase?.isReady?.() || !firebase.uploadForgePortrait) throw Error('Sign in and reconnect before uploading a portrait.');
+      const image=await identity.prepare(file);
+      if(!current()) return;
+      const url=await firebase.uploadForgePortrait(d.editCharacterId,image,percent=>{
+        stateForUpload.percent=percent;
+        stateForUpload.message=percent===100?'Loading new portrait…':`Uploading portrait · ${percent}%`;
+        if(!visible()) return;
+        const root=byId('phase3GameplayShell');
+        const progress=root?.querySelector('[data-forge-upload-progress]');
+        if(progress) progress.value=percent;
+        const message=root?.querySelector('[data-forge-upload-message]');
+        if(message) message.textContent=stateForUpload.message;
+      });
+      if(!current()) return;
+      const check=new Image();
+      check.src=url;
+      try{ await check.decode(); }catch{ throw Error('The uploaded portrait could not be displayed. Try again.'); }
+      if(!current()) return;
+      identity.setPortrait(d.appearance,url,'upload');
+      stateForUpload.message=persistForgeDraft() ? 'Portrait uploaded. The selection is saved in this device draft.' : 'Portrait uploaded. This draft could not be saved on this device.';
+    }catch(error){
+      stateForUpload.message=(error.message || 'Upload failed.')+' Your previous portrait is unchanged.';
+    }finally{
+      stateForUpload.busy=false;
+      if(visible()){
+        forgeFocus='[data-forge-upload]';
+        render();
+      }else if(current() && activeSystem==='characterCreator' && forgeMode==='create') render();
+    }
+  }
+
+  function updateAppearance(target,root,d){
+    const data=target.dataset;
+    if(data.forgeFile!==undefined) return true; // handled by change, after file selection
+    if(data.forgeFrame){
+      setFrame(d,{...identity.crop(d.appearance.portraitCrop),[data.forgeFrame]:target.value},root);
+      persistForgeDraft();
+      return true;
+    }
+    const key=data.identitySelect || data.identityCustom;
+    if(key){
+      let value=target.value;
+      if(data.identitySelect){
+        const input=target.nextElementSibling;
+        const custom=value==='@custom';
+        input.hidden=!custom;
+        if(custom){
+          value=input.value;
+          input.focus();
+        }
+        const detail=target.parentElement.querySelector('small');
+        if(detail) detail.remove();
+        if(!custom && value.length>25) target.parentElement.insertAdjacentHTML('beforeend',`<small>${esc(value)}</small>`);
+      }
+      d[data.scope][key]=value;
+      if(key==='gender'){
+        const config=identity.options(entryBySlug('race',d.raceSlug),value);
+        for(const range of qsa('[data-forge-range]',root)) range.textContent=identity.rangeLabel(config[range.dataset.forgeRange]);
+      }
+    }else if(data.forgeColour){
+      d.appearance[data.forgeColour]=target.value;
+      const group=target.closest('.identity-palette');
+      group.querySelectorAll('[aria-pressed]').forEach(button=>button.setAttribute('aria-pressed','false'));
+      target.parentElement.style.setProperty('--paint',target.value);
+      target.parentElement.firstChild.textContent='✓';
+      group.querySelector('small').textContent=target.value;
+    }else if(['height','weight'].includes(data.phase3Appearance)){
+      const output=root.querySelector(`[data-forge-imperial="${data.phase3Appearance}"]`);
+      if(output) output.textContent=identity.imperial(data.phase3Appearance,target.value);
+      return false;
+    }else return false;
+    persistForgeDraft();
+    refreshIdentity(root,d);
+    return true;
+  }
+
+  function appearanceAction(target){
+    const data=target.dataset;
+    const root=byId('phase3GameplayShell');
+    const d=state.drafts.characterCreator;
+    if(data.forgeUpload!==undefined){
+      root.querySelector('[data-forge-file]').click();
+      return true;
+    }
+    if(data.forgeResetFrame!==undefined){
+      setFrame(d,null,root);
+      persistForgeDraft();
+      return true;
+    }
+    if(data.forgeSwatch){
+      const key=data.forgeSwatch;
+      d.appearance[key]=data.value;
+      const group=target.closest('.identity-palette');
+      group.querySelectorAll('[aria-pressed]').forEach(button=>button.setAttribute('aria-pressed',String(button===target)));
+      const picker=group.querySelector('.identity-picker');
+      picker.firstChild.textContent='+';
+      picker.style.setProperty('--paint','transparent');
+      group.querySelector('small').textContent=data.value;
+      persistForgeDraft();
+      refreshIdentity(root,d);
+      return true;
+    }
+    if(data.forgeArt!==undefined){
+      const src=identity.artwork(entryBySlug('race',d.raceSlug))[Number(data.forgeArt)];
+      if(src && !uploads.get(d)?.busy){
+        identity.setPortrait(d.appearance,src,'race');
+        uploads.delete(d);
+        persistForgeDraft();
+        render();
+      }
+      return true;
+    }
+    return false;
+  }
+
 
   function renderIdentityFields(d){
     return `<div class="phase3-form-grid forge-identity">
-      <label>Name<input data-phase3-detail="name" value="${esc(d.details.name)}" placeholder="Character name"></label>
+      <label>Name<input required maxlength="80" data-phase3-detail="name" value="${esc(d.details.name)}" placeholder="Character name"></label>
       <label>Age<input data-phase3-detail="age" value="${esc(d.details.age)}" placeholder="Age"></label>
       <label>Pronouns<input data-phase3-detail="pronouns" value="${esc(d.details.pronouns)}" placeholder="Optional"></label>
     </div>`;
@@ -1989,7 +2231,7 @@
       Class:'Choose a primary class and an optional second class. Both become permanent when forged.',
       Patron:'Select a pantheon and confirm a deity for each religious class.',
       Magic:'Choose the elements available to your classes.',
-      Appearance:'Name your character and customise their appearance.',
+      Appearance:'Define who your character is and how they appear in the world of Asteria.',
       Origin:'Choose a background and record your character’s story.',
       Characteristics:'Enter your rolls to preview racial modifiers and resources.',
       Skills:'Choose your starting skills from the Compendium.',
@@ -2009,7 +2251,7 @@
             <nav class="phase3-stepper forge-creation-stepper" aria-label="Creation stages">
               ${CREATOR_STEPS.map((step,index) => {
                 const done = step !== 'Review' && tabs.filter(key => forgeStage(key) === step && key !== 'Magic').every(key => forgeTabComplete(key,d));
-                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${(index && !canLeaveRace) || (index>1 && !canLeaveClass) ? 'disabled' : ''}>
+                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${(index && !canLeaveRace) || (index>1 && !canLeaveClass) || (index>2 && identityIssue(d)) ? 'disabled' : ''}>
                   <b>${index+1}</b><span>${esc(FORGE_STAGES[step])}</span>${done ? '<span class="forge-step-check" aria-label="Complete">✓</span>' : ''}
                 </button></div>`;
               }).join('')}
@@ -2062,7 +2304,7 @@
     if(tab === 'Languages') return renderForgeLanguages(d);
     if(tab === 'Class') return renderClassSelection(d);
     if(tab === 'Patron') return renderPatronSelection();
-    if(tab === 'Appearance') return renderIdentityFields(d) + renderAppearanceBuilder(d.raceSlug, true);
+    if(tab === 'Appearance') return identityStage(d);
     if(tab === 'Origin') return renderOriginBuilder();
     if(tab === 'Characteristics') return renderCharacteristics();
     if(tab === 'Magic') return renderMagicSelection();
@@ -2714,13 +2956,14 @@
         <article class="phase3-card span-2">
           <h2>Review Character</h2>
           ${renderIdentityFields(d)}
-          <div class="phase3-review-portrait">${portrait ? `<img src="${esc(portrait)}" alt="${esc(race)}">` : `<span>${esc((d.details.name || race || 'A').charAt(0).toUpperCase())}</span>`}</div>
+          <div class="phase3-review-portrait">${portrait ? `${portraitMarkup(portrait,d.appearance.portraitCrop,race)}` : `<span>${esc((d.details.name || race || 'A').charAt(0).toUpperCase())}</span>`}</div>
           <dl class="phase3-review-list">
-            <div><dt>Name</dt><dd>${esc(d.details.name || 'Unnamed Character')}</dd></div>
+            <div><dt>Name</dt><dd>${esc([d.details.name,d.details.nickname].filter(Boolean).join(' · '))}</dd></div>
+            ${d.details.gender ? `<div><dt>Gender</dt><dd>${esc(d.details.gender)}</dd></div>` : ''}
             <div><dt>Race</dt><dd>${esc(race)}</dd></div>
             <div><dt>Class</dt><dd>${esc(klass)}</dd></div>
             <div><dt>Origin</dt><dd>${esc(originEntry?.title || 'Unselected')}</dd></div>
-            <div><dt>Appearance</dt><dd>${esc([d.appearance.body_type, d.appearance.hair_style, d.appearance.eye_colour].filter(Boolean).join(', ') || 'Not customised')}</dd></div>
+            <div><dt>Appearance</dt><dd>${esc(identity.description(d.appearance) || 'Not customised')}</dd></div>
             <div><dt>Magic</dt><dd>${esc(d.magicTypes.join(', ') || 'Unselected')}</dd></div>
             <div><dt>Magic Rules</dt><dd>${esc(`${d.classMode === 'multi' ? 'Multi-Class' : 'Single Class'} / ${magicRules.slots} slot${magicRules.slots === 1 ? '' : 's'}${d.patronMagicType ? ` / Patron: ${d.patronMagicType}` : ''}${d.mancerAdvantageMagicType ? ` / Mancer Advantage: ${d.mancerAdvantageMagicType}` : ''}`)}</dd></div>
             ${classPatrons.length ? `<div><dt>Religious Patrons</dt><dd>${esc(patronSummary.join(', '))}</dd></div>` : ''}
@@ -3054,6 +3297,7 @@
 
   function handleInput(event){
     const target = event.target;
+    if(activeSystem==='characterCreator' && activeTab==='Appearance' && updateAppearance(target,byId('phase3GameplayShell'),state.drafts.characterCreator)) return;
     if(target.dataset.forgeFind !== undefined){
       const d = state.drafts.characterCreator;
       d.forgeSearch.race = target.value;
@@ -3134,6 +3378,7 @@
     const preview = byId('phase3GameplayShell')?.querySelector('[data-forge-live-preview]');
     if(preview && activeSystem === 'characterCreator' && forgeMode !== 'hub'){
       const d = state.drafts.characterCreator;
+      if(activeTab==='Appearance' || activeTab==='Review') return refreshIdentity(byId('phase3GameplayShell'),d);
       preview.innerHTML = renderForgeLivePreview(d);
       const next = byId('phase3GameplayShell').querySelector('[data-phase3-forge-next]');
       if(next) next.disabled = Boolean(forgeRequirement(activeTab,d));
@@ -3179,6 +3424,7 @@
 
     const target = event.target.closest('button,article,label');
     if(!target) return;
+    if(activeSystem==='characterCreator' && activeTab==='Appearance' && appearanceAction(target)) return;
     if(target.dataset.forgeDeleteCharacter){
       deleteForgedCharacter(target.dataset.forgeDeleteCharacter);
       return;
@@ -3277,6 +3523,14 @@
       const d = draft();
       const race = entryBySlug('race',target.dataset.phase3Race);
       if(!race || activeTab !== 'Race' || forgeFamilyKey(forgeRaceFamily(race)) !== forgeFamilyKey(d.forgeRaceFamily)) return;
+      const previous=entryBySlug('race',d.appearanceRace || d.raceSlug);
+      const priorPortrait=characterImage(window.chars?.[d.editCharacterId]);
+      const oldArt=d.appearance.portraitSource==='race' ||
+        (!d.appearance.portrait && identity.artwork(previous).includes(priorPortrait));
+      identity.reconcile(d,race,previous);
+      if(oldArt && previous?.slug!==race.slug && !d.appearance.portrait){
+        identity.setPortrait(d.appearance,identity.artwork(race)[0] || '','race');
+      }
       d.raceSlug = race.slug;
       persistForgeDraft();
       render();
@@ -3301,7 +3555,12 @@
       });
     }
     if(target.dataset.phase3RandomAppearance !== undefined) randomiseAppearance();
-    if(target.dataset.phase3ResetAppearance !== undefined){ draft().appearance = {}; persistForgeDraft(); render(); }
+    if(target.dataset.phase3ResetAppearance !== undefined){
+      const a=draft().appearance;
+      draft().appearance=Object.fromEntries(Object.entries(a).filter(([key])=>key.startsWith('portrait')));
+      persistForgeDraft();
+      render();
+    }
     if(target.dataset.phase3AddCreature) addCreatureToEncounter(target.dataset.phase3AddCreature);
     if(target.dataset.phase3RemoveCreature !== undefined) removeCreatureFromEncounter(Number(target.dataset.phase3RemoveCreature));
     if(target.dataset.phase3RecalcEncounter !== undefined){ recalcEncounter(); render(); }
@@ -3439,23 +3698,8 @@
   }
 
   function randomiseAppearance(){
-    const race = entryBySlug('race', draft().raceSlug) || firstEntry('race');
-    const opts = appearanceOptionsForRace(race);
-    function pick(list){ const arr = array(list); return arr[Math.floor(Math.random() * arr.length)] || ''; }
-    draft().appearance = {
-      height:opts.height_range,
-      weight:opts.weight_range,
-      body_type:pick(opts.body_types),
-      skin_colour:pick(opts.skin_colours),
-      fur_colour:pick(opts.fur_colours),
-      scale_colour:pick(opts.scale_colours),
-      feather_colour:pick(opts.feather_colours),
-      hair_style:pick(opts.hair_styles),
-      hair_colour:pick(opts.hair_colours),
-      eye_colour:pick(opts.eye_colours),
-      facial_features:pick(opts.facial_features),
-      special_features:Object.fromEntries(Object.entries(opts.special_features).filter(([, enabled]) => enabled))
-    };
+    const d=draft();
+    identity.randomise(d,entryBySlug('race',d.raceSlug));
     persistForgeDraft();
     render();
   }
@@ -3520,6 +3764,13 @@
       render();
       return;
     }
+    const identityError=identityIssue(d);
+    if(identityError){
+      activeTab=d.activeTab='Appearance';
+      window.toast?.(identityError);
+      render();
+      return false;
+    }
     const magicIssues = magicSelectionIssues(d);
     if(magicIssues.length){
       activeTab = 'Magic';
@@ -3528,14 +3779,15 @@
       render();
       return;
     }
-    if(d.skills.length !== 4){
+    const identityOnly=cosmeticEdit(d);
+    if(!identityOnly && d.skills.length !== 4){
       activeTab = 'Skills';
       persistForgeDraft();
       window.toast?.('Choose exactly 4 starting skills before saving.');
       render();
       return;
     }
-    if(!affinityRollsComplete(d)){
+    if(!identityOnly && !affinityRollsComplete(d)){
       activeTab = 'Affinity Rolls';
       persistForgeDraft();
       window.toast?.('Enter and lock affinity rolls for selected magic elements before saving.');
@@ -3543,7 +3795,7 @@
       return;
     }
     const originalSlot = draftKey(d.editCharacterId);
-    const name = String(d.details.name || '').trim() || 'New Character';
+    const name = String(d.details.name || '').trim();
     const editingId = d.editCharacterId && window.chars?.[d.editCharacterId] ? d.editCharacterId : '';
     if(d.editCharacterId && !accountCharacterIds().includes(d.editCharacterId)) { window.toast?.('Only the character owner can edit this character.'); return false; }
     const existingCharacter = editingId ? window.chars[editingId] : null;
@@ -3628,8 +3880,22 @@
       if(piece){item.equipped=true;item.equippedSlot=piece.location;item.slot=piece.location;}
     });
     const previous = existingCharacter?.character || {};
+    const identityFields={nickname:d.details.nickname || '',gender:d.details.gender || '',age:d.details.age ?? '',pronouns:d.details.pronouns || ''};
+    const art=d.appearance;
+    const portrait=forgePortrait(d,raceEntry,existingCharacter);
+    if(art.portrait && /^(?:data|blob):/i.test(art.portrait) && art.portrait!==characterImage(existingCharacter)){
+      window.toast?.('Upload your portrait before saving.');
+      return false;
+    }
+    if((portrait || art.portraitSource==='race') && !/^(?:data|blob):/i.test(portrait) &&
+      (art.portraitSource || !existingCharacter || art.portraitCrop)){
+      identityFields.image=portrait;
+      identityFields.portrait=portrait;
+    }
+    if(art.portraitCrop) identityFields.portraitPosition=identity.crop(art.portraitCrop).x+'% '+identity.crop(art.portraitCrop).y+'%';
     const characterSchema = {
       ...previous,
+      ...identityFields,
       id,
       name,
       race:{
@@ -3719,8 +3985,7 @@
       classMode:d.classMode,
       classLimit:{ max:MAX_CHARACTER_CLASSES, primaryLocked:true },
       classInfo,
-      age:d.details.age || '',
-      pronouns:d.details.pronouns || '',
+      ...identityFields,
       origin:d.originSlug || d.backgroundSlug || '',
       originTitle:originEntry?.title || existingCharacter?.originTitle || '',
       originNotes:d.origin.notes || d.origin.backstory || '',
@@ -3783,7 +4048,7 @@
     window.AsteriaCharacterDashboards = window.AsteriaCharacterDashboards || {};
     window.AsteriaCharacterDashboards[id] = window.ensureCharacterDashboardLink?.(id) || dashboard;
     if(existingCharacter) preserveEstablishedClasses(window.chars[id],existingCharacter);
-    if(window.AsteriaTalents) window.chars[id]=window.AsteriaTalents.prepareForgeTalents(existingCharacter,window.chars[id],window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
+    if(window.AsteriaTalents && !identityOnly) window.chars[id]=window.AsteriaTalents.prepareForgeTalents(existingCharacter,window.chars[id],window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
     if(existingCharacter){
       // Rebuilding a starter pack or recalculating a talent must never replace owned state.
       const saved = window.chars[id];
@@ -3795,6 +4060,13 @@
         if(existingCharacter[key] && existingCharacter.characteristics?.[attribute] === characteristics[attribute]) saved[key] = existingCharacter[key];
       }
     }
+    if(identityOnly && existingCharacter){
+      const profile={...identityFields,name,appearance:{...art}};
+      const saved={...existingCharacter,...profile,initial:name.charAt(0).toUpperCase(),
+        character:{...previous,...profile}};
+      if(!saved.skillAffinities && previous.skillAffinities) saved.skillAffinities=previous.skillAffinities;
+      window.chars[id]=saved;
+    }
     characterSchema.dashboard = window.chars[id].dashboard || dashboard;
     const accountKey = currentUserKey();
     window.accountUsers = window.accountUsers || {};
@@ -3805,7 +4077,7 @@
     window.session.character = id;
     window.selected = id;
     window.saveAccountState?.();
-    state.characters[id] = { id, createdAt:created, dashboard:characterSchema.dashboard, character:characterSchema, build:d };
+    state.characters[id] = { id, createdAt:created, dashboard:characterSchema.dashboard, character:window.chars[id].character, build:d };
     // Keep the draft's identity for retry if Firebase rejects the save.
     d.editCharacterId = id;
     if(draftOwner && persistForgeDraft() && !editingId){
@@ -3818,7 +4090,7 @@
         window.toast?.('Account changed during save. Your character is retained locally. Sign in to the original account.');
         return false;
       }
-      if(firebase && !await firebase.saveCharacter(id, window.chars[id], { throwOnError:true, expectedCoreRevision:existingCharacter ? Number(existingCharacter.coreRevision || 0) : undefined })) {
+      if(firebase && !await firebase.saveCharacter(id, window.chars[id], { throwOnError:true, identityOnly, expectedCoreRevision:existingCharacter ? Number(existingCharacter.coreRevision || 0) : undefined })) {
         window.toast?.('Character kept locally, but Firebase could not save it. Check the connection and retry Save.');
         return false;
       }
@@ -4172,10 +4444,13 @@
       skills:(originalForgeSkills.length===4 ? originalForgeSkills : skillKeys).slice(0, 4),
       affinityRolls:Object.assign({ magic:{}, skills:{} }, character.affinityRolls || schema.affinityRolls || { magic:character.magicAffinities || schema.magicAffinities || schema.magic?.affinities || {}, skills:character.skillAffinities || schema.skillAffinities || {} }),
       equipment:equipmentItems,
-      appearance:JSON.parse(JSON.stringify(character.appearance || schema.appearance || {})),
+      appearanceRace:raceSlug,
+      appearance:JSON.parse(JSON.stringify({...schema.appearance,...character.appearance})),
       origin:Object.assign(defaultState().drafts.characterCreator.origin, schema.origin?.data || character.backstory || {}),
       family_tree:Object.assign(defaultState().drafts.characterCreator.family_tree, character.family_tree || schema.family_tree || {}),
-      details:{ name:character.name || schema.name || '', age:character.age ?? schema.age ?? '', pronouns:character.pronouns || schema.pronouns || '' }
+      details:{name:character.name || schema.name || '',age:character.age ?? schema.age ?? '',
+        nickname:character.nickname ?? schema.nickname ?? character.title ?? schema.title ?? '',
+        gender:character.gender ?? schema.gender ?? '',pronouns:character.pronouns ?? schema.pronouns ?? ''}
     });
     // Never restore editable class aliases or draft deity choices over a saved sheet.
     Object.assign(state.drafts.characterCreator,{
@@ -4183,7 +4458,10 @@
       classMode:secondaryClassSlugs.length ? 'multi' : 'single',classPatrons:savedClassPatrons,patronChoices:{}
     });
     const editedRace = entryBySlug('race', state.drafts.characterCreator.raceSlug);
-    if(!resumed) state.drafts.characterCreator.forgeRaceFamily = !awaitingRaceRules && editedRace ? forgeRaceFamily(editedRace) : null;
+    if(!resumed){
+      state.drafts.characterCreator.forgeRaceFamily = !awaitingRaceRules && editedRace ? forgeRaceFamily(editedRace) : null;
+      if(!awaitingRaceRules) state.drafts.characterCreator.editBuild=buildFingerprint(draft());
+    }
     activeSystem = 'characterCreator';
     forgeMode = 'create';
     activeTab = state.drafts.characterCreator.activeTab;

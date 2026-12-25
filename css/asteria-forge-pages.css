@@ -968,3 +968,164 @@ body main.main:has(#workspace.show .forge-creation-shell){
   #phase3GameplayShell .forge-illustrated{transition:filter .16s ease}
   #phase3GameplayShell .forge-illustrated:hover{filter:brightness(1.17)}
 }
+
+/* Identity & Appearance. The existing centre scrollport also sizes its form. */
+#phase3GameplayShell .forge-appearance{
+  display:grid;
+  grid-template-columns:minmax(0,47fr) minmax(0,53fr);
+  grid-template-areas:"identity physical" "racial physical" "portrait portrait";
+  gap:clamp(8px,1.2cqi,15px);
+  font:400 clamp(.92rem,1.65cqi,1.08rem)/1.24 Georgia,serif;
+  padding-bottom:5px;
+}
+#phase3GameplayShell .forge-appearance *{min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+#phase3GameplayShell .forge-appearance [hidden]{display:none!important}
+#phase3GameplayShell .identity-basics{grid-area:identity}
+#phase3GameplayShell .identity-racial{grid-area:racial}
+#phase3GameplayShell .identity-physical{grid-area:physical}
+#phase3GameplayShell .identity-portrait{grid-area:portrait}
+#phase3GameplayShell .identity-box{
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  padding:10px clamp(11px,1.6cqi,18px) 14px;
+  clip-path:var(--forge-cut);
+  background:var(--forge-metal);
+}
+#phase3GameplayShell .identity-box::before,#phase3GameplayShell .identity-box::after{
+  content:"";position:absolute;pointer-events:none;inset:1.5px;z-index:-1;clip-path:var(--forge-cut)
+}
+#phase3GameplayShell .identity-box::before{
+  background:linear-gradient(130deg,#080c17df,#0c0b14ec),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover
+}
+#phase3GameplayShell .identity-racial::before{
+  background:radial-gradient(ellipse at 100% 0,#23436994,transparent 50%),linear-gradient(#080e1cc9,#090b16ef),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover
+}
+#phase3GameplayShell .identity-box::after{
+  inset:0;border:21px solid transparent;
+  border-image:url('../assets/ui/dashboard/panel-frame-3x3.webp') 18% / 21px stretch;
+  filter:saturate(.6) brightness(1.15)
+}
+#phase3GameplayShell .identity-box>h3{
+  display:flex;align-items:center;gap:9px;color:#f5e4c6;padding:1px 5px 7px;margin:0 0 2px;
+  border-bottom:1px solid #a0825799;font:600 clamp(1.04rem,2.2cqi,1.36rem)/1.14 var(--forge-display)!important;
+  font-variant:small-caps;letter-spacing:.035em
+}
+#phase3GameplayShell .identity-box h3 svg{width:21px;height:21px;flex:none;fill:#e3be80}
+#phase3GameplayShell .identity-racial h3 svg{fill:#b6d8f8}
+#phase3GameplayShell .identity-box small,#phase3GameplayShell .identity-live{
+  font:italic .88rem/1.24 Georgia,serif;color:#d6c9b8;overflow-wrap:anywhere;white-space:normal
+}
+#phase3GameplayShell .identity-live{margin:6px 0 10px}
+#phase3GameplayShell .identity-live:empty,#phase3GameplayShell .identity-box small:empty{display:none}
+#phase3GameplayShell .identity-box label{margin:0;color:var(--forge-ink);font:inherit;letter-spacing:normal}
+#phase3GameplayShell .identity-box .identity-field{
+  display:grid;grid-template-columns:minmax(0,35fr) minmax(0,65fr);gap:3px 8px;align-items:center
+}
+#phase3GameplayShell .identity-field>small,#phase3GameplayShell .identity-field>[data-identity-custom]{grid-column:2}
+#phase3GameplayShell .identity-box b{color:#f5cf85}
+#phase3GameplayShell .identity-measures,#phase3GameplayShell .identity-trio{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px
+}
+#phase3GameplayShell .identity-trio{grid-template-columns:minmax(54px,.66fr) repeat(2,minmax(0,1.17fr))}
+#phase3GameplayShell .identity-box :is(.identity-trio,.identity-measures)>:is(label,div){
+  display:flex;flex-direction:column;gap:4px;align-items:stretch
+}
+#phase3GameplayShell .identity-measures label span{display:flex;gap:3px 8px;flex-wrap:wrap;justify-content:space-between}
+#phase3GameplayShell .forge-appearance .identity-box :is(input:not([type=color],[type=range]),select,textarea){
+  display:block;width:100%;height:auto;min-height:34px;line-height:1.2;padding:6px 8px;
+  font:inherit;color:#fff7ec;box-shadow:inset 0 1px 4px #000a;border-radius:5px;
+  border:1px solid #9e8e7b;background:#090c14;accent-color:#f3bd69;color-scheme:dark
+}
+#phase3GameplayShell .identity-box select{white-space:nowrap;text-overflow:ellipsis}
+#phase3GameplayShell .identity-box textarea{resize:vertical}
+#phase3GameplayShell .identity-box select:has(option:checked:not([value=""])){border-color:#ceaa6d}
+#phase3GameplayShell .identity-box input[aria-invalid=true]{border-color:#f7a883}
+#phase3GameplayShell .identity-box [data-identity-notes] summary{
+  display:block;cursor:pointer;width:100%;margin:4px 0;text-align:left;font:inherit!important;
+  font-variant:normal;color:#e7cea6;padding:4px 0;background:none;border-top:1px solid #8c7257
+}
+#phase3GameplayShell .identity-box [data-identity-notes] summary::before{content:"+ ";display:inline}
+#phase3GameplayShell .identity-box [data-identity-notes][open] summary::before{content:"− "}
+#phase3GameplayShell .identity-box [data-identity-notes] label{margin-top:7px}
+#phase3GameplayShell .identity-palette>div{display:flex;flex-wrap:wrap;gap:5px}
+#phase3GameplayShell .identity-box .identity-palette :is(button,.identity-picker){
+  display:grid;place-items:center;position:relative;cursor:pointer;margin:0;min-height:28px;width:clamp(26px,3.4cqi,36px);
+  padding:0;aspect-ratio:1;flex:0 0 auto;border:1px solid #9e9386;border-radius:6px;color:white;
+  background:linear-gradient(145deg,#fff4,transparent 60%),var(--paint,#181a26)!important;
+  box-shadow:inset 0 0 0 2px #0005;font:700 1rem/1 Arial,sans-serif;text-shadow:0 1px 3px black
+}
+#phase3GameplayShell .identity-palette button[aria-pressed=true]::after{content:"✓";color:#fff;text-shadow:0 0 4px #000}
+#phase3GameplayShell .identity-picker input[type=color]{
+  position:absolute;opacity:0;inset:0;min-height:0;width:100%;height:100%;cursor:pointer
+}
+#phase3GameplayShell .identity-box :is(button[aria-pressed=true],.identity-picker:focus-within){
+  border:2px solid #ffd478!important;box-shadow:0 0 8px #fbb53288,inset 0 0 0 1px #fff8!important
+}
+#phase3GameplayShell .identity-box :is(input,button,select,textarea,summary):focus-visible,
+#phase3GameplayShell .identity-picker:focus-within{outline:2px solid #ffde89!important;outline-offset:2px!important}
+#phase3GameplayShell .identity-box button:enabled:hover{filter:brightness(1.24)}
+#phase3GameplayShell .identity-portrait-layout{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1.08fr) minmax(0,1fr);gap:12px;align-items:center
+}
+#phase3GameplayShell .identity-portrait-layout h4{
+  color:var(--forge-gold);font:600 1rem/1.15 var(--forge-display);margin:0 0 6px;text-align:center;font-variant:small-caps
+}
+#phase3GameplayShell .identity-frame{
+  position:relative;display:grid;place-items:center;overflow:hidden;text-align:center;clip-path:var(--forge-cut);
+  background:var(--forge-metal);aspect-ratio:7/10;width:min(100%,189px);margin:auto;isolation:isolate
+}
+#phase3GameplayShell .identity-frame::before{
+  content:"";inset:2px;position:absolute;background:radial-gradient(#493956,#0e1420);clip-path:var(--forge-cut);z-index:-1
+}
+#phase3GameplayShell .identity-frame:has(img){cursor:grab;touch-action:none;background:linear-gradient(130deg,#915216,#ffe8a8,#8d5d22,#ffd06a)}
+#phase3GameplayShell .identity-frame:active{cursor:grabbing}
+#phase3GameplayShell .identity-crop-art{position:absolute;inset:2px;overflow:hidden;clip-path:var(--forge-cut);display:grid;place-items:center}
+#phase3GameplayShell .identity-frame img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none
+}
+#phase3GameplayShell .identity-frame::after{content:"";position:absolute;inset:1px;border:2px solid #e5bb67;clip-path:var(--forge-cut);pointer-events:none}
+#phase3GameplayShell .identity-art{display:flex;gap:4px;margin-top:7px;flex-wrap:wrap}
+#phase3GameplayShell .identity-art button{
+  flex:1;display:flex;gap:4px;align-items:center;justify-content:center;font:inherit;
+  font-size:.81rem;padding:2px;background:#131522;color:#f4e4c6;border:1px solid #91714c;border-radius:5px;min-height:36px
+}
+#phase3GameplayShell .identity-art img{width:23px;height:29px;object-fit:cover;object-position:center top}
+#phase3GameplayShell .identity-actions,#phase3GameplayShell .identity-zoom{display:grid;gap:6px;align-content:center}
+#phase3GameplayShell .identity-actions .forge-secondary{clip-path:var(--forge-hex);width:100%;padding:9px 15px!important;min-height:40px;line-height:1.15!important;white-space:normal!important;font-size:.95rem!important}
+#phase3GameplayShell .identity-actions [data-forge-upload]{background:linear-gradient(#704590,#271331)!important}
+#phase3GameplayShell .identity-actions [data-phase3-random-appearance]{color:#ffda8a!important;background:linear-gradient(#644623,#1c1313)!important}
+#phase3GameplayShell .identity-actions small{text-align:center}
+#phase3GameplayShell .identity-zoom>label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px}
+#phase3GameplayShell .identity-zoom input[type=range]{grid-row:2;grid-column:1/-1;min-height:28px;padding:0;margin:0;accent-color:#c492fa;cursor:pointer}
+#phase3GameplayShell .identity-zoom output{color:#e5bc7c;font-variant-numeric:tabular-nums}
+#phase3GameplayShell .identity-sample .forge-character-card{width:100%;max-width:187px;margin:auto;cursor:default;transform:none}
+#phase3GameplayShell .identity-sample .forge-character-details h3{font-size:.94rem}
+#phase3GameplayShell .identity-sample .forge-character-details p{font-size:.76rem;line-height:1.1}
+#phase3GameplayShell .identity-sample .forge-character-level{flex-basis:28px;height:37px}
+#phase3GameplayShell .identity-sample .forge-character-card-body{max-height:87%;overflow-y:auto}
+#phase3GameplayShell .identity-portrait :is(progress,[role=status]){width:100%;margin:0;accent-color:#d6a6fc;color:#ffdb96}
+#phase3GameplayShell .identity-portrait [role=status]:empty{display:none}
+#phase3GameplayShell .phase3-review-portrait{overflow:hidden}
+#phase3GameplayShell .forge-creation-shell:has(.forge-appearance) .forge-stage-heading{margin-bottom:10px}
+@container forge-content (max-width:680px){
+  #phase3GameplayShell .identity-portrait-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+  #phase3GameplayShell .identity-image{width:min(100%,190px);margin:auto}
+  #phase3GameplayShell .identity-portrait-layout .identity-actions{max-width:290px}
+  #phase3GameplayShell .identity-box .identity-trio{grid-template-columns:1fr 1fr}
+  #phase3GameplayShell .identity-trio>label{grid-column:1/-1}
+  #phase3GameplayShell .identity-box .identity-palette :is(button,.identity-picker){width:26px}
+}
+@container forge-content (max-width:640px){
+  #phase3GameplayShell .forge-appearance{grid-template-columns:minmax(0,1fr);grid-template-areas:"identity" "physical" "racial" "portrait"}
+  #phase3GameplayShell .identity-box .identity-field{grid-template-columns:minmax(0,36fr) minmax(0,64fr)}
+  #phase3GameplayShell .identity-portrait-layout{grid-template-columns:minmax(0,1fr);gap:15px}
+  #phase3GameplayShell .identity-portrait-layout .identity-actions{max-width:none}
+  #phase3GameplayShell .identity-box .identity-palette :is(button,.identity-picker){width:32px}
+}
+@media(pointer:coarse){
+  #phase3GameplayShell .forge-appearance .identity-box :is(input:not([type=color]),select,button){min-height:42px}
+  #phase3GameplayShell .identity-box .identity-palette :is(button,.identity-picker){width:40px;min-height:40px}
+}

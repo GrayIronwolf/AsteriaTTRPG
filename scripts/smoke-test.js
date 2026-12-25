@@ -174,6 +174,7 @@ check('Progression UI module exposes AsteriaProgressionUI', progressionUiJs.incl
 check('Progression UI module owns CP rendering', !/function renderCharacteristicCP/.test(appJs) && progressionUiJs.includes('function renderCharacteristicCP'));
 check('Progression UI module owns base talent data', !/const asteriaClassTalentTrees/.test(appJs) && progressionUiJs.includes('var asteriaClassTalentTrees'));
 check('Progression UI module owns talent spending helpers', !/function applyTalentRanks/.test(appJs) && progressionUiJs.includes('function applyTalentRanks'));
+check('Identity controls load before the Forge', jsFiles.includes('js/asteria-forge-identity.js') && jsFiles.indexOf('js/asteria-forge-identity.js') < jsFiles.indexOf('js/asteria-gameplay-systems.js'));
 check('Phase 3 gameplay script is loaded', jsFiles.includes('js/asteria-gameplay-systems.js'));
 check('Phase 3A exposes gameplay API', gameplayJs.includes('window.AsteriaGameplay') && gameplayJs.includes('openCharacterForge') && gameplayJs.includes('openCharacterCreator') && gameplayJs.includes('openEncounterBuilder'));
 check('Phase 3 uses universal compendium data', gameplayJs.includes('AsteriaUniversalCompendium') && gameplayJs.includes("databaseEntries('race')") && gameplayJs.includes("databaseEntries('creature')"));
@@ -349,8 +350,8 @@ check('Top navigation opens Account Settings directly and preserves separate Fri
   !html.includes('class="sidebar public-sidebar"'));
 check('Top bar owns Character Forge and Campaign Forge navigation', ['id="characterForgeTop"', 'id="campaignsTop"', 'Character Forge', 'Campaign Forge', 'openCharacterForgeHub', 'openCampaignHub'].every(token => html.includes(token) || coreShellJs.includes(token)) && stylesCss.includes('.top-workspace-menu .top-menu-btn'));
 check('Forge card styles load last, after site themes',
-  html.includes('css/asteria-forge-pages.css?v=forge-classes-20261225-r1') &&
-  html.indexOf('css/asteria-forge-pages.css?v=forge-classes-20261225-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
+  html.includes('css/asteria-forge-pages.css?v=forge-identity-20261225-r1') &&
+  html.indexOf('css/asteria-forge-pages.css?v=forge-identity-20261225-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
   !stylesCss.includes('Authoritative Forge gallery styles') &&
   forgeCss.includes('Authoritative Forge gallery styles'));
 check('Generic modern UI no longer overrides Forge card layout',

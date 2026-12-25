@@ -22,12 +22,12 @@ export function runtime(talents,registry=canonical){
   const context=vm.createContext({window,localStorage,console,document:{readyState:'loading',
     addEventListener(){},getElementById(){return null;},querySelectorAll(){return [];},body:{dataset:{}}},
     CSS:{escape:String},setTimeout,clearTimeout,URL,URLSearchParams});
-  for(const name of ['character-access','compendium-registry']){
+  for(const name of ['character-access','compendium-registry','asteria-forge-identity']){
     vm.runInContext(readFileSync(new URL(`../js/${name}.js`,import.meta.url),'utf8'),context);
   }
   vm.runInContext(js.replace(/\}\)\(\);\s*$/,`render=()=>{};
     window.test={startNewCharacterForge,editForgedCharacter,saveCharacterFromDraft,
-      draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamilies,
+      draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamily,forgeRaceFamilies,
       forgeDatabaseEntries,forgeRaceFamilyReady,forgeTabsForDraft,forgeRequirement,forgeTabComplete,
       classSelectionIssue,renderClassSelection,renderCharacterReview,patronGroups,patronRestriction,validPatron,religiousClassSelections,religiousPatronIssues,activePatronClass,handleInput,goForgeTab,persistForgeDraft,handleClick,navigateForge,openCharacterForgeHub,
       stage:()=>activeTab,steps:CREATOR_STEPS};

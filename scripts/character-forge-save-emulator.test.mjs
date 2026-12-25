@@ -2,12 +2,13 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
+import {ref as storageRef,uploadBytes,uploadBytesResumable,getDownloadURL,getBytes} from 'firebase/storage';
 import {doc,getDoc,setDoc,deleteDoc,runTransaction,writeBatch,arrayUnion,serverTimestamp} from 'firebase/firestore';
 
 let env,db;
 const user=uid=>env.authenticatedContext(uid).firestore();
 before(async()=>{
-  env=await initializeTestEnvironment({projectId:'demo-asteria',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+  env=await initializeTestEnvironment({projectId:'demo-asteria',storage:{rules:fs.readFileSync('storage.rules','utf8')},firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
 });
 after(async()=>{await env?.cleanup();});
 async function adminOperation(path,operation){
@@ -109,7 +110,7 @@ test('actual two-class Forge payload saves, reloads, permits cosmetic edits and 
 test('new Forge writes require a valid class list, confirmed patronage and a clean Level 0 sheet',async()=>{
   const sheet=await dualPatronSheet(talentSystem);
   const ref=doc(user('alice'),'users/alice/characters/vela');
-  for(const patch of [{classSlugs:[]},{classSlugs:['cleric','cleric']},{classSlugs:['cleric','paladin','fighter']},
+  for(const patch of [{name:''},{name:'    '},{classSlugs:[]},{classSlugs:['cleric','cleric']},{classSlugs:['cleric','paladin','fighter']},
     {classPatrons:[]},{talents:{ward:{rank:1}}},{level:1},{spells:[{name:'Spark'}]},{talentClasses:['cleric','wizard']}])
     await assert.rejects(setDoc(ref,{...sheet,ownerUid:'alice',...patch}),error=>error.code==='permission-denied');
   const corrupt=structuredClone(sheet);
@@ -128,4 +129,52 @@ test('owner can still edit an older character without replacing historical class
   await setDoc(ref,{name:'Updated'},{merge:true});
   await assert.rejects(setDoc(ref,{classSlug:'wizard'},{merge:true}),error=>error.code==='permission-denied');
   assert.deepEqual((await getDoc(ref)).data(),{...old,name:'Updated'});
+});
+
+test('identity-only saves are revision checked and cannot write an old inventory, currency or HP',async()=>{
+  const client=user('alice'),api=forgeSaveApi(client);
+  const sheet=await dualPatronSheet(talentSystem);
+  const dest=doc(client,'users/alice/characters/'+sheet.id);
+  const before={...sheet,ownerUid:'alice',coreRevision:4,coins:{gold:2},hp:[16,130],inventory:[{id:'current'}]};
+  await setDoc(dest,before);
+  const edit={...before,coins:{gold:0},inventory:[],hp:[1,10],name:'Vela Bright',appearance:{skin_colour:'#245bab',portraitCrop:{x:22,y:4,zoom:160}}};
+  await assert.rejects(api.saveCharacter(sheet.id,edit,{throwOnError:true,identityOnly:true,expectedCoreRevision:3}),/progression changed/);
+  await api.saveCharacter(sheet.id,edit,{throwOnError:true,identityOnly:true,expectedCoreRevision:4});
+  const saved=(await getDoc(dest)).data();
+  assert.equal(saved.name,'Vela Bright');
+  assert.deepEqual(saved.appearance,edit.appearance);
+  for(const key of ['coins','inventory','hp','classSlugs','classPatrons','talents','affinityRolls']) assert.deepEqual(saved[key],before[key]);
+  await assert.rejects(setDoc(dest,{name:'    '},{merge:true}),error=>error.code==='permission-denied');
+});
+
+test('portrait uploads use the signed-in owner, never overwrite an old object and deny cross-account reads and writes',async()=>{
+  const source=fs.readFileSync('js/firebase-auth.js','utf8');
+  const start=source.indexOf('  uploadForgePortrait: async function(');
+  const end=source.indexOf('\n  },',start)+4;
+  const session=env.authenticatedContext('alice');
+  const storage=session.storage();
+  const currentUser={uid:'alice'};
+  const deps={storage,db:session.firestore(),currentUser,auth:{currentUser},doc,getDoc,storageRef,uploadBytesResumable,
+    getDownloadURL,galleryUploadError:error=>error.message,firebaseMode:'emulator'};
+  const api=Function(...Object.keys(deps),'return ({isReady:()=>true,'+source.slice(start,end)+'})')(...Object.values(deps));
+  const blob=new Blob([fs.readFileSync('assets/ui/forge/patron-scenes.webp')],{type:'image/webp'});
+  const progress=[];
+  const one=await api.uploadForgePortrait('a',blob,n=>progress.push(n));
+  const two=await api.uploadForgePortrait('a',blob);
+  assert.notEqual(one,two);
+  assert.equal(progress.at(-1),100);
+  const file=storageRef(storage,one).fullPath;
+  assert.ok(file.startsWith('users/alice/characters/a/gallery/portrait-'));
+  assert.equal((await getBytes(storageRef(storage,file))).byteLength,blob.size);
+  const draft=await api.uploadForgePortrait('',blob);
+  assert.ok(storageRef(storage,draft).fullPath.startsWith('users/alice/characters/draft-'));
+  for(const account of [env.authenticatedContext('bob'),env.unauthenticatedContext()]){
+    const target=storageRef(account.storage(),file);
+    await assert.rejects(getBytes(target),e=>e.code==='storage/unauthorized' || e.code==='storage/unauthenticated');
+    await assert.rejects(uploadBytes(target,blob),e=>e.code==='storage/unauthorized' || e.code==='storage/unauthenticated');
+  }
+  await assert.rejects(api.uploadForgePortrait('other',blob),/owner/);
+  await assert.rejects(api.uploadForgePortrait('../bob',blob),/Invalid character/);
+  await assert.rejects(api.uploadForgePortrait('a',new Blob(['gif'],{type:'image/gif'})),/Invalid/);
+  assert.equal((await getDoc(doc(session.firestore(),'users/alice/characters/a'))).data().portrait,undefined);
 });
