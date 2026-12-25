@@ -20,7 +20,7 @@ import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'https://w
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, sendPasswordResetEmail, sendEmailVerification, reload, setPersistence, browserLocalPersistence, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator, orderBy, limit, startAfter, doc, setDoc, getDoc, getDocFromServer, collection, getDocs, deleteDoc, onSnapshot, query, where, runTransaction, writeBatch, arrayUnion, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
-import { getStorage, connectStorageEmulator, ref as storageRef, uploadBytes, getDownloadURL, getBlob, deleteObject } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js';
+import { getStorage, connectStorageEmulator, ref as storageRef, uploadBytes, uploadBytesResumable, getDownloadURL, getBlob, deleteObject } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js';
 import {accountIdRegistrationEnabled,finalizeRegisteredAccountId} from '../src/state/accountIdRegistration.mjs';
 import {canSendVerificationEmail,canCompleteNewAccountId,accountIdCompletionEnabled} from '../src/state/accountEmailVerification.mjs';
 import {validateAccountRegistrationFields,recoverPendingRegistrationProfile} from '../src/state/accountRegistrationRecovery.mjs';
@@ -1845,6 +1845,35 @@ const firebasePublicApi = {
     }catch(error){return {ok:false,error:error?.message||String(error)};}
   },
   createPartyOrganization: (...args) => callTrustedAction('createPartyOrganization', args),
+  // Use a fresh object on the owner’s existing gallery path, even for retries.
+  uploadForgePortrait: async function(characterId,image,onProgress){
+    const uid=currentUser?.uid;
+    if(!this.isReady() || !storage || !uid || auth?.currentUser?.uid!==uid) throw Error('Sign in before uploading a portrait.');
+    if(!image?.size || image.size>8*1024*1024 || !['image/png','image/webp'].includes(image.type)) throw Error('Invalid optimised portrait.');
+    if(characterId){
+      if(!/^[^/\\]{1,256}$/.test(characterId) || /^\.{1,2}$/.test(characterId)) throw Error('Invalid character ID.');
+      const owned=await getDoc(doc(db,'users',uid,'characters',characterId));
+      if(!owned.exists() || owned.data().ownerUid!==uid) throw Error('Only the character owner can replace this portrait.');
+    }
+    if(currentUser?.uid!==uid || auth.currentUser?.uid!==uid) throw Error('Account changed. Sign in again.');
+    const key=characterId || 'draft-'+crypto.randomUUID();
+    const ext=image.type==='image/webp'?'webp':'png';
+    const path=`users/${uid}/characters/${key}/gallery/portrait-${crypto.randomUUID()}.${ext}`;
+    const reference=storageRef(storage,path);
+    try{
+      const task=uploadBytesResumable(reference,image,{contentType:image.type});
+      await new Promise((resolve,reject)=>task.on('state_changed',snapshot=>{
+        onProgress?.(Math.round(100*snapshot.bytesTransferred/snapshot.totalBytes));
+      },reject,resolve));
+      const url=await getDownloadURL(reference);
+      if(currentUser?.uid!==uid || auth.currentUser?.uid!==uid) throw Error('Account changed during upload.');
+      if(!/^https:\/\//.test(url) && !(firebaseMode==='emulator' && /^http:\/\/127\.0\.0\.1:9199\//.test(url))) throw Error('Invalid portrait address.');
+      return url;
+    }catch(error){
+      if(error.code) throw Error(galleryUploadError(error));
+      throw error;
+    }
+  },
   uploadCharacterGalleryImage: async function(campaignId,characterId,file){
     if(!db || !storage || !currentUser || !campaignId || !characterId || !(file instanceof File)) return {ok:false,error:'Choose an image file.'};
     if(!GALLERY_IMAGE_TYPES.has(String(file.type||'').toLowerCase())) return {ok:false,error:'Choose a PNG, JPG, WEBP, or GIF image.'};
@@ -2484,14 +2513,21 @@ const firebasePublicApi = {
       delete clean.skillAffinityResults;
       const privateRef = doc(db, 'users', uid, 'characters', id);
       const profileRef = doc(db, 'users', uid);
+      // Preserve concurrent gameplay writes on cosmetic edits.
+      function identityPatch(sheet){
+        const keys=['name','initial','nickname','age','gender','pronouns','appearance','image','portrait','portraitPosition'];
+        return Object.fromEntries(keys.filter(key=>Object.hasOwn(sheet,key)).map(key=>[key,sheet[key]]));
+      }
       const writeCharacter = writer => {
-        writer.set(privateRef, {...clean, id, ownerUid:uid, updatedAt:serverTimestamp()}, {merge:true});
+        const payload=options.identityOnly ? {...identityPatch(clean),character:identityPatch(clean.character || {})} : clean;
+        writer.set(privateRef, {...payload, id, ownerUid:uid, updatedAt:serverTimestamp()}, {merge:true});
         writer.set(profileRef, {characters:arrayUnion(id), updatedAt:serverTimestamp()}, {merge:true});
       };
       if(currentUser?.uid!==uid) return fail('Account changed during character save.');
       if(options.expectedCoreRevision !== undefined){
         await runTransaction(db, async transaction => {
           const saved = await transaction.get(privateRef);
+          if(options.identityOnly && !saved.exists()) throw new Error('This character was removed. Reopen My Characters.');
           if(saved.exists() && Number(saved.data().coreRevision || 0) !== options.expectedCoreRevision)
             throw new Error('Character progression changed. Reload the character before saving this edit.');
           if(saved.exists()){

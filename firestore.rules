@@ -112,6 +112,228 @@ service cloud.firestore {
         sheet.get('affinityRolls', {}).get('skills', {}), forge.get('skillAffinities', {}),
         forge.get('affinityRolls', {}).get('skills', {})];
     }
+    // Class identity is immutable, including pre-Forge aliases read by characterClasses().
+    function sameClasses(next, prior) {
+      let keys = ['classInfo', 'classes', 'primaryClass', 'klass', 'class', 'classNames',
+        'secondaryClasses', 'classSlugs', 'primaryClassSlug', 'secondaryClassSlugs',
+        'classSlug', 'talentClasses', 'talentClass', 'classLimit', 'classMode', 'forgeClassVersion'];
+      return !next.diff(prior).affectedKeys().hasAny(keys) &&
+        !next.get('character', {}).diff(prior.get('character', {})).affectedKeys().hasAny(keys);
+    }
+    function samePatrons(next, prior) {
+      let keys = ['classPatrons', 'religiousPatrons', 'patrons'];
+      let a = next.get('character', {});
+      let b = prior.get('character', {});
+      return !next.diff(prior).affectedKeys().hasAny(keys) &&
+        !a.diff(b).affectedKeys().hasAny(keys) &&
+        !a.get('magic', {}).diff(b.get('magic', {})).affectedKeys().hasAny(keys);
+    }
+    // BEGIN generated Forge catalogue
+    function forgeClassNames() {
+      return {"artificer":"Artificer",
+        "barbarian":"Barbarian",
+        "bloodhunter":"Bloodhunter",
+        "cleric":"Cleric",
+        "creed":"Creed",
+        "druid":"Druid",
+        "duelist":"Duelist",
+        "fighter":"Fighter",
+        "guardian":"Guardian",
+        "inquisitor":"Inquisitor",
+        "mancer":"Mancer",
+        "monk":"Monk",
+        "nightstalker":"Nightstalker",
+        "occultist":"Occultist",
+        "paladin":"Paladin",
+        "phantom":"Phantom",
+        "primal":"Primal",
+        "ranger":"Ranger",
+        "reaper":"Reaper",
+        "rogue":"Rogue",
+        "scout":"Scout",
+        "sentinel":"Sentinel",
+        "shadow-blade":"Shadow Blade",
+        "sorcerer":"Sorcerer",
+        "spellblade":"Spellblade",
+        "summoner":"Summoner",
+        "warden":"Warden",
+        "warlock":"Warlock",
+        "warrior":"Warrior",
+        "wizard":"Wizard"};
+    }
+    function forgeReligiousClasses() {
+      return ["cleric",
+        "creed",
+        "inquisitor",
+        "paladin",
+        "sentinel"];
+    }
+    function forgeDivinities() {
+      return ["abyrath",
+        "acyr",
+        "ailwyn",
+        "aqualis",
+        "arvessa",
+        "aurion",
+        "avarine",
+        "azrakar",
+        "balron",
+        "caelion",
+        "caenith",
+        "castiel",
+        "day-and-sun-god",
+        "delmor",
+        "eldryssa",
+        "eriabella",
+        "eryndor",
+        "eryon",
+        "ethona",
+        "frya",
+        "hadran",
+        "ignaros",
+        "imeriel",
+        "irisyn",
+        "isera",
+        "kael-vorr",
+        "kaelun",
+        "kelriss",
+        "kelthor",
+        "lady-cordelia-roth",
+        "lady-de-val-von-dominax",
+        "lady-elara-sylvan",
+        "lady-meredith-azagar",
+        "lord-aldrin-maelkai",
+        "lord-belfast-victis",
+        "lord-damos-harkros",
+        "lord",
+        "lord-murmur-zalrath",
+        "lord-sephar-drakial",
+        "lord-thalgrim-vorkan",
+        "lunthar",
+        "lyssara",
+        "lythera",
+        "magnus",
+        "malthera",
+        "marvok",
+        "matrya-goddess-of-mothers-birth-and-nurture",
+        "melquinn",
+        "miraen",
+        "morrun",
+        "nalara",
+        "nalthus",
+        "narethis",
+        "neraya",
+        "nerris",
+        "nevara",
+        "niji",
+        "nimir",
+        "nythra",
+        "orris",
+        "oryn",
+        "osiron",
+        "patreos-god-of-fathers-lineage-and-legacy",
+        "pelara",
+        "pellon",
+        "primordial-of-energy",
+        "primordial-of-the-ether",
+        "primordial-of-the-void",
+        "ravenna",
+        "regent-esmur-yin",
+        "rynor",
+        "sangran",
+        "sebbus",
+        "seritha",
+        "serwyn",
+        "sethara",
+        "siroth",
+        "solyren",
+        "syrath",
+        "teryn",
+        "thalen",
+        "thalora",
+        "thamros",
+        "tharvax",
+        "thyra",
+        "tobias",
+        "tovar",
+        "vaelion",
+        "vaelith",
+        "varos",
+        "vayra",
+        "veliss",
+        "veloria",
+        "vershira",
+        "veska",
+        "vexalara",
+        "virella",
+        "vorneth",
+        "xerathis",
+        "yalen",
+        "zeravyn",
+        "zyphera",
+        "veloria-the-forge-saint"];
+    }
+    // END generated Forge catalogue
+    function validPatronAt(sheet, position, index, divinities) {
+      let record = sheet.classPatrons[index];
+      let key = sheet.classSlugs[position];
+      return record.classSlug == key && record.className == sheet.classInfo.classes[position].title &&
+        record.classRole == (position == 0 ? 'Primary' : 'Secondary') &&
+        record.patronSlug in divinities;
+    }
+    function validPatronage(sheet, dual) {
+      let divinities = forgeDivinities();
+      let first = sheet.classSlug in forgeReligiousClasses();
+      let second = dual && sheet.classSlugs[1] in forgeReligiousClasses();
+      let patrons = sheet.classPatrons;
+      return patrons is list && patrons.size() == (first ? 1 : 0) + (second ? 1 : 0) &&
+        (!first || validPatronAt(sheet, 0, 0, divinities)) && (!second || validPatronAt(sheet, 1, first ? 1 : 0, divinities)) &&
+        patrons == sheet.religiousPatrons && patrons == sheet.character.classPatrons &&
+        patrons == sheet.character.religiousPatrons && patrons == sheet.character.class.patrons &&
+        patrons == sheet.character.magic.classPatrons && patrons == sheet.character.magic.patrons;
+    }
+    function validClassAt(sheet, i, names) {
+      let key = sheet.classSlugs[i];
+      let info = sheet.classInfo.classes[i];
+      return key in names && info.slug == key && info.title == names[key] &&
+        !info.keys().hasAny(['classes']) && sheet.talentClasses[i] == key;
+    }
+    function emptyStartingAbilities(record) {
+      return record.get('level', 0) == 0 && record.get('talents', {}) == {} &&
+        record.get('classTalents', []) == [] && record.get('spells', []) == [] &&
+        !record.keys().hasAny(['unlockedTalents','selectedTalents','knownSpells','activeSpells',
+          'primaryClass','secondaryClasses','classes','classNames']);
+    }
+    function namedCharacter(sheet) {
+      return sheet.name is string && sheet.name.matches('.*[^\\s].*');
+    }
+    function validNewForge(sheet) {
+      let ids = sheet.classSlugs;
+      let dual = ids.size() == 2;
+      let sub = sheet.character;
+      let names = forgeClassNames();
+      return namedCharacter(sheet) && ids is list && ids.size() in [1,2] && sheet.forgeClassVersion == 2 &&
+        emptyStartingAbilities(sheet) && emptyStartingAbilities(sub) &&
+        !sheet.keys().hasAny(['class']) &&
+        !sub.keys().hasAny(['klass','classSlug','classInfo','talentClasses','talentClass']) &&
+        sheet.classMode == (dual ? 'multi' : 'single') && sheet.classMode == sub.classMode &&
+        ids == sub.classSlugs && ids[0] == sheet.classSlug && ids[0] == sheet.primaryClassSlug &&
+        ids[0] == sheet.talentClass && ids[0] == sub.primaryClassSlug && ids[0] == sub.class.slug &&
+        sheet.secondaryClassSlugs == (dual ? [ids[1]] : []) &&
+        sheet.secondaryClassSlugs == sub.secondaryClassSlugs &&
+        sheet.classInfo.classes.size() == ids.size() && sheet.classInfo == sub.class.info &&
+        !sub.class.keys().hasAny(['classes']) && sheet.talentClasses == ids &&
+        validClassAt(sheet,0,names) && (!dual || (ids[0] != ids[1] && validClassAt(sheet,1,names))) &&
+        sheet.klass == names[ids[0]] + (dual ? ' / ' + names[ids[1]] : '') && sheet.klass == sub.class.title &&
+        validPatronage(sheet, dual);
+    }
+    function validCharacterCreation(sheet) {
+      // Older standalone records and character imports may have no Forge schema.
+      let keys = ['forgeClassVersion','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
+      return (!sheet.keys().hasAny(keys) && !sheet.get('character', {}).keys().hasAny(keys)) ||
+        validNewForge(sheet);
+    }
+
     function safeCharacterEdit(campaignId) {
       return canWriteCampaignCharacter(campaignId, resource.data.ownerUid) &&
         request.resource.data.ownerUid == resource.data.ownerUid &&
@@ -207,9 +429,12 @@ service cloud.firestore {
       match /characters/{characterId} {
         allow read: if ownsUserData(uid);
         allow create: if ownsUserData(uid) && request.resource.data.ownerUid == uid &&
+          validCharacterCreation(request.resource.data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields({}) &&
           matchingLinkedOwner(request.resource.data, characterId, uid);
         allow update: if ownsUserData(uid) && resource.data.ownerUid == uid &&
+          (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
+          sameClasses(request.resource.data, resource.data) && samePatrons(request.resource.data, resource.data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(resource.data) &&
           request.resource.data.ownerUid == uid && matchingLinkedOwner(request.resource.data, characterId, uid);
         allow delete: if ownsUserData(uid);
@@ -480,6 +705,8 @@ service cloud.firestore {
         // Players import a sheet once. Live gameplay mutations use authenticated Functions.
         allow create: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && (
           isCampaignGM(campaignId) || (
+          sameClasses(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
+          samePatrons(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           canWriteCampaignCharacter(campaignId, request.resource.data.ownerUid) &&
           request.resource.data.ownerUid == request.auth.uid &&
@@ -490,7 +717,7 @@ service cloud.firestore {
         // transactions. Browser clients cannot recreate or erase a detached sheet.
         allow update: if resource.data.get('status','linked') == 'linked' &&
           request.resource.data.get('status','linked') == 'linked' &&
-          ((isCampaignGM(campaignId) && sameCharacterIdentity()) || safeCharacterEdit(campaignId));
+          ((isCampaignGM(campaignId) && sameCharacterIdentity() && sameClasses(request.resource.data, resource.data)) || safeCharacterEdit(campaignId));
         allow delete: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && isCampaignGM(campaignId);
       }
 

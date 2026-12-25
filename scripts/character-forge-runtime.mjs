@@ -1,0 +1,69 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import canonical from '../data/compendium.js';
+const js=readFileSync(new URL('../js/asteria-gameplay-systems.js',import.meta.url),'utf8');
+// Use the actual Forge in a new browser-like realm. Only DOM replacement is
+// stubbed. Selection, validation, calculation and save code run unmodified.
+export function runtime(talents,registry=canonical){
+  const messages=[], writes=[], storage=new Map();
+  const window={
+    chars:{}, session:{uid:'owner'}, AsteriaTalents:talents, ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:registry,
+    AsteriaFirebase:{getUser:()=>({uid:window.session.uid}),isReady:()=>true,
+      saveCharacter:async(id,character)=>{writes.push([id,character]);return true;}},
+    toast:message=>messages.push(message),
+    addEventListener(){}, dispatchEvent(){},
+    asteriaResourceMaxFromCharacteristic:(value,mod=0)=>10+10*value+mod
+  };
+  const localStorage={
+    getItem:key=>storage.get(key) || null,
+    setItem:(key,value)=>storage.set(key,value),
+    removeItem:key=>storage.delete(key)
+  };
+  const context=vm.createContext({window,localStorage,console,document:{readyState:'loading',
+    addEventListener(){},getElementById(){return null;},querySelectorAll(){return [];},body:{dataset:{}}},
+    CSS:{escape:String},setTimeout,clearTimeout,URL,URLSearchParams});
+  for(const name of ['character-access','compendium-registry','asteria-forge-identity']){
+    vm.runInContext(readFileSync(new URL(`../js/${name}.js`,import.meta.url),'utf8'),context);
+  }
+  vm.runInContext(js.replace(/\}\)\(\);\s*$/,`render=()=>{};
+    window.test={startNewCharacterForge,editForgedCharacter,saveCharacterFromDraft,
+      draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamily,forgeRaceFamilies,
+      forgeDatabaseEntries,forgeRaceFamilyReady,forgeTabsForDraft,forgeRequirement,forgeTabComplete,
+      classSelectionIssue,renderClassSelection,renderCharacterReview,patronGroups,patronRestriction,validPatron,religiousClassSelections,religiousPatronIssues,activePatronClass,handleInput,goForgeTab,persistForgeDraft,handleClick,navigateForge,openCharacterForgeHub,
+      stage:()=>activeTab,steps:CREATOR_STEPS};
+  })();`),context);
+  const api=window.test;
+  const click = dataset => api.handleClick({target:{closest:selector=>selector==='button,article,label'?{dataset,closest:()=>null}:null}});
+  api.startNewCharacterForge();
+  return {api,window,localStorage,writes,messages,storage,click};
+}
+
+export function startClasses(talentSystem,catalogue){
+  const h=runtime(talentSystem,catalogue);
+  h.click({forgeRaceFamily:'Undien Races'});
+  h.click({phase3Race:'abyssborn-undien'});
+  h.api.goForgeTab(1);
+  return h;
+}
+
+export async function dualPatronSheet(talentSystem){
+  const {api,click,writes,messages}=startClasses(talentSystem);
+  click({phase3Class:'cleric'});
+  click({phase3ClassMode:'multi'});
+  click({phase3Class:'paladin'});
+  api.goForgeTab(1);
+  const d=api.draft();
+  const group=api.patronGroups().find(row=>row.deities.length>2);
+  for(const [i,key] of ['cleric','paladin'].entries()){
+    click({forgePantheon:group.name});
+    click({phase3ClassPatronCard:group.deities[i].slug});
+    click({forgeConfirm:key});
+  }
+  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery'],
+    magicTypes:['Fire Magic','Water Magic','Earth Magic'],patronMagicType:'Fire Magic',
+    affinityRolls:{magic:Object.fromEntries(['fire-magic','water-magic','earth-magic'].map(key=>[key,{value:42,locked:true}]))}});
+  d.details.name='Vela';
+  await api.saveCharacterFromDraft();
+  if(!writes.length) throw Error(messages.join(' '));
+  return JSON.parse(JSON.stringify(writes[0][1]));
+}

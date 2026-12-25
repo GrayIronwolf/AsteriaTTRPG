@@ -174,10 +174,11 @@ check('Progression UI module exposes AsteriaProgressionUI', progressionUiJs.incl
 check('Progression UI module owns CP rendering', !/function renderCharacteristicCP/.test(appJs) && progressionUiJs.includes('function renderCharacteristicCP'));
 check('Progression UI module owns base talent data', !/const asteriaClassTalentTrees/.test(appJs) && progressionUiJs.includes('var asteriaClassTalentTrees'));
 check('Progression UI module owns talent spending helpers', !/function applyTalentRanks/.test(appJs) && progressionUiJs.includes('function applyTalentRanks'));
+check('Identity controls load before the Forge', jsFiles.includes('js/asteria-forge-identity.js') && jsFiles.indexOf('js/asteria-forge-identity.js') < jsFiles.indexOf('js/asteria-gameplay-systems.js'));
 check('Phase 3 gameplay script is loaded', jsFiles.includes('js/asteria-gameplay-systems.js'));
 check('Phase 3A exposes gameplay API', gameplayJs.includes('window.AsteriaGameplay') && gameplayJs.includes('openCharacterForge') && gameplayJs.includes('openCharacterCreator') && gameplayJs.includes('openEncounterBuilder'));
 check('Phase 3 uses universal compendium data', gameplayJs.includes('AsteriaUniversalCompendium') && gameplayJs.includes("databaseEntries('race')") && gameplayJs.includes("databaseEntries('creature')"));
-check('Phase 3 keeps creation talent rules locked', gameplayJs.includes('Players do not freely choose talents') && gameplayJs.includes('startingTalentsForClass'));
+check('Phase 3 keeps creation talent rules locked', gameplayJs.includes('renderClassTalents(') && gameplayJs.includes('Tier 1 purchases unlock at Level 1') && !gameplayJs.includes('startingTalentsForClass') && gameplayJs.includes('talents:existingCharacter?.talents ?? {}') && gameplayJs.includes('classTalents:existingCharacter?.classTalents ?? []'));
 check('Phase 3 keeps profession slots campaign-earned', gameplayJs.includes('No Profession Learned') && gameplayJs.includes('assignProfession'));
 check('Phase 3A presents Character Forge', gameplayJs.includes("label:'Character Forge'") && gameplayJs.includes('Character Forge') && !gameplayJs.includes("label:'Character Creator'"));
 check('Character Forge uses conditional Patron flow with Affinity Rolls', ["'Race'","'Class'","'Patron'","'Appearance'","'Origin'","'Characteristics'","'Magic'","'Skills'","'Affinity Rolls'","'Equipment'","'Review'"].every(token => gameplayJs.includes(token)) && gameplayJs.includes('forgeTabsForDraft') && gameplayJs.includes('MAGIC_TYPE_GROUPS') && gameplayJs.includes('AFFINITY_RANKS') && !gameplayJs.includes("'Save Character'\\n  ];"));
@@ -200,12 +201,12 @@ check('Talent Tree renders tier-gated class panels', ['ASTERIA_TALENT_TIER_UNLOC
 const forgeStandaloneBranch = gameplayJs.indexOf("if(activeSystem === 'characterCreator')");
 const genericGameplayMenu = gameplayJs.indexOf('<h3>Gameplay Systems</h3>');
 check('Character Forge renders as standalone page', forgeStandaloneBranch >= 0 && gameplayJs.includes("root.classList.add('phase3-forge-shell')") && genericGameplayMenu > forgeStandaloneBranch);
-check('Character Forge uses compendium category panels for race and class', gameplayJs.includes('renderForgeCategoryPanel') && gameplayJs.includes('clean-drilldown-cat') && gameplayJs.includes('AsteriaRaceCompendium.entries') && gameplayJs.includes('AsteriaCodexCompendium.classEntries'));
+check('Character Forge uses compendium category panels for race and class', gameplayJs.includes('forgeRaceFamilies(') && gameplayJs.includes('data-forge-class-category') && gameplayJs.includes('renderClassSelection(d)') && gameplayJs.includes('AsteriaRaceCompendium.entries') && gameplayJs.includes('AsteriaCodexCompendium.classEntries'));
 check('Character Forge uses dashboard characteristic keys', gameplayJs.includes("const FORGE_CHARACTERISTICS = ATTRIBUTE_KEYS") && ['strength','dexterity','agility','constitution','endurance','intelligence','wisdom','charisma','luck'].every(token => gameplayJs.includes(token)) && gameplayJs.includes('FORGE_STAT_LABELS'));
 check('Character Forge treats public races as playable by campaign-default', gameplayJs.includes('Campaign-specific race limits will be controlled later in Campaign Forge') && gameplayJs.includes("{ playable:true, availability:'playable' }") && !gameplayJs.includes('Only playable, player-visible races are shown here'));
 check('Character Forge applies race characteristic rules', ['CHARACTERISTIC_TIER_RULES','raceCharacteristicRulesFor','finalForgeCharacteristics','characteristic_rules'].every(token => gameplayJs.includes(token)) && gameplayJs.includes('phase3-characteristic-lines') && gameplayJs.includes('Racial Modifier') && gameplayJs.includes('Characteristic Tier Cap'));
 check('Character Forge stores racial info for dashboards', ['raceInfoPayloadForEntry','racial_info','racialTraits','racialFeatures','racialMovement'].every(token => gameplayJs.includes(token)));
-check('Character Forge supports editing existing characters', ['editForgedCharacter','editCharacterId','lockedClassSlug','phase3a-character-updated','Primary Class Locked'].every(token => gameplayJs.includes(token)));
+check('Character Forge supports editing existing characters', ['editForgedCharacter','editCharacterId','lockedClassSlug','phase3a-character-updated','Classes are permanent','preserveEstablishedClasses','establishedClasses(sheet)','establishedPatrons(sheet)'].every(token => gameplayJs.includes(token)));
 check('Character Forge supports popup character card colour settings',
   ['CARD_COLOUR_OPTIONS','data-forge-card-colour-settings','openCharacterCardColourSettings','data-forge-colour-picker','openAsteriaInfoModal','setCharacterCardColour'].every(token => gameplayJs.includes(token)) &&
   ['--character-card-colour','.forge-card-colour-settings','.forge-colour-settings','.forge-colour-preview','.forge-colour-presets'].every(token => forgeCss.includes(token)) &&
@@ -349,8 +350,8 @@ check('Top navigation opens Account Settings directly and preserves separate Fri
   !html.includes('class="sidebar public-sidebar"'));
 check('Top bar owns Character Forge and Campaign Forge navigation', ['id="characterForgeTop"', 'id="campaignsTop"', 'Character Forge', 'Campaign Forge', 'openCharacterForgeHub', 'openCampaignHub'].every(token => html.includes(token) || coreShellJs.includes(token)) && stylesCss.includes('.top-workspace-menu .top-menu-btn'));
 check('Forge card styles load last, after site themes',
-  html.includes('css/asteria-forge-pages.css?v=forge-creator-part1-20261224-r2') &&
-  html.indexOf('css/asteria-forge-pages.css?v=forge-creator-part1-20261224-r2') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
+  html.includes('css/asteria-forge-pages.css?v=forge-identity-20261225-r1') &&
+  html.indexOf('css/asteria-forge-pages.css?v=forge-identity-20261225-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
   !stylesCss.includes('Authoritative Forge gallery styles') &&
   forgeCss.includes('Authoritative Forge gallery styles'));
 check('Generic modern UI no longer overrides Forge card layout',
