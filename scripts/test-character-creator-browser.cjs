@@ -25,18 +25,26 @@ async function inspect(page,stage){
       return {top,left,width,height,right,bottom};
     };
     const boxes=selector=>[...root.querySelectorAll(selector)].map(rect).filter(r=>r.width>0&&r.height>0);
-    const clipped=[...root.querySelectorAll('.forge-panel-scroll,button,summary,.phase3-card,.phase3-pick-card,.forge-choice-copy,table')]
-      .filter(n=>n.clientWidth && n.scrollWidth>n.clientWidth+2)
+    // Cards in different scrollports can have intersecting off-screen
+    // coordinates. Check all siblings and the scrollports themselves separately.
+    const catalogues=boxes('.forge-catalogue-grid');
+    const groups=[...root.querySelectorAll('.forge-catalogue-grid')].map(el=>[...el.querySelectorAll('.forge-illustrated')].map(rect));
+    const clipped=[...root.querySelectorAll('.forge-panel-scroll,button,summary,.phase3-card,.phase3-pick-card,.forge-choice-copy,.forge-inspection,.forge-emblem,.forge-slot,.forge-profile,table')]
+      .filter(n=>n.clientWidth && (n.scrollWidth>n.clientWidth+2 ||
+        (n.matches('.forge-illustrated,[data-forge-tier]') && n.scrollHeight>n.clientHeight+2)))
       .map(n=>[n.className,n.clientWidth,n.scrollWidth,n.innerText.slice(0,32)]);
     return {width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth || root.scrollWidth>root.clientWidth+1,
-      panels:boxes('.forge-creation-panel'),cards:boxes('.forge-choice'),footer:boxes('.forge-creation-footer')[0],
+      panels:boxes('.forge-creation-panel'),cards:boxes('.forge-choice'),catalogues,groups,footer:boxes('.forge-creation-footer')[0],
       clipped,step:root.querySelector('[aria-current="step"]')?.innerText};
   });
   const tag=`${stage} ${data.width}x${data.height}`;
   assert.ok(!data.overflow,tag);
   assert.deepEqual(data.clipped,[],tag+' clipped content');
   assert.equal(data.panels.length,3);
-  for(const list of [data.panels,data.cards]){
+  for(const group of data.groups){
+    for(const card of group) assert.ok(card.height>=100 && card.width>=94,tag+' portrait too small '+JSON.stringify(card));
+  }
+  for(const list of [data.panels,data.cards,data.catalogues,...data.groups]){
     for(const [i,a] of list.entries()){
       assert.ok(a.left>=-1&&a.right<=data.width+1,tag);
       for(const b of list.slice(i+1))assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,tag+' overlap');
@@ -168,20 +176,106 @@ async function open(browser,width,height){
       await p.locator('[data-phase3-class="fighter"]').waitFor();
       await inspect(p,'class');
       if(touch) assert.ok(!(await nav.evaluate(n=>n.open)));
+      assert.ok(await next.isDisabled());
+      assert.equal(await p.locator('[data-phase3-class]').count(),await p.evaluate(()=>window.AsteriaContent.entries('class').filter(e=>e.playable&&!e.gmOnly).length));
+      const filter=p.locator('[data-forge-class-category]');
+      await filter.selectOption({label:'Religious Classes'});
+      const search=p.locator('[data-phase3-forge-search=class]');
+      await search.fill('Cler');
+      assert.equal(await p.locator('[data-phase3-class]').count(),1);
+      await search.fill('');
+      await filter.selectOption('');
+      await act('[data-phase3-class="cleric"]');
+      await p.waitForFunction(()=>window.AsteriaContent.domainsReady(['religion','talent']));
+      assert.equal(await p.locator('[role=tab]').filter({hasText:/^T[1-5]$/}).count(),5);
+      await inspect(p,'selected class');
+      assert.equal(await p.locator('[data-forge-tier].asteria-menu-button').count(),0);
+      await capture(p,'classes-'+label);
+      const tier=n=>p.locator('[data-forge-tier="'+n+'"]');
+      if(!touch){
+        await tier(1).focus();
+        await p.keyboard.press('ArrowLeft');
+        assert.equal(await tier(5).getAttribute('aria-selected'),'true');
+        await p.keyboard.press('Home');
+        assert.equal(await tier(1).getAttribute('aria-selected'),'true');
+        assert.ok(await tier(1).evaluate(el=>el===document.activeElement && getComputedStyle(el).outlineStyle!=='none'));
+      }
+      for(const n of [2,3,4,5,1]){
+        await act('[data-forge-tier="'+n+'"]');
+        assert.equal(await tier(n).getAttribute('aria-selected'),'true');
+      }
+      await p.locator('.forge-talents [data-forge-codex]').first().click();
+      await p.locator('dialog[open]').waitFor();
+      assert.equal(await p.locator('dialog button').count(),1);
+      await p.keyboard.press('Escape');
+      await act('.forge-profile [data-forge-codex]');
+      await p.locator('dialog[open]').waitFor();
+      await act('[data-phase3-close-detail]');
+      await act('[data-phase3-class-mode=multi]');
+      await act('[data-phase3-class=cleric]');
+      assert.ok(await next.isDisabled());
+      await act('[data-phase3-class=paladin]');
+      assert.equal((await current()).extraClassSlugs[0],'paladin');
+      await act('[data-forge-inspect-class=cleric]');
+      await inspect(p,'dual classes');
+      await capture(p,'multiclass-'+label);
+      await act('[data-phase3-forge-next]');
+      assert.ok(await next.isDisabled());
+      assert.ok(await p.locator('[data-phase3-step="2"]').isDisabled());
+      await inspect(p,'pantheons');
+      await capture(p,'pantheons-'+label);
+      const pantheon='[data-forge-pantheon="Pantheon of Elements"]';
+      await act(pantheon);
+      await act('[data-forge-pantheon-back]');
+      assert.equal(await p.locator('[data-phase3-class-patron-card]').count(),0);
+      await act(pantheon);
+      const god='[data-phase3-class-patron-card=abyrath]';
+      await p.locator('[data-phase3-patron-search]').fill('abyrath');
+      assert.equal(await p.locator('[data-phase3-class-patron-card]').count(),1);
+      await p.locator('[data-phase3-patron-search]').fill('');
+      await act(god);
+      assert.ok(await next.isDisabled());
+      assert.deepEqual((await current()).classPatrons,{});
+      if(width===390 || width===1440){
+        await p.reload({waitUntil:'networkidle'});
+        await p.waitForFunction(()=>window.AsteriaFirebase?.getUser?.()?.uid==='player-demo');
+        await p.evaluate(()=>window.AsteriaGameplay.openCharacterCreator());
+        await p.locator('.forge-divinity').waitFor();
+        assert.equal(await p.locator(god).getAttribute('aria-pressed'),'true');
+      }
+      await inspect(p,'patron');
+      await act('.forge-divinity [data-forge-codex]');
+      await p.locator('dialog[open]').waitFor();
+      await act('[data-phase3-close-detail]');
+      await p.locator('.forge-divinity').evaluate(el=>el.scrollIntoView({block:'center'}));
+      await capture(p,'patron-'+label);
+      await act('[data-forge-confirm]');
+      assert.ok(await next.isDisabled());
+      await act(pantheon);
+      await act(god);
+      await act('[data-forge-confirm]');
+      assert.deepEqual((await current()).classPatrons,{cleric:'abyrath',paladin:'abyrath'});
+      assert.ok(await next.isEnabled());
+      assert.equal((await p.locator('[data-forge-live-preview]').textContent()).match(/Abyrath/g).length,2);
+      await act('[data-phase3-forge-next]');
+      await p.locator('[data-phase3-detail=name]').waitFor();
+      await act('[data-phase3-forge-prev]');
+      if(width===1440 || width===390){
+        await p.setViewportSize({width:width===390?844:768,height:width===390?390:1024});
+        await inspect(p,'patron after resize');
+        await p.setViewportSize({width,height});
+        assert.equal((await current()).classPatrons.cleric,'abyrath');
+      }
+      await act('[data-forge-tab="Class"]');
+      await act('[data-phase3-class-mode=single]');
+      assert.deepEqual((await current()).classPatrons,{cleric:'abyrath'});
+      await act('[data-phase3-class="fighter"]');
+      assert.deepEqual((await current()).classPatrons,{});
+      assert.equal(await p.locator('[data-forge-tab="Patron"]').count(),0);
+      await act('[data-phase3-forge-next]');
+      await p.locator('[data-phase3-detail=name]').waitFor();
       if(width===1440||width===360){
-        await act('[data-phase3-class="cleric"]');
-        await act('[data-phase3-forge-next]');
-        await p.locator('[data-phase3-class-patron-card]').first().waitFor();
-        await inspect(p,'patron');
-        await p.locator('[data-phase3-class-patron-card]').first().click();
-        await act('[data-forge-tab="Class"]');
-        await act('[data-phase3-class="fighter"]');
-        assert.equal(await p.locator('[data-forge-tab="Patron"]').count(),0);
-        await act('[data-phase3-forge-next]');
-        await p.locator('[data-phase3-magic]').first().waitFor();
-        await inspect(p,'magic');
-        await p.locator('[data-phase3-magic]').first().press('Enter');
-        await act('[data-phase3-forge-next]');
+
         await p.locator('[data-phase3-detail=name]').fill('Mira');
         assert.match(await p.locator('.forge-live-name').textContent(),/Mira/);
         await inspect(p,'identity');
@@ -207,6 +301,10 @@ async function open(browser,width,height){
         await inspect(p,'skills');
         for(let i=0;i<4;i++)await p.locator('[data-phase3-skill]').nth(i).click();
         await act('[data-phase3-forge-next]');
+        await p.locator('[data-phase3-magic]').first().waitFor();
+        await inspect(p,'magic');
+        await p.locator('[data-phase3-magic]').first().press('Enter');
+        await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-affinity-value]').fill('53');
         await act('[data-phase3-affinity-lock]');
         await inspect(p,'affinity');
@@ -226,12 +324,15 @@ async function open(browser,width,height){
         await p.locator('[data-forge-character-id=mira]').waitFor();
         const stored=()=>p.evaluate(()=>JSON.parse(JSON.stringify(window.chars.mira)));
         const first=await stored();
-        assert.equal(first.level,0);assert.equal(first.backstory.backstory,'North coast');
+        assert.deepEqual(first.talents,{});assert.deepEqual(first.spells,[]);assert.equal(first.level,0);assert.equal(first.backstory.backstory,'North coast');
         await p.evaluate(()=>{window.chars.mira.level=17;window.chars.mira.coins={silver:33};});
         await act('[data-forge-character-id=mira] summary');
         await act('[data-forge-edit-character=mira]');
         assert.match(await p.locator('.forge-live-summary').textContent(),/Level17/);
         if(touch) await nav.locator('summary').tap();
+        await act('[data-phase3-step="1"]');
+        await p.locator('.forge-rule-note').waitFor();
+        assert.equal(await p.locator('[data-phase3-class],[data-phase3-class-mode],[data-forge-change]').count(),0);
         await act('[data-phase3-step="9"]');
         await p.locator('[data-phase3-detail=name]').fill('Mira Vale');
         assert.equal(await save.textContent(),'Save Character');
