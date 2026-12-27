@@ -2080,6 +2080,8 @@ const firebasePublicApi = {
   chooseSkillTechnique: (...args) => callTrustedAction('chooseSkillTechnique', args),
   rollSkillAffinity: (...args) => callTrustedAction('rollSkillAffinity', args),
   rollSkillTraining: (...args) => callTrustedAction('rollSkillTraining', args),
+  requestStartingWealth: (...args) => callTrustedAction('requestStartingWealth', args),
+  reviewStartingWealth: (...args) => callTrustedAction('reviewStartingWealth', args),
   requestNewSkill: (...args) => callTrustedAction('requestNewSkill', args),
   reviewNewSkill: (...args) => callTrustedAction('reviewNewSkill', args),
   reconcileLegacySkillRanks: (...args) => callTrustedAction('reconcileLegacySkillRanks', args),
@@ -2516,22 +2518,42 @@ const firebasePublicApi = {
       // Preserve concurrent gameplay writes on cosmetic edits.
       function identityPatch(sheet){
         const keys=['name','initial','nickname','age','gender','pronouns','appearance','image','portrait','portraitPosition'];
+        if(options.storyDirty)keys.push('family_tree','backstory');
         return Object.fromEntries(keys.filter(key=>Object.hasOwn(sheet,key)).map(key=>[key,sheet[key]]));
       }
       const writeCharacter = writer => {
         const payload=options.identityOnly ? {...identityPatch(clean),character:identityPatch(clean.character || {})} : clean;
+        if(options.identityOnly && options.storyDirty && clean.character?.origin?.data)
+          payload.character.origin={data:clean.character.origin.data};
         writer.set(privateRef, {...payload, id, ownerUid:uid, updatedAt:serverTimestamp()}, {merge:true});
         writer.set(profileRef, {characters:arrayUnion(id), updatedAt:serverTimestamp()}, {merge:true});
       };
       if(currentUser?.uid!==uid) return fail('Account changed during character save.');
-      if(options.expectedCoreRevision !== undefined){
+      const hasGrant=clean.startingWealth?.version===1;
+      if(options.expectedCoreRevision !== undefined || hasGrant){
+        function resumeInitialSave(prior){
+          if(!prior || prior.ownerUid!==uid || prior.startingWealth?.version!==1 ||
+             prior.startingWealth.socialClass!==clean.startingWealth?.socialClass ||
+             prior.origin!==clean.origin || prior.name!==clean.name || prior.id!==id)
+            throw Error('A different character already exists. Reopen My Characters.');
+          // A lost acknowledgement must not rewrite inventory or the grant.
+          Object.assign(clean,prior);
+        }
         await runTransaction(db, async transaction => {
           const saved = await transaction.get(privateRef);
+          if(options.initialForge && saved.exists())return resumeInitialSave(saved.data());
+          if(!saved.exists() && hasGrant){
+            transaction.set(doc(db,'users',uid,'characters',id,'forgeGrants','starting'),clean.startingWealth);
+          }
           if(options.identityOnly && !saved.exists()) throw new Error('This character was removed. Reopen My Characters.');
-          if(saved.exists() && Number(saved.data().coreRevision || 0) !== options.expectedCoreRevision)
+          if(saved.exists() && options.expectedCoreRevision!==undefined && Number(saved.data().coreRevision || 0) !== options.expectedCoreRevision)
             throw new Error('Character progression changed. Reload the character before saving this edit.');
           if(saved.exists()){
             const prior=saved.data();
+            if(prior.startingWealth?.version===1){
+              clean.startingWealth=prior.startingWealth;
+              clean.coins=prior.coins;
+            }
             for(const [next,old] of [[clean,prior],[clean.character,prior.character]]){
               if(!next || typeof next!=='object')continue;
               if(next.affinityRolls)next.affinityRolls.skills=old?.affinityRolls?.skills||{};
@@ -2539,12 +2561,21 @@ const firebasePublicApi = {
             }
           }
           writeCharacter(transaction);
+        }).catch(async error=>{
+          // Firestore may evaluate the second write to the create-only marker
+          // before reporting a conflict on the character read. Verify the
+          // winning commit with a fresh server transaction, never a cache hit.
+          if(!options.initialForge || !hasGrant || error.code!=='permission-denied')throw error;
+          const winner=await runTransaction(db,tx=>tx.get(privateRef));
+          if(!winner.exists())throw error;
+          resumeInitialSave(winner.data());
         });
       } else {
         const batch = writeBatch(db);
         writeCharacter(batch);
         await batch.commit();
       }
+      if(options.initialForge && hasGrant)Object.assign(character,clean);
       // The write belongs to the captured account even if sign-in changed
       // while Firestore was acknowledging it. Do not touch the new session.
       if(currentUser?.uid!==uid) return true;

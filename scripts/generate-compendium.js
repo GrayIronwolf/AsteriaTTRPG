@@ -132,10 +132,13 @@ function forgeRules(entries) {
   const deities = entries.filter(e => e.domain === 'religion' && usable(e) && e.sourcePath.startsWith('content/theology/') &&
     (['theology','god','deity'].includes(e.metadata.type) || e.tags.includes('deity') || e.tags.includes('god')) &&
     !e.tags.includes('pantheon') && !e.metadata.restricted && !e.metadata.requiresGMApproval && !e.metadata.gmApprovalRequired);
+  // A literal array spends one Rules expression per deity at runtime. The
+  // anchored RE2 alternation has exactly the same membership semantics.
+  if(!deities.length || deities.some(e=>!/^[a-z0-9_-]+$/.test(e.slug)))throw Error('Invalid Forge deity slug.');
   const lists = {
     forgeClassNames:Object.fromEntries(classes.map(e => [e.slug,e.title])),
     forgeReligiousClasses:classes.filter(e => (e.metadata.classCategory || e.category) === 'Religious Classes').map(e => e.slug),
-    forgeDivinities:deities.map(e => e.slug)
+    forgeDivinities:'^('+deities.map(e => e.slug).join('|')+')$'
   };
   const block = Object.entries(lists).map(([key,data]) =>
     `    function ${key}() {\n      return ${JSON.stringify(data).replace(/,(?=")/g,',\n        ')};\n    }`).join('\n');

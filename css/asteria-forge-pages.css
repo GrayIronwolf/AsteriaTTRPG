@@ -1129,3 +1129,99 @@ body main.main:has(#workspace.show .forge-creation-shell){
   #phase3GameplayShell .forge-appearance .identity-box :is(input:not([type=color]),select,button){min-height:42px}
   #phase3GameplayShell .identity-box .identity-palette :is(button,.identity-picker){width:40px;min-height:40px}
 }
+
+/* Stage 4 uses the existing Obsidian frames, typography and container. */
+#phase3GameplayShell .forge-origin {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+  color:var(--forge-ink);font:1rem/1.35 Georgia,serif;overflow-wrap:anywhere;
+}
+#phase3GameplayShell .forge-origin :where(div,section,label,fieldset){min-width:0}
+#phase3GameplayShell .origin-wide {grid-column:1/-1}
+#phase3GameplayShell .origin-column {display:grid;gap:12px;align-content:start}
+#phase3GameplayShell .origin-cards,
+#phase3GameplayShell .origin-choices,
+#phase3GameplayShell .origin-pairs {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:5px;
+}
+#phase3GameplayShell .origin-cards {grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr}
+#phase3GameplayShell .origin-choices {grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr))}
+#phase3GameplayShell .forge-origin .identity-box :is(.origin-card,[data-phase3-origin]){
+  --edge:linear-gradient(132deg,#4c5363,#dccdaf 12%,#595b63 24%,#aea694 55%,#353a46 79%,#bdaf97);
+  position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:auto;min-width:0;width:100%;max-width:100%;min-height:44px;padding:10px 7px;gap:4px;
+  font:1rem/1.22 Georgia,serif;overflow-wrap:anywhere;white-space:normal;letter-spacing:normal;
+  background:var(--edge)!important;clip-path:var(--forge-cut);border:0!important;border-radius:0;color:#efe3cd;cursor:pointer;
+}
+#phase3GameplayShell .forge-origin .identity-box :is(.origin-card,[data-phase3-origin])::before{
+  content:"";position:absolute;inset:1.5px;clip-path:inherit;z-index:-1;
+  background:linear-gradient(145deg,#101e31fa,#060c16ec),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover;
+}
+#phase3GameplayShell .forge-origin .identity-box :is(.origin-card,[data-phase3-origin])[aria-pressed=true]{
+  --edge:linear-gradient(130deg,#a87835,#fff6bd 25%,#dc9a37 68%,#ffe9a3);
+  color:#fff3c0;box-shadow:none
+}
+#phase3GameplayShell .forge-origin .identity-box :is(.origin-card,[data-phase3-origin])[aria-pressed=true]::before{
+  inset:3px;background:linear-gradient(#1e1822,#241b14);box-shadow:inset 0 0 24px #d88d2d6b
+}
+#phase3GameplayShell .forge-origin .identity-box button:focus-visible{
+  outline:3px solid #ebd9ff;outline-offset:-5px;--edge:#deb3ff;
+}
+#phase3GameplayShell .forge-origin .identity-box .origin-card{padding:5px 5px 10px;justify-content:flex-start}
+#phase3GameplayShell .origin-card strong{
+  font:600 clamp(1.05rem,2.5cqi,1.36rem)/1.15 var(--forge-display);font-variant:small-caps;letter-spacing:.025em;
+}
+#phase3GameplayShell .origin-landscape{
+  position:relative;overflow:hidden;display:block;width:100%;height:clamp(90px,13cqi,180px);
+  clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%,0 9px);
+  border-bottom:1px solid #ba995fbb;margin-bottom:3px;
+}
+#phase3GameplayShell .origin-landscape::before{
+  content:"";position:absolute;left:0;width:100%;aspect-ratio:1;top:50%;transform:translateY(-50%);
+  background:url('../assets/ui/forge/social-classes.webp') var(--art-x) var(--art-y)/300% 200% no-repeat;
+}
+#phase3GameplayShell .origin-card:nth-child(4) .origin-landscape::before,
+#phase3GameplayShell .origin-card:nth-child(5) .origin-landscape::before{transform:translateY(-40%)}
+#phase3GameplayShell .origin-landscape svg,#phase3GameplayShell .origin-landscape i{
+  position:absolute;left:7px;bottom:6px;border:1px solid #f6d78f;border-radius:50%;box-shadow:0 1px 6px #000;
+  width:34px;height:34px;padding:5px;color:#ffde92;background:#090c14f0;
+  fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round
+}
+#phase3GameplayShell .origin-landscape i{
+  left:auto;right:6px;top:6px;background:#f6d78f;color:#221a0c;font:bold 1rem/1 Georgia,serif;width:28px;height:28px
+}
+#phase3GameplayShell .origin-description{padding:0 5px 4px;font-size:.9rem;color:#d1d6e0}
+#phase3GameplayShell .origin-funds{display:flex;flex-wrap:wrap;gap:5px;align-items:center;color:#ffda90;font-weight:600}
+#phase3GameplayShell .origin-card .origin-funds{margin-top:auto;justify-content:center}
+#phase3GameplayShell .origin-funds img,#phase3GameplayShell .forge-live-summary dd img[src*="/currency/"]{
+  width:23px;height:23px;object-fit:contain;clip-path:circle(45%);vertical-align:middle;display:inline-block
+}
+#phase3GameplayShell .origin-approval{font-size:.87rem;color:#bdd7d1}
+#phase3GameplayShell .origin-approval.requires-gm,#phase3GameplayShell .origin-status{color:#ffcc91!important;font-weight:600}
+#phase3GameplayShell :is(.forge-origin,.origin-review) label{display:grid;gap:5px;margin:3px 0}
+#phase3GameplayShell :is(.forge-origin,.origin-review) :is(input,textarea,select){
+  background:#070c16;color:#fcf4df;border:1px solid #998b75;border-radius:4px;width:100%;min-width:0;max-width:100%;
+  height:auto;min-height:42px;line-height:1.25;padding:7px 8px;color-scheme:dark;font-size:1rem;
+}
+#phase3GameplayShell .forge-origin select:disabled{color:#b1bac7;border-color:#647182}
+#phase3GameplayShell .origin-family{border-top:1px solid #ab915868;padding-top:5px}
+#phase3GameplayShell .origin-family h4{margin:4px 0 8px;color:#f3dfba;font:inherit}
+#phase3GameplayShell .origin-family fieldset{padding:10px;margin:6px 0;border:1px solid #88755a80}
+#phase3GameplayShell .origin-family .forge-secondary{min-height:42px;height:auto;max-width:100%;white-space:normal}
+#phase3GameplayShell .origin-review{display:block;grid-column:1/-1;overflow-wrap:anywhere}
+#phase3GameplayShell .origin-review summary{cursor:pointer;font-size:1.1rem;padding:10px;color:#efd69e}
+#phase3GameplayShell .origin-review dd{white-space:pre-wrap;margin:3px 0 10px}
+#phase3GameplayShell .origin-review dt{color:#ecc580}
+@container forge-content (max-width:640px){
+  #phase3GameplayShell .forge-origin {grid-template-columns:minmax(0,1fr)}
+  #phase3GameplayShell .origin-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #phase3GameplayShell .origin-landscape{height:clamp(82px,22cqi,120px)}
+}
+@container forge-content (max-width:440px){
+  #phase3GameplayShell .origin-pairs{grid-template-columns:minmax(0,1fr)}
+  #phase3GameplayShell .origin-cards{gap:6px}
+  #phase3GameplayShell .origin-description{font-size:.86rem;padding-inline:1px}
+  #phase3GameplayShell .origin-card .origin-funds{font-size:.88rem}
+}
+@media(prefers-reduced-motion:reduce){
+  #phase3GameplayShell .forge-origin *{transition:none;animation:none}
+}

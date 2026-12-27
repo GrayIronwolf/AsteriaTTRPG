@@ -109,25 +109,33 @@ test('actual two-class Forge payload saves, reloads, permits cosmetic edits and 
 
 test('new Forge writes require a valid class list, confirmed patronage and a clean Level 0 sheet',async()=>{
   const sheet=await dualPatronSheet(talentSystem);
-  const ref=doc(user('alice'),'users/alice/characters/vela');
+  const client=user('alice');
+  const ref=doc(client,'users/alice/characters/vela');
+  const attempt=payload=>{
+    const batch=writeBatch(client);
+    batch.set(ref,{...payload,ownerUid:'alice'});
+    batch.set(doc(ref,'forgeGrants','starting'),sheet.startingWealth);
+    return batch.commit();
+  };
   for(const patch of [{name:''},{name:'    '},{classSlugs:[]},{classSlugs:['cleric','cleric']},{classSlugs:['cleric','paladin','fighter']},
     {classPatrons:[]},{talents:{ward:{rank:1}}},{level:1},{spells:[{name:'Spark'}]},{talentClasses:['cleric','wizard']}])
-    await assert.rejects(setDoc(ref,{...sheet,ownerUid:'alice',...patch}),error=>error.code==='permission-denied');
+    await assert.rejects(attempt({...sheet,...patch}),error=>error.code==='permission-denied');
   const corrupt=structuredClone(sheet);
   for(const patrons of [corrupt.classPatrons,corrupt.religiousPatrons,corrupt.character.classPatrons,
     corrupt.character.religiousPatrons,corrupt.character.magic.patrons,corrupt.character.magic.classPatrons,corrupt.character.class.patrons])
     patrons[0].patronSlug='old-iron-saints';
-  await assert.rejects(setDoc(ref,{...corrupt,ownerUid:'alice'}),error=>error.code==='permission-denied');
+  await assert.rejects(attempt(corrupt),error=>error.code==='permission-denied');
   assert.equal((await getDoc(ref)).exists(),false);
 });
 
 test('owner can still edit an older character without replacing historical class or patron aliases',async()=>{
   const path='users/alice/characters/legacy';
-  const old={ownerUid:'alice',klass:'Cleric',level:39,character:{magic:{patrons:['Historical']}}};
+  const old={ownerUid:'alice',klass:'Cleric',level:39,startingWealth:'Old ledger',coins:{gold:8},actionLog:[{id:'trade'}],character:{magic:{patrons:['Historical']}}};
   await db.doc(path).set(old);
   const ref=doc(user('alice'),path);
   await setDoc(ref,{name:'Updated'},{merge:true});
   await assert.rejects(setDoc(ref,{classSlug:'wizard'},{merge:true}),error=>error.code==='permission-denied');
+  await assert.rejects(setDoc(ref,{startingWealth:offerFor('wealthy')},{merge:true}),error=>error.code==='permission-denied');
   assert.deepEqual((await getDoc(ref)).data(),{...old,name:'Updated'});
 });
 
@@ -136,11 +144,17 @@ test('identity-only saves are revision checked and cannot write an old inventory
   const sheet=await dualPatronSheet(talentSystem);
   const dest=doc(client,'users/alice/characters/'+sheet.id);
   const before={...sheet,ownerUid:'alice',coreRevision:4,coins:{gold:2},hp:[16,130],inventory:[{id:'current'}]};
-  await setDoc(dest,before);
+  // This fixture represents a progressed character, not a new starting wallet.
+  await api.saveCharacter(sheet.id,{...sheet,ownerUid:'alice'},{throwOnError:true});
+  await db.doc(dest.path).set(before);
   const edit={...before,coins:{gold:0},inventory:[],hp:[1,10],name:'Vela Bright',appearance:{skin_colour:'#245bab',portraitCrop:{x:22,y:4,zoom:160}}};
   await assert.rejects(api.saveCharacter(sheet.id,edit,{throwOnError:true,identityOnly:true,expectedCoreRevision:3}),/progression changed/);
   await api.saveCharacter(sheet.id,edit,{throwOnError:true,identityOnly:true,expectedCoreRevision:4});
+  await api.saveCharacter(sheet.id,{...edit,backstory:{birthplace:'Original town',goals:'Go home'},
+    family_tree:{guardians:[{name:'Sera'}]}},{throwOnError:true,identityOnly:true,storyDirty:true,expectedCoreRevision:4});
   const saved=(await getDoc(dest)).data();
+  assert.equal(saved.backstory.goals,'Go home');
+  assert.equal(saved.family_tree.guardians[0].name,'Sera');
   assert.equal(saved.name,'Vela Bright');
   assert.deepEqual(saved.appearance,edit.appearance);
   for(const key of ['coins','inventory','hp','classSlugs','classPatrons','talents','affinityRolls']) assert.deepEqual(saved[key],before[key]);
@@ -177,4 +191,156 @@ test('portrait uploads use the signed-in owner, never overwrite an old object an
   await assert.rejects(api.uploadForgePortrait('../bob',blob),/Invalid character/);
   await assert.rejects(api.uploadForgePortrait('a',new Blob(['gif'],{type:'image/gif'})),/Invalid/);
   assert.equal((await getDoc(doc(session.firestore(),'users/alice/characters/a'))).data().portrait,undefined);
+});
+
+import {initializeApp,deleteApp} from 'firebase-admin/app';
+import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+import {executeAction} from '../functions/handler.mjs';
+import {initialWallet,offerFor,SOCIAL_CLASSES} from '../src/state/forgeOrigin.mjs';
+import {characterCurrencyCopper} from '../src/state/shopTransactionModel.mjs';
+
+let admin,adminDb;
+before(()=>{
+  assert.match(process.env.FIRESTORE_EMULATOR_HOST||'',/^(127\.0\.0\.1|localhost):\d+$/);
+  admin=initializeApp({projectId:'demo-asteria'},'forge-origin-test');
+  adminDb=getFirestore(admin);
+});
+after(async()=>{if(admin)await deleteApp(admin);});
+const invoke=(uid,action,requestId,...args)=>executeAction(adminDb,uid,{action,requestId,args},()=>FieldValue.serverTimestamp());
+async function startWallet(tier){
+  const template=await dualPatronSheet(talentSystem);
+  const id='hero-'+tier;
+  const sheet={...template,id,ownerUid:'alice',origin:'custom',originTitle:'Court envoy',
+    backstory:{customDescription:'Served at court'},startingWealth:offerFor(tier),coins:initialWallet(tier)};
+  sheet.character.origin={slug:sheet.origin,title:sheet.originTitle,data:sheet.backstory};
+  const client=user('alice'),api=forgeSaveApi(client);
+  const ref=doc(client,'users/alice/characters/'+id);
+  const options={throwOnError:true,initialForge:true};
+  const save=()=>api.saveCharacter(id,structuredClone(sheet),options);
+  return {id,sheet,ref,save,client};
+}
+
+test('actual atomic save checks all six tiers and refuses forged balances, repeat credits and deleted ID replay',async()=>{
+  for(const [i,{id:tier}] of SOCIAL_CLASSES.entries()){
+    const {sheet,id,save,ref,client}=await startWallet(tier);
+    const marker=doc(ref,'forgeGrants','starting');
+    const tamper=writeBatch(client);
+    tamper.set(ref,{...sheet,coins:{gold:999}});
+    tamper.set(marker,sheet.startingWealth);
+    await assert.rejects(tamper.commit(),e=>e.code==='permission-denied');
+    assert.deepEqual(await Promise.all([save(),save()]),[true,true]);
+    const saved=(await getDoc(ref)).data();
+    assert.equal(characterCurrencyCopper(saved),[20,100,1000,3000,0,0][i]);
+    assert.equal(saved.startingWealth.status,i>=4?'pending-campaign':'not-required');
+    for(const patch of [{startingWealth:{granted:true,status:'approved'}},{coins:{gold:1}},{coinPouch:{gold:1}},{origin:'noble'}])
+      await assert.rejects(setDoc(ref,patch,{merge:true}),e=>e.code==='permission-denied');
+    await assert.rejects(deleteDoc(marker),e=>e.code==='permission-denied');
+    await assert.rejects(setDoc(doc(user('bob'),ref.path),{name:'Stolen'},{merge:true}),e=>e.code==='permission-denied');
+    await adminDb.doc(ref.path).update({coins:{copper:7},coreRevision:4});
+    await save();
+    assert.deepEqual((await getDoc(ref)).data().coins,{copper:7},id);
+    await deleteDoc(ref);
+    await assert.rejects(save(),e=>e.code==='permission-denied');
+  }
+});
+async function linkWallet(h,campaignId='coast',characterId='linked',v2=true){
+  const {id,ref}=h;
+  const source=adminDb.doc(ref.path);
+  const campaign=adminDb.doc('campaigns/'+campaignId);
+  await campaign.set({id:campaignId,name:'The Coast',membershipSchemaVersion:v2?2:1,ownerUid:'gm',
+    roles:{alice:'player',bob:'player'},playerCharacterLinks:{[characterId]:'alice'},
+    players:{alice:{displayName:'Alice',characterIds:[characterId]}}});
+  if(v2)for(const uid of ['alice','bob'])
+    await campaign.collection('members').doc(uid).set({uid,campaignId,role:'player',status:'active'});
+  await source.update({sharedCampaignId:campaignId,linkedCampaignIds:[campaignId],campaignCharacterIds:{[campaignId]:characterId}});
+  const shared=campaign.collection('characters').doc(characterId);
+  await shared.set({...((await source.get()).data()),id:characterId,sourceCharacterId:id,status:'linked'});
+  const request=(token,uid='alice')=>invoke(uid,'requestStartingWealth',token,campaignId,characterId);
+  const review=(token,requestId,decision='approved',uid='gm')=>invoke(uid,'reviewStartingWealth',token,campaignId,characterId,requestId,decision);
+  return {source,campaign,shared,request,review};
+}
+
+test('only an active linked owner submits, only a different authorized GM decides, concurrent approvals issue once',async()=>{
+  const h=await startWallet('upper');
+  await h.save();
+  const {source,campaign,shared,request,review}=await linkWallet(h);
+  await assert.rejects(request('other','bob'),/another account/);
+  await assert.rejects(review('premature','ask'),/changed/);
+  const pending=await request('ask');
+  assert.equal(pending.status,'pending-gm');
+  assert.equal((await request('again')).requestId,'ask');
+  const record=(await shared.get()).data();
+  assert.equal(record.startingWealth.description,'Served at court');
+  assert.equal(record.startingWealth.ownerName,'Alice');
+  assert.equal(characterCurrencyCopper(record),0);
+  await campaign.collection('liveSession').doc('current').set({id:'live',status:'active',expiresAt:new Date(Date.now()+3600000)});
+  const adjustment=await invoke('alice','updateCampaignCharacterCurrency','inflate','coast','linked','gold',20);
+  assert.equal(adjustment.ok,false);
+  assert.match(adjustment.error,/GM currency grant/);
+  assert.equal(characterCurrencyCopper((await source.get()).data()),0);
+  await assert.rejects(review('player','ask','approved','bob'),/Only the GM/);
+  await assert.rejects(review('outsider','ask','approved','stranger'),/membership/);
+  await campaign.collection('members').doc('alice').update({role:'co-gm'});
+  await assert.rejects(review('self','ask','approved','alice'),/own starting wealth/);
+  await campaign.collection('members').doc('alice').update({status:'inactive'});
+  await assert.rejects(review('inactive','ask'),/member/);
+  await campaign.collection('members').doc('alice').update({role:'player',status:'active'});
+  await assert.rejects(setDoc(doc(user('alice'),shared.path),{coins:{gold:20}},{merge:true}),e=>e.code==='permission-denied');
+  for(const row of [source,shared])await row.update({coins:{gold:2,silver:4},actionLog:[{id:'prior'}]});
+  const results=await Promise.allSettled([review('yes1','ask'),review('yes2','ask')]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1,JSON.stringify(results));
+  assert.equal((await review(results[0].status==='fulfilled'?'yes1':'yes2','ask')).status,'approved');
+  await assert.rejects(request('tryagain'),/No pending/);
+  await h.save();
+  for(const row of [source,shared]){
+    const saved=(await row.get()).data();
+    assert.deepEqual(saved.coins,{gold:22,silver:4});
+    assert.equal(saved.startingWealth.status,'approved');
+    assert.equal(saved.actionLog[1].id,'prior');
+    assert.deepEqual(saved.inventory,h.sheet.inventory);
+  }
+  const events=await campaign.collection('events').get();
+  assert.equal(events.size,1);
+  assert.equal(events.docs[0].data().payload.amount,20);
+  const second=await linkWallet(h,'new','newId');
+  await assert.rejects(second.request('rejoin'),/No pending/);
+  assert.equal((await second.shared.get()).data().coins.gold,22);
+});
+
+test('detached and superseded requests fail, decline is final and keeps gameplay and wallets intact',async()=>{
+  const h=await startWallet('wealthy');
+  await h.save();
+  const old=await linkWallet(h,'old','first',false);
+  await old.request('firstRequest');
+  await old.shared.update({status:'unlinked'});
+  await assert.rejects(old.review('old1','firstRequest'),/active campaign/);
+  const next=await linkWallet(h);
+  await next.request('secondRequest');
+  await old.shared.update({status:'linked'});
+  await assert.rejects(old.review('old2','firstRequest'),/no longer matches/);
+  await assert.rejects(next.review('wrong','firstRequest'),/changed/);
+  assert.equal((await next.review('no','secondRequest','declined')).status,'declined');
+  await assert.rejects(next.review('later','secondRequest'),/No pending/);
+  for(const row of [next.source,next.shared]){
+    const saved=(await row.get()).data();
+    assert.equal(saved.startingWealth.status,'declined');
+    assert.equal(characterCurrencyCopper(saved),0);
+    assert.deepEqual(saved.classPatrons,h.sheet.classPatrons);
+  }
+  assert.equal((await next.shared.get()).data().status,'linked');
+});
+
+test('a legacy campaign import must preserve both the locked offer and empty wallet',async()=>{
+  const h=await startWallet('wealthy');
+  await h.save();
+  await adminDb.doc('campaigns/v1').set({id:'v1',ownerUid:'gm',roles:{alice:'player'},playerUids:['alice']});
+  const dest=doc(h.client,'campaigns/v1/characters/'+h.id);
+  const projected={...(await getDoc(h.ref)).data(),sharedCampaignId:'v1',sourceCharacterId:h.id,status:'linked'};
+  const withoutOffer={...projected};
+  delete withoutOffer.startingWealth;
+  for(const invalid of [withoutOffer,{...projected,coins:{gold:1}}]){
+    await assert.rejects(setDoc(dest,invalid),e=>e.code==='permission-denied');
+  }
+  await setDoc(dest,projected);
+  assert.equal((await getDoc(dest)).data().startingWealth.status,'pending-campaign');
 });

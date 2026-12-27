@@ -1,3 +1,5 @@
+import {StartingWealth} from './StartingWealth.jsx';
+import {FAMILY,familySummary,storyFrom} from '../state/forgeOrigin.mjs';
 import { spellPaymentProblem } from '../state/combatRules.mjs';
 import { universalSkillPreview } from '../state/universalCheckModel.mjs';
 import { CombatActionButton } from './CombatPanel.jsx';
@@ -132,7 +134,9 @@ export function CharacterTab({ campaignId, character, editable }) {
   const schema=character.character || {};
   const schemaOrigin=schema.origin || {};
   const appearance={...(schema.appearance || {}),...(character.appearance || {})};
-  const origin={...(schemaOrigin.data || {}),...(character.backstory || {})};
+  const origin=storyFrom(character);
+  for(const key of ['birthplacePath','customBirthplace','backgroundId'])delete origin[key];
+  if(origin.customDescription)delete origin.backgroundDescription;
   const family={...(schema.family_tree || {}),...(character.family_tree || {})};
   const race=typeof character.race==='object' ? character.race.title || character.race.name : character.race || schema.race?.title;
   const campaign=character.campaignName || character.campaign || 'Linked campaign';
@@ -148,7 +152,8 @@ export function CharacterTab({ campaignId, character, editable }) {
   const originRows=detailRows(origin,['birthplace','history','backstory','personality','goals','ideals','flaws','notes'],[
     {key:'origin',label:'Origin',value:detailValue(character.originTitle || schemaOrigin.title || character.origin)}
   ]).sort((left,right)=>left.key==='origin'?-1:right.key==='origin'?1:0);
-  const familyRows=detailRows(family,['father','mother','siblings','partner','children']);
+  for(const key of Object.keys(FAMILY))family[key]=familySummary(family[key]);
+  const familyRows=detailRows(family,Object.keys(FAMILY));
   const portrait=character.image || character.portrait || appearance.image || appearance.portrait;
   return <div className="react-character-tab-grid">
     <div className="react-character-primary-column">
@@ -158,6 +163,7 @@ export function CharacterTab({ campaignId, character, editable }) {
     <CharacteristicsPanel campaignId={campaignId} character={character} editable={editable}/>
     <div className="react-character-information-grid">
       <CharacterDetailPanel title="Appearance" rows={appearanceRows} emptyMessage="Appearance details have not been recorded yet."/>
+      <StartingWealth campaignId={campaignId} character={character}/>
       <CharacterDetailPanel title="Origin & Background" rows={originRows} emptyMessage="Origin and background details have not been recorded yet."/>
       <CharacterDetailPanel title="Family & Personal History" rows={familyRows} emptyMessage="Family information has not been recorded yet."/>
     </div>

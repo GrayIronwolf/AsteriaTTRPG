@@ -1,3 +1,4 @@
+import {WealthRequests} from './StartingWealth.jsx';
 import React,{useEffect,useState} from 'react';
 import {RestRequestsPanel} from './CharacterSystemsPanels.jsx';
 import {firebaseService} from '../firebase/asteriaFirebaseService.js';
@@ -29,6 +30,7 @@ export function GMQuickRequests({campaignId,characters={},editable=false,onNavig
       <span>{row.skill||row.characteristic||row.type||'Check'} · {row.status}</span>
     </div>)}
     <button type="button" onClick={()=>onNavigate('tools')}>Open Check Requests</button>
+    <WealthRequests campaignId={campaignId} characters={characters}/>
     <RestRequestsPanel campaignId={campaignId} characters={characters} editable={editable}/>
     {error?<p role="alert">{error}</p>:null}
   </div>;

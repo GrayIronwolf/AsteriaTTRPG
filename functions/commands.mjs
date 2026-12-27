@@ -1,3 +1,4 @@
+import {creditCurrency,createStartingWealthCommands} from './startingWealthCommands.mjs';
 import {applyRankReview, reconcileConfirmedRanks, reviewableSkills} from './skillRankRepair.mjs';
 import { auditLegacySkillPromotion, correctReviewedLegacySkill } from '../src/state/skillAffinityReconciliation.mjs';
 import { advanceOwnedSkill, grantNoviceSkill, ownedSkillRecord, resolveCanonicalSkill, skillAffinityCap, skillProgressKey, earnedSkillRank } from '../src/state/skillProgressionModel.mjs';
@@ -451,6 +452,7 @@ async function mutateQuest(campaignId,characterId,questId,operation,{gm=false,no
 }
 
 const commands = {
+  ...createStartingWealthCommands(context,{requireCampaignGM,appendActivity}),
   grantCharacterXP: async function(campaignId,characterId,amount,reason='',encounterHistoryId=''){
     const xp=Number(amount),why=String(reason||'').trim().slice(0,300);
     if(!Number.isSafeInteger(xp)||xp<1||xp>1000000)
@@ -1048,13 +1050,8 @@ const commands = {
         });
         if(reward.items.length)character.pendingItemRewards=pending;
         if(reward.currency.amount){
-          character.coins={...(character.coins||character.coinPouch||{})};
           const key=reward.currency.key;
-          const current=Number(character.coins[key]||0);
-          if(!Number.isSafeInteger(current)||current<0 ||
-            !Number.isSafeInteger(current+reward.currency.amount))
-            throw new Error('The character currency balance is invalid or would overflow.');
-          character.coins[key]=current+reward.currency.amount;
+          creditCurrency(character,reward.currency);
           appendActivity(character,{
             type:'gm-currency-reward',message:`GM awarded ${reward.currency.amount} ${key.replaceAll('_',' ')}.`,
             rewardId:currencyRef.id
@@ -2024,6 +2021,8 @@ const commands = {
         const character=Object.assign({id:characterId},snapshot.data());
         await verifyOwnedLiveCharacter(transaction,campaignId,characterId,character,refs);
         character.coins={...(character.coins||character.coinPouch||{})};
+        if(character.startingWealth?.version===1 && amount>0)
+          throw Error('Positive adjustments for Forge wallets require a GM currency grant.');
         const storedKey=Object.keys(character.coins).find(value=>liveSlug(value).replaceAll('-','_')===currency) || currency;
         character.coins[storedKey]=Math.max(0,Number(character.coins[storedKey]||0)+Number(amount||0));
         const label=currency.replaceAll('_',' ').replace(/\b\w/g,value=>value.toUpperCase());
