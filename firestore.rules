@@ -304,12 +304,15 @@ service cloud.firestore {
         !record.keys().hasAny(['unlockedTalents','selectedTalents','knownSpells','activeSpells',
           'primaryClass','secondaryClasses','classes','classNames']);
     }
+    function namedCharacter(sheet) {
+      return sheet.name is string && sheet.name.matches('.*[^\\s].*');
+    }
     function validNewForge(sheet) {
       let ids = sheet.classSlugs;
       let dual = ids.size() == 2;
       let sub = sheet.character;
       let names = forgeClassNames();
-      return ids is list && ids.size() in [1,2] && sheet.forgeClassVersion == 2 &&
+      return namedCharacter(sheet) && ids is list && ids.size() in [1,2] && sheet.forgeClassVersion == 2 &&
         emptyStartingAbilities(sheet) && emptyStartingAbilities(sub) &&
         !sheet.keys().hasAny(['class']) &&
         !sub.keys().hasAny(['klass','classSlug','classInfo','talentClasses','talentClass']) &&
@@ -430,6 +433,7 @@ service cloud.firestore {
           skillAffinityFields(request.resource.data) == skillAffinityFields({}) &&
           matchingLinkedOwner(request.resource.data, characterId, uid);
         allow update: if ownsUserData(uid) && resource.data.ownerUid == uid &&
+          (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
           sameClasses(request.resource.data, resource.data) && samePatrons(request.resource.data, resource.data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(resource.data) &&
           request.resource.data.ownerUid == uid && matchingLinkedOwner(request.resource.data, characterId, uid);
