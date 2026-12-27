@@ -2482,9 +2482,15 @@ function v1722CurrentMagicAccess(){
 function v1722SpellCards(){
   const access=v1722CurrentMagicAccess();
   const types=asteriaSpellTabV1722==='all'?access:access.filter(x=>x===asteriaSpellTabV1722);
+  const sheet=(typeof v1721Actor==='function'?v1721Actor():null)||(chars&&chars[currentPlayerId?.()]);
+  // Element access determines affinity. Only learned or granted spells belong
+  // on new Forge sheets. Keep the original display for legacy characters.
+  const owned=sheet?.forgeClassVersion===2 ? new Set([sheet.spells,sheet.activeSpells,sheet.knownSpells]
+    .flatMap(records=>Array.isArray(records)?records:Object.keys(records||{}))
+    .map(row=>typeof row==='string'?row:row?.name||row?.title)) : null;
   return types.flatMap(key=>{
     const type=v1722MagicDef(key);
-    return (type.spells||[]).map(s=>({key,type,name:s[0],cost:s[1],school:s[2]}));
+    return (type.spells||[]).filter(s=>!owned||owned.has(s[0])).map(s=>({key,type,name:s[0],cost:s[1],school:s[2]}));
   });
 }
 function v1722RenderSpellPanel(){

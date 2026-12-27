@@ -29,41 +29,7 @@ test('race continuation is guarded and resource formula reused',()=>{
 
 import canonical from '../data/compendium.js';
 
-// Use the actual Forge in a new browser-like realm. Only DOM replacement is
-// stubbed. Selection, validation, calculation and save code run unmodified.
-function runtime(){
-  const messages=[], writes=[], storage=new Map();
-  const window={
-    chars:{}, session:{uid:'owner'}, ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:canonical,
-    AsteriaFirebase:{getUser:()=>({uid:window.session.uid}),isReady:()=>true,
-      saveCharacter:async(id,character)=>{writes.push([id,character]);return true;}},
-    toast:message=>messages.push(message),
-    addEventListener(){}, dispatchEvent(){},
-    asteriaResourceMaxFromCharacteristic:(value,mod=0)=>10+10*value+mod
-  };
-  const localStorage={
-    getItem:key=>storage.get(key) || null,
-    setItem:(key,value)=>storage.set(key,value),
-    removeItem:key=>storage.delete(key)
-  };
-  const context=vm.createContext({window,localStorage,console,document:{readyState:'loading',
-    addEventListener(){},getElementById(){return null;},querySelectorAll(){return [];},body:{dataset:{}}},
-    CSS:{escape:String},setTimeout,clearTimeout,URL,URLSearchParams});
-  for(const name of ['character-access','compendium-registry']){
-    vm.runInContext(readFileSync(new URL(`../js/${name}.js`,import.meta.url),'utf8'),context);
-  }
-  vm.runInContext(js.replace(/\}\)\(\);\s*$/,`render=()=>{};
-    window.test={startNewCharacterForge,editForgedCharacter,saveCharacterFromDraft,
-      draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamilies,
-      forgeDatabaseEntries,forgeRaceFamilyReady,forgeTabsForDraft,forgeRequirement,forgeTabComplete,
-      goForgeTab,persistForgeDraft,handleClick,navigateForge,openCharacterForgeHub,
-      stage:()=>activeTab,steps:CREATOR_STEPS};
-  })();`),context);
-  const api=window.test;
-  const click = dataset => api.handleClick({target:{closest:selector=>selector==='button,article,label'?{dataset,closest:()=>null}:null}});
-  api.startNewCharacterForge();
-  return {api,window,localStorage,writes,messages,storage,click};
-}
+import {runtime} from './character-forge-runtime.mjs';
 
 test('every playable Compendium race occurs once, including nested and size-only paths',()=>{
   const {api}=runtime();
@@ -129,6 +95,8 @@ test('local drafts resume the selected stage and protect accounts and storage er
   const {api,click,window,writes,localStorage,messages}=runtime();
   click({forgeRaceFamily:'Undien Races'});
   click({phase3Race:'abyssborn-undien'});
+  api.navigateForge('Class');
+  click({phase3Class:'fighter'});
   api.navigateForge('Appearance');
   api.draft().details.name='Aster';
   assert.ok(api.persistForgeDraft());
