@@ -71,6 +71,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   assert.equal(api.stage(),'Appearance');
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,0);
+  Object.assign(d,{socialClass:'common',originSlug:'guard'});
   Object.assign(d.details,{name:' Vale ',age:'137',nickname:'The Frostborn',gender:'Personal',pronouns:'Xe / Xem'});
   Object.assign(d.appearance,{distinguishing_features:'Old scar',hair_colour:'#eeaa44'});
   model.setPortrait(d.appearance,'https://example.org/upload.webp','upload');

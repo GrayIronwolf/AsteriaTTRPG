@@ -169,109 +169,7 @@ service cloud.firestore {
         "sentinel"];
     }
     function forgeDivinities() {
-      return ["abyrath",
-        "acyr",
-        "ailwyn",
-        "aqualis",
-        "arvessa",
-        "aurion",
-        "avarine",
-        "azrakar",
-        "balron",
-        "caelion",
-        "caenith",
-        "castiel",
-        "day-and-sun-god",
-        "delmor",
-        "eldryssa",
-        "eriabella",
-        "eryndor",
-        "eryon",
-        "ethona",
-        "frya",
-        "hadran",
-        "ignaros",
-        "imeriel",
-        "irisyn",
-        "isera",
-        "kael-vorr",
-        "kaelun",
-        "kelriss",
-        "kelthor",
-        "lady-cordelia-roth",
-        "lady-de-val-von-dominax",
-        "lady-elara-sylvan",
-        "lady-meredith-azagar",
-        "lord-aldrin-maelkai",
-        "lord-belfast-victis",
-        "lord-damos-harkros",
-        "lord",
-        "lord-murmur-zalrath",
-        "lord-sephar-drakial",
-        "lord-thalgrim-vorkan",
-        "lunthar",
-        "lyssara",
-        "lythera",
-        "magnus",
-        "malthera",
-        "marvok",
-        "matrya-goddess-of-mothers-birth-and-nurture",
-        "melquinn",
-        "miraen",
-        "morrun",
-        "nalara",
-        "nalthus",
-        "narethis",
-        "neraya",
-        "nerris",
-        "nevara",
-        "niji",
-        "nimir",
-        "nythra",
-        "orris",
-        "oryn",
-        "osiron",
-        "patreos-god-of-fathers-lineage-and-legacy",
-        "pelara",
-        "pellon",
-        "primordial-of-energy",
-        "primordial-of-the-ether",
-        "primordial-of-the-void",
-        "ravenna",
-        "regent-esmur-yin",
-        "rynor",
-        "sangran",
-        "sebbus",
-        "seritha",
-        "serwyn",
-        "sethara",
-        "siroth",
-        "solyren",
-        "syrath",
-        "teryn",
-        "thalen",
-        "thalora",
-        "thamros",
-        "tharvax",
-        "thyra",
-        "tobias",
-        "tovar",
-        "vaelion",
-        "vaelith",
-        "varos",
-        "vayra",
-        "veliss",
-        "veloria",
-        "vershira",
-        "veska",
-        "vexalara",
-        "virella",
-        "vorneth",
-        "xerathis",
-        "yalen",
-        "zeravyn",
-        "zyphera",
-        "veloria-the-forge-saint"];
+      return "^(abyrath|acyr|ailwyn|aqualis|arvessa|aurion|avarine|azrakar|balron|caelion|caenith|castiel|day-and-sun-god|delmor|eldryssa|eriabella|eryndor|eryon|ethona|frya|hadran|ignaros|imeriel|irisyn|isera|kael-vorr|kaelun|kelriss|kelthor|lady-cordelia-roth|lady-de-val-von-dominax|lady-elara-sylvan|lady-meredith-azagar|lord-aldrin-maelkai|lord-belfast-victis|lord-damos-harkros|lord|lord-murmur-zalrath|lord-sephar-drakial|lord-thalgrim-vorkan|lunthar|lyssara|lythera|magnus|malthera|marvok|matrya-goddess-of-mothers-birth-and-nurture|melquinn|miraen|morrun|nalara|nalthus|narethis|neraya|nerris|nevara|niji|nimir|nythra|orris|oryn|osiron|patreos-god-of-fathers-lineage-and-legacy|pelara|pellon|primordial-of-energy|primordial-of-the-ether|primordial-of-the-void|ravenna|regent-esmur-yin|rynor|sangran|sebbus|seritha|serwyn|sethara|siroth|solyren|syrath|teryn|thalen|thalora|thamros|tharvax|thyra|tobias|tovar|vaelion|vaelith|varos|vayra|veliss|veloria|vershira|veska|vexalara|virella|vorneth|xerathis|yalen|zeravyn|zyphera|veloria-the-forge-saint)$";
     }
     // END generated Forge catalogue
     function validPatronAt(sheet, position, index, divinities) {
@@ -279,7 +177,7 @@ service cloud.firestore {
       let key = sheet.classSlugs[position];
       return record.classSlug == key && record.className == sheet.classInfo.classes[position].title &&
         record.classRole == (position == 0 ? 'Primary' : 'Secondary') &&
-        record.patronSlug in divinities;
+        record.patronSlug is string && record.patronSlug.matches(divinities);
     }
     function validPatronage(sheet, dual) {
       let divinities = forgeDivinities();
@@ -327,6 +225,36 @@ service cloud.firestore {
         sheet.klass == names[ids[0]] + (dual ? ' / ' + names[ids[1]] : '') && sheet.klass == sub.class.title &&
         validPatronage(sheet, dual);
     }
+    // The initial wallet and its durable marker must be written together.
+    // A deleted character ID cannot be reused to issue the same grant again.
+    function validStartingWealth(sheet) {
+      let grant = sheet.startingWealth;
+      let tier = grant.socialClass;
+      let locked = tier in ['wealthy','upper'];
+      let unit = locked ? 'gold' : (tier == 'impoverished' ? 'copper' : 'silver');
+      let amount = {'impoverished':20,'working':1,'common':10,'skilled':30,'wealthy':1,'upper':20}[tier];
+      return grant == {'version':1,'socialClass':tier,'key':unit,'amount':amount,
+          'status':locked ? 'pending-campaign' : 'not-required','granted':!locked} &&
+        sheet.origin is string && sheet.origin.size() > 0 &&
+        sheet.originTitle is string && sheet.originTitle.size() <= 100 && sheet.originTitle.matches('.*[^\\s].*') &&
+        !sheet.keys().hasAny(['currency','coinPouch']) &&
+        !sheet.character.keys().hasAny(['coins','currency','coinPouch','startingWealth']) &&
+        sheet.coins == (locked ? {} : (unit == 'copper' ? {'copper':amount} : {'silver':amount}));
+    }
+    function initialGrant(uid,characterId,sheet) {
+      let marker = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/starting;
+      return !exists(marker) && (sheet.get('forgeClassVersion',0) == 2 ?
+        (sheet.id == characterId && getAfter(marker).data == sheet.startingWealth) :
+        !sheet.keys().hasAny(['startingWealth']));
+    }
+    function sameStartingWealth(next,prior) {
+      let changed = next.diff(prior).affectedKeys();
+      let record = prior.get('startingWealth',null);
+      return !changed.hasAny(['startingWealth']) && (!(record is map) || record.get('version',0) != 1 ||
+        (!changed.hasAny(['origin','originTitle','coins','coinPouch','currency']) &&
+         !next.get('character',{}).diff(prior.get('character',{})).affectedKeys().hasAny(['coins','coinPouch','currency','startingWealth'])));
+    }
+
     function validCharacterCreation(sheet) {
       // Older standalone records and character imports may have no Forge schema.
       let keys = ['forgeClassVersion','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
@@ -430,14 +358,24 @@ service cloud.firestore {
         allow read: if ownsUserData(uid);
         allow create: if ownsUserData(uid) && request.resource.data.ownerUid == uid &&
           validCharacterCreation(request.resource.data) &&
-          skillAffinityFields(request.resource.data) == skillAffinityFields({}) &&
+          initialGrant(uid,characterId,request.resource.data) &&
+          skillAffinityFields(request.resource.data) == [{},{},{},{},{}] &&
           matchingLinkedOwner(request.resource.data, characterId, uid);
         allow update: if ownsUserData(uid) && resource.data.ownerUid == uid &&
           (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
+          sameStartingWealth(request.resource.data, resource.data) &&
           sameClasses(request.resource.data, resource.data) && samePatrons(request.resource.data, resource.data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(resource.data) &&
           request.resource.data.ownerUid == uid && matchingLinkedOwner(request.resource.data, characterId, uid);
         allow delete: if ownsUserData(uid);
+
+        match /forgeGrants/{key} {
+          allow create: if key == 'starting' && ownsUserData(uid) &&
+            !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data.startingWealth == request.resource.data &&
+            validStartingWealth(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
+          allow read, update, delete: if false;
+        }
       }
       match /diceWorkspace/{documentId} {
         allow get, list: if ownsUserData(uid);
@@ -704,7 +642,8 @@ service cloud.firestore {
         allow read: if canReadCampaignCharacter(campaignId);
         // Players import a sheet once. Live gameplay mutations use authenticated Functions.
         allow create: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && (
-          isCampaignGM(campaignId) || (
+          (isCampaignGM(campaignId) && !request.resource.data.keys().hasAny(['startingWealth'])) || (
+          sameStartingWealth(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           sameClasses(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           samePatrons(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
@@ -717,6 +656,7 @@ service cloud.firestore {
         // transactions. Browser clients cannot recreate or erase a detached sheet.
         allow update: if resource.data.get('status','linked') == 'linked' &&
           request.resource.data.get('status','linked') == 'linked' &&
+          sameStartingWealth(request.resource.data, resource.data) &&
           ((isCampaignGM(campaignId) && sameCharacterIdentity() && sameClasses(request.resource.data, resource.data)) || safeCharacterEdit(campaignId));
         allow delete: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && isCampaignGM(campaignId);
       }

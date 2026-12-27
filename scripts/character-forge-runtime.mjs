@@ -1,3 +1,4 @@
+import {forgeOrigin} from '../js/asteria-forge-origin.mjs';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import canonical from '../data/compendium.js';
@@ -6,7 +7,7 @@ const js=readFileSync(new URL('../js/asteria-gameplay-systems.js',import.meta.ur
 // stubbed. Selection, validation, calculation and save code run unmodified.
 export function runtime(talents,registry=canonical){
   const messages=[], writes=[], storage=new Map();
-  const window={
+  const window={AsteriaForgeOrigin:forgeOrigin,
     chars:{}, session:{uid:'owner'}, AsteriaTalents:talents, ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:registry,
     AsteriaFirebase:{getUser:()=>({uid:window.session.uid}),isReady:()=>true,
       saveCharacter:async(id,character)=>{writes.push([id,character]);return true;}},
@@ -63,6 +64,7 @@ export async function dualPatronSheet(talentSystem){
     magicTypes:['Fire Magic','Water Magic','Earth Magic'],patronMagicType:'Fire Magic',
     affinityRolls:{magic:Object.fromEntries(['fire-magic','water-magic','earth-magic'].map(key=>[key,{value:42,locked:true}]))}});
   d.details.name='Vela';
+  Object.assign(d,{socialClass:'skilled',originSlug:'scholar'});
   await api.saveCharacterFromDraft();
   if(!writes.length) throw Error(messages.join(' '));
   return JSON.parse(JSON.stringify(writes[0][1]));
