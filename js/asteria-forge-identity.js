@@ -310,7 +310,7 @@
     }).join('');
     return `<section class="forge-appearance">
       <section class="identity-box identity-basics">${heading('identity','Character Identity')}
-        <label class="identity-field"><span>Character name <b aria-hidden="true">*</b></span>
+        <label class="identity-field"><span>Character name&nbsp;<b aria-hidden="true">*</b></span>
           <input required maxlength="80" autocomplete="off" data-phase3-detail="name" aria-label="Character name" value="${esc(info.name)}" placeholder="Required"></label>
         <label class="identity-field">Title or nickname<input data-phase3-detail="nickname" maxlength="80" value="${esc(info.nickname)}" placeholder="Optional"></label>
         <div class="identity-trio">
