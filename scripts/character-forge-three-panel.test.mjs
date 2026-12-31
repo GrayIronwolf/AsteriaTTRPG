@@ -29,7 +29,7 @@ test('race continuation is guarded and resource formula reused',()=>{
 
 import canonical from '../data/compendium.js';
 
-import {runtime} from './character-forge-runtime.mjs';
+import {fillCharacteristics,runtime} from './character-forge-runtime.mjs';
 
 test('every playable Compendium race occurs once, including nested and size-only paths',()=>{
   const {api}=runtime();
@@ -73,6 +73,7 @@ test('preview reads the same nine final stats and resource function without side
   const {api,window,writes,storage}=runtime();
   const d=api.draft();
   Object.assign(d,{raceSlug:'abyssborn-undien',forgeRaceFamily:'Undien Races',classSlug:'fighter',skills:['Survival']});
+  fillCharacteristics(d);
   d.characteristics.constitution=17;
   d.details.name='Test <name>';
   const before=JSON.stringify(d);

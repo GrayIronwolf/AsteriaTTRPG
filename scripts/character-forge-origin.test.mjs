@@ -4,7 +4,7 @@ import canonical from '../data/compendium.js';
 import {forgeOrigin as origin} from '../js/asteria-forge-origin.mjs';
 import {choices,setBirthplace} from '../src/state/forgeBirthplace.mjs';
 import {characterCurrencyCopper} from '../src/state/shopTransactionModel.mjs';
-import {startClasses} from './character-forge-runtime.mjs';
+import {fillCharacteristics,startClasses} from './character-forge-runtime.mjs';
 
 const entries=canonical.entries.filter(e=>e.domain==='origin');
 function ready(){
@@ -16,6 +16,7 @@ function ready(){
   Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery'],magicTypes:['Fire Magic'],
     affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
   h.api.goForgeTab(1);
+  fillCharacteristics(d);
   assert.equal(h.api.stage(),'Origin');
   return {...h,d};
 }

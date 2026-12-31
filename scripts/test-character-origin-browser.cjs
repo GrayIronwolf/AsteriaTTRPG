@@ -155,13 +155,114 @@ async function run(p,width,height){
   assert.equal((await current()).family_tree.siblings.length,0);
   await next.click();
   await loc('[data-phase3-characteristic=constitution]').waitFor();
+  const cards=loc('[data-stat-card]');
+  assert.deepEqual(await p.evaluate(()=>[0,19,20,39,40,59,60,79,80,99,100].map(value=>[
+    window.tierOf(value),window.cleanTierBonus(value),window.AsteriaForgeStats.characteristicTier(value).modifier
+  ])),[0,0,1,1,2,2,3,3,4,4,5].map(n=>['Tier '+['0','I','II','III','IV','V'][n],n,n]));
+  const manual=k=>loc('[data-phase3-characteristic='+k+']');
+  assert.equal(await cards.count(),9);
+  assert.ok(await next.isDisabled());
+  assert.ok(await loc('[data-phase3-step="9"]').isDisabled());
+  await p.waitForSelector('#toast.show',{state:'hidden'});
+  await snap(p,'Rolls-'+label);
+  const roll=loc('[data-stat-roll=strength]');
+  if(touch)await roll.tap();
+  else {
+    await manual('strength').focus();
+    await p.keyboard.press('Shift+Tab');
+    assert.ok(await roll.evaluate(el=>el.matches(':focus-visible')));
+    await roll.press('Enter');
+  }
+  await loc('[data-stat-replay=strength]').waitFor();
+  assert.equal(await manual('strength').inputValue(),'24');
+  assert.equal(await loc('[data-stat-card=strength] output').textContent(),'22');
+  assert.ok(!await manual('strength').isEditable());
+  await act('[data-stat-replay=strength]');
+  await loc('dialog.forge-dice-dialog').waitFor();
+  assert.match(await loc('.forge-dice-dialog').textContent(),/6 \+ 6 \+ 6 \+ 6 = 24/);
+  if(width===1440){
+    await loc('.forge-dice-dialog .asteria-advanced-dice-tray').waitFor();
+    await snap(p,'Dice-'+label);
+  }
+  if(touch)await act('.forge-dice-dialog button');
+  else await p.keyboard.press('Escape');
+  await manual('dexterity').fill('19');
+  assert.equal(await manual('dexterity').getAttribute('aria-invalid'),'true');
+  assert.ok(await next.isDisabled());
+  for(const [key,n] of Object.entries({dexterity:15,agility:16,constitution:18,endurance:16,intelligence:14,wisdom:15,charisma:13})){
+    if(touch)await manual(key).tap();
+    await manual(key).fill(String(n));
+  }
+  assert.ok(await next.isDisabled());
+  await manual('luck').pressSequentially('12');
+  assert.ok(await next.isEnabled());
+  for(const [k,n] of [['hp',190],['sp',180],['mp',160]]){
+    const text=await loc('.forge-resource-'+k).allTextContents();
+    assert.equal(text.length,2);
+    for(const line of text)assert.ok(line.includes(n+' / '+n));
+  }
+  const history=(await current()).characteristicRolls;
+  assert.equal(history.strength.source,'server-digital');
+  assert.equal(history.luck.source,'manual');
+  await p.setViewportSize({width:height,height:width});
+  await p.setViewportSize({width,height});
+  await act('[data-phase3-forge-prev]');
+  await next.click();
+  if(width===1440 || width===390){
+    await p.reload({waitUntil:'networkidle'});
+    await open();
+    await cards.first().waitFor();
+  }
+  assert.deepEqual((await current()).characteristicRolls,history);
+  await p.evaluate(async()=>{
+    await document.fonts.ready;
+    const art=new Image(); art.src='assets/ui/forge/characteristics.webp'; await art.decode();
+    const stage=document.querySelector('[data-forge-scroll=stage]');
+    stage.scrollTop=0;
+    document.querySelector('.forge-stage-heading').scrollIntoView({block:'start'});
+    stage.scrollTop=0;
+  });
+  await p.waitForSelector('#toast.show',{state:'hidden'});
+  await snap(p,'Characteristics-'+label);
+  const geometry=await p.evaluate(()=>{
+    const root=document.querySelector('.forge-stats');
+    const list=selector=>[...root.querySelectorAll(selector)];
+    const rect=node=>{
+      const {left,right,top,bottom,width,height}=node.getBoundingClientRect();
+      return {left,right,top,bottom,width,height};
+    };
+    return {overflow:document.documentElement.scrollWidth>innerWidth+1 || root.scrollWidth>root.clientWidth+1,
+      cards:list('[data-stat-card]').map(rect),controls:list('button,input,output').map(rect),
+      clipped:list('h3,.stat-top,.stat-math,button,input,.stat-plate span,.stat-message,.stat-frame-body,.stat-limits,.forge-live-resources>div')
+        .filter(n=>n.scrollWidth>n.clientWidth+2 || n.scrollHeight>n.clientHeight+2).map(n=>[n.className,n.textContent.trim().slice(0,50)])};
+  });
+  assert.equal(geometry.overflow,false,label);
+  assert.deepEqual(geometry.clipped,[],label+' clipped Stage 5');
+  const cols=geometry.cards.filter(c=>c.top===geometry.cards[0].top).length;
+  if(width>=1366)assert.equal(cols,3);
+  if(width<=390)assert.equal(cols,1);
+  for(const group of [geometry.cards,geometry.controls]){
+    for(const [i,a] of group.entries()){
+      assert.ok(a.width>0 && a.height>0 && a.left>=0 && a.right<=width+1);
+      for(const b of group.slice(i+1))assert.ok(a.right<=b.left+1 || b.right<=a.left+1 ||
+        a.bottom<=b.top+1 || b.bottom<=a.top+1,label+' overlapping Stage 5 controls');
+    }
+  }
+  reports.push({name:'Characteristics-'+label,cols,...geometry});
+  if(width<=390)await loc('.stat-info section:last-child').evaluate(node=>node.scrollIntoView({block:'center'}));
+  else await loc('.stat-info').evaluate(node=>node.scrollIntoView({block:'center'}));
+  await snap(p,'Resources-'+label);
+  await next.click();
+  await loc('[data-phase3-skill]').first().waitFor();
+  await act('[data-phase3-forge-prev]');
+  assert.deepEqual((await current()).characteristicRolls,history);
   console.log('PASS',label);
 }
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
   try{
     for(const [width,height] of sizes){
-      const page=await browser.newPage({viewport:{width,height},isMobile:width<=1100,hasTouch:width<=1100,reducedMotion:'reduce'});
+      const page=await browser.newPage({viewport:{width,height},isMobile:width<=1100,hasTouch:width<=1100,reducedMotion:width===1440?'no-preference':'reduce'});
       try{await run(page,width,height);}
       catch(e){console.error(await page.locator('[data-forge-upload-message]').allTextContents());await page.screenshot({path:path.join(dest,'failure.png')});throw e;}
       await page.close();

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import canonical from '../data/compendium.js';
-import {runtime,startClasses} from './character-forge-runtime.mjs';
+import {fillCharacteristics,runtime,startClasses} from './character-forge-runtime.mjs';
 
 const races=canonical.entries.filter(e=>e.domain==='race' && e.metadata.playable && !e.gmOnly);
 const race=slug=>races.find(e=>e.slug===slug);
@@ -71,6 +71,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   assert.equal(api.stage(),'Appearance');
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,0);
+  fillCharacteristics(d);
   Object.assign(d,{socialClass:'common',originSlug:'guard'});
   Object.assign(d.details,{name:' Vale ',age:'137',nickname:'The Frostborn',gender:'Personal',pronouns:'Xe / Xem'});
   Object.assign(d.appearance,{distinguishing_features:'Old scar',hair_colour:'#eeaa44'});

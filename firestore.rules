@@ -116,7 +116,7 @@ service cloud.firestore {
     function sameClasses(next, prior) {
       let keys = ['classInfo', 'classes', 'primaryClass', 'klass', 'class', 'classNames',
         'secondaryClasses', 'classSlugs', 'primaryClassSlug', 'secondaryClassSlugs',
-        'classSlug', 'talentClasses', 'talentClass', 'classLimit', 'classMode', 'forgeClassVersion'];
+        'classSlug', 'talentClasses', 'talentClass', 'classLimit', 'classMode', 'forgeClassVersion', 'characteristicRolls'];
       return !next.diff(prior).affectedKeys().hasAny(keys) &&
         !next.get('character', {}).diff(prior.get('character', {})).affectedKeys().hasAny(keys);
     }
@@ -171,6 +171,180 @@ service cloud.firestore {
     function forgeDivinities() {
       return "^(abyrath|acyr|ailwyn|aqualis|arvessa|aurion|avarine|azrakar|balron|caelion|caenith|castiel|day-and-sun-god|delmor|eldryssa|eriabella|eryndor|eryon|ethona|frya|hadran|ignaros|imeriel|irisyn|isera|kael-vorr|kaelun|kelriss|kelthor|lady-cordelia-roth|lady-de-val-von-dominax|lady-elara-sylvan|lady-meredith-azagar|lord-aldrin-maelkai|lord-belfast-victis|lord-damos-harkros|lord|lord-murmur-zalrath|lord-sephar-drakial|lord-thalgrim-vorkan|lunthar|lyssara|lythera|magnus|malthera|marvok|matrya-goddess-of-mothers-birth-and-nurture|melquinn|miraen|morrun|nalara|nalthus|narethis|neraya|nerris|nevara|niji|nimir|nythra|orris|oryn|osiron|patreos-god-of-fathers-lineage-and-legacy|pelara|pellon|primordial-of-energy|primordial-of-the-ether|primordial-of-the-void|ravenna|regent-esmur-yin|rynor|sangran|sebbus|seritha|serwyn|sethara|siroth|solyren|syrath|teryn|thalen|thalora|thamros|tharvax|thyra|tobias|tovar|vaelion|vaelith|varos|vayra|veliss|veloria|vershira|veska|vexalara|virella|vorneth|xerathis|yalen|zeravyn|zyphera|veloria-the-forge-saint)$";
     }
+    function validForgeProfile(id, r, s, rules) {
+      let mods = [rules.modifiers.strength,rules.modifiers.dexterity,rules.modifiers.agility,rules.modifiers.constitution,rules.modifiers.endurance,rules.modifiers.intelligence,rules.modifiers.wisdom,rules.modifiers.charisma,rules.modifiers.luck];
+      let caps = [rules.tierCaps.strength.maxScore,rules.tierCaps.dexterity.maxScore,rules.tierCaps.agility.maxScore,rules.tierCaps.constitution.maxScore,rules.tierCaps.endurance.maxScore,rules.tierCaps.intelligence.maxScore,rules.tierCaps.wisdom.maxScore,rules.tierCaps.charisma.maxScore,rules.tierCaps.luck.maxScore];
+      let dice = [r.strength.formula,r.dexterity.formula,r.agility.formula,r.constitution.formula,r.endurance.formula,r.intelligence.formula,r.wisdom.formula,r.charisma.formula,r.luck.formula];
+      return id.matches("^(aarakocra-avian|aasimar|ailura-ursa|anibin|ar-zari|aranid|arctura-ursa|artic-vulpin|attari|axolari|batlin|brek-oth-castoth|brownie|bugbear|buren|carnin|cavarin-avian|centaur|ceren|chamaris|changeling|cheexi|chirolin|chrypin|cingudun|cobaxi|craglin|dapin|demi-demon|demi-god|dhampir|drakan|drakilin|eereth|equine|fairy|faun|felaxi|fentra|folodun|gallari-avian|gekaris|ghoslin|ghoul|giant|gnoll|goliath|goradon|gorgon|grummock|grung|half-elf|half-orc|halkan-avian|harengon|harpy|hobgoblin|hybaran|jabaxi|jinn|kaftar|kenku-avian|kitsuna|korvari|krakari|lamia|latrin|lazari|leprechaun|locthri|loxodon|lupin|lutetra|lyaxi|lynaxi|ma-kori|mammoren|meletra|menphin|mermaid-merman|minotaur|musran|myrmodun|naga|nautri|nythri|orakai|owlin-avian|pabaxi|pavari-avian|phyllilin|porcine|psittin-avian|pux|ramren|rattaran|raynari|rhadon|salthri|satyr|sauriss|skeleton|skornid|sobekai|solara-ursa|sphenis-avian|strigon-avian|tabaxi|terkari|terra-ursa|theskar|tiefling|titan|titikan-avian|tortle|troll|vampire|vespari|vexari|vorakai|vulkan-avian|vulontra|vulpin|zhakar|zynari)$") ? (
+          mods == [0,0,0,0,0,0,0,0,0] &&
+          caps == [100,100,100,100,100,100,100,100,100] &&
+          dice == ["Manual","Manual","Manual","Manual","Manual","Manual","Manual","Manual","Manual"] &&
+          validForgeRoll(r.strength.value,s.strength,0,100,0,100) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,0,100,0,100) &&
+          validForgeRoll(r.agility.value,s.agility,0,100,0,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,0,100,0,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,0,100,0,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,0,100,0,100) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,0,100,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,0,100,0,100) &&
+          validForgeRoll(r.luck.value,s.luck,0,100,0,100)) :
+        id.matches("^(arcane-gnome|arcane-hobbit|ashbold|builder-gnome|cave-gnome|field-gnome|firbold|forest-gnome|forest-sprite|forrest-hobbit|frost-gnome|gray-goblin|green-goblin|halfling|hill-hobbit|hill-sprite|kinder|kobold|mossling|myconiod|night-goblin|red-goblin|river-sprite|sandbold|seabold|snowbold|storm-sprite|swamp-hobbit|vampbold|white-goblin|wood-spring)$") ? (
+          mods == [0,0,0,0,0,0,0,0,0] &&
+          caps == [100,100,100,100,100,100,100,100,100] &&
+          dice == ["3d6","4d6","4d6","3d6","3d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,3,18,0,100) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,4,24,0,100) &&
+          validForgeRoll(r.agility.value,s.agility,4,24,0,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,3,18,0,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,3,18,0,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,0,100) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,0,100) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(arcgar-arcane-dwarf|artic-human|blood-elf|celestial-elf|coastal-human|dark-elf|desert-human|drow|duergar-dark-dwarf|fae-elf|fosgar-artic-dwarf|high-elf|hilgar-hill-dwarf|ice-elf|jungle-human|light-elf|magar-fire-dwarf|moon-elf|mountain-human|planes-human|sea-elf|sealgar-sea-dwarf|sky-elf|sun-elf|wolgar-wood-dwarf|wood-elf)$") ? (
+          mods == [0,0,0,0,0,0,0,0,0] &&
+          caps == [100,100,100,100,100,100,100,100,100] &&
+          dice == ["4d6","4d6","4d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,0,100) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,4,24,0,100) &&
+          validForgeRoll(r.agility.value,s.agility,4,24,0,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,0,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,0,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,0,100) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,0,100) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(air-pixie|dark-pixie|death-pixie|earth-pixie|fire-pixie|life-pixie|light-pixie|water-pixie)$") ? (
+          mods == [-3,1,2,-2,0,1,0,1,0] &&
+          caps == [39,100,100,79,79,100,100,100,100] &&
+          dice == ["2d4","4d6","4d6","2d4","2d4","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,2,8,-3,39) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,4,24,1,100) &&
+          validForgeRoll(r.agility.value,s.agility,4,24,2,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,2,8,-2,79) &&
+          validForgeRoll(r.endurance.value,s.endurance,2,8,0,79) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,1,100) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,1,100) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(oger|orc|urgel)$") ? (
+          mods == [0,0,0,0,0,0,0,0,0] &&
+          caps == [100,100,100,100,100,100,100,100,100] &&
+          dice == ["4d8","3d6","3d6","4d8","4d8","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,32,0,100) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,0,100) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,0,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,32,0,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,32,0,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,0,100) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,0,100) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(abyssborn-undien)$") ? (
+          mods == [1,0,2,0,1,1,1,-2,0] &&
+          caps == [79,99,100,100,100,99,100,79,100] &&
+          dice == ["4d6","3d6","3d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,1,79) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,0,99) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,2,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,0,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,1,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,1,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,1,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,-2,79) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(cavern-sprite)$") ? (
+          mods == [-4,1,2,-1,0,0,1,0,0] &&
+          caps == [59,100,100,79,99,99,100,100,100] &&
+          dice == ["3d6","4d6","4d6","3d6","3d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,3,18,-4,59) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,4,24,1,100) &&
+          validForgeRoll(r.agility.value,s.agility,4,24,2,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,3,18,-1,79) &&
+          validForgeRoll(r.endurance.value,s.endurance,3,18,0,99) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,0,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,1,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,0,100) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(drownedborn-undien)$") ? (
+          mods == [0,1,1,0,0,-1,2,-4,0] &&
+          caps == [79,100,100,100,100,79,100,39,100] &&
+          dice == ["4d6","3d6","3d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,0,79) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,1,100) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,1,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,0,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,0,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,-1,79) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,2,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,-4,39) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(flowborn-undien)$") ? (
+          mods == [-2,1,2,0,1,0,0,1,0] &&
+          caps == [79,100,100,99,99,99,100,99,100] &&
+          dice == ["4d6","3d6","3d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,-2,79) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,1,100) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,2,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,0,99) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,1,99) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,0,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,1,99) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(frostborn-undien)$") ? (
+          mods == [-2,0,0,1,2,1,1,0,0] &&
+          caps == [79,99,100,100,99,99,100,99,100] &&
+          dice == ["4d6","3d6","3d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,-2,79) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,0,99) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,0,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,1,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,2,99) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,1,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,1,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,0,99) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(polaris-ursa)$") ? (
+          mods == [3,-1,-1,2,2,0,1,-1,0] &&
+          caps == [100,99,79,100,100,99,79,99,100] &&
+          dice == ["4d8","2d6","2d6","4d8","4d8","3d6","3d6","3d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,32,3,100) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,2,12,-1,99) &&
+          validForgeRoll(r.agility.value,s.agility,2,12,-1,79) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,32,2,100) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,32,2,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,3,18,0,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,3,18,1,79) &&
+          validForgeRoll(r.charisma.value,s.charisma,3,18,-1,99) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(tempestborn-undien)$") ? (
+          mods == [2,0,0,0,2,-2,0,1,0] &&
+          caps == [79,99,100,99,100,99,100,99,100] &&
+          dice == ["4d6","3d6","3d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,2,79) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,0,99) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,0,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,0,99) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,2,100) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,-2,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,0,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,1,99) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) :
+        id.matches("^(tideborn-undien)$") ? (
+          mods == [0,-2,1,0,1,0,1,1,0] &&
+          caps == [79,99,100,99,99,99,100,100,100] &&
+          dice == ["4d6","3d6","3d6","4d6","4d6","4d6","4d6","4d6","3d6"] &&
+          validForgeRoll(r.strength.value,s.strength,4,24,0,79) &&
+          validForgeRoll(r.dexterity.value,s.dexterity,3,18,-2,99) &&
+          validForgeRoll(r.agility.value,s.agility,3,18,1,100) &&
+          validForgeRoll(r.constitution.value,s.constitution,4,24,0,99) &&
+          validForgeRoll(r.endurance.value,s.endurance,4,24,1,99) &&
+          validForgeRoll(r.intelligence.value,s.intelligence,4,24,0,99) &&
+          validForgeRoll(r.wisdom.value,s.wisdom,4,24,1,100) &&
+          validForgeRoll(r.charisma.value,s.charisma,4,24,1,100) &&
+          validForgeRoll(r.luck.value,s.luck,3,18,0,100)) : false;
+    }
     // END generated Forge catalogue
     function validPatronAt(sheet, position, index, divinities) {
       let record = sheet.classPatrons[index];
@@ -205,6 +379,35 @@ service cloud.firestore {
     function namedCharacter(sheet) {
       return sheet.name is string && sheet.name.matches('.*[^\\s].*');
     }
+    // The catalogue compiler supplies all bounds. A client-provided score
+    // must be exactly the clamped, modified result of an integer base.
+    function validForgeRoll(base,score,lo,hi,modifier,cap) {
+      let total = base + modifier;
+      return base is int && base >= lo && base <= hi &&
+        score == (total < 0 ? 0 : (total > cap ? cap : total));
+    }
+    function validRollHistory(r) {
+      return [r.strength.source,r.dexterity.source,r.agility.source,r.constitution.source,
+        r.endurance.source,r.intelligence.source,r.wisdom.source,r.charisma.source,r.luck.source]
+        .hasOnly(['manual','server-digital']);
+    }
+    function startingResource(value) {
+      let maximum = 10 + value * 10;
+      return [maximum,maximum];
+    }
+    function validForgeStats(sheet) {
+      let race = sheet.character.race;
+      let rolls = sheet.characteristicRolls;
+      let stats = sheet.characteristics;
+      return sheet.race == race.title &&
+        race.title.lower().replace('[^a-z0-9]+','-') == race.slug &&
+        rolls is map && rolls.size() == 9 && stats is map && stats.size() == 9 &&
+        stats == sheet.character.characteristics && sheet.characteristicRules == sheet.character.characteristic_rules &&
+        sheet.resourceMods == {'hp':0,'sp':0,'mp':0} &&
+        sheet.hp == startingResource(stats.constitution) && sheet.sp == startingResource(stats.endurance) &&
+        sheet.mp == startingResource(stats.wisdom) &&
+        validForgeProfile(race.slug, rolls, stats, sheet.characteristicRules);
+    }
     function validNewForge(sheet) {
       let ids = sheet.classSlugs;
       let dual = ids.size() == 2;
@@ -223,10 +426,12 @@ service cloud.firestore {
         !sub.class.keys().hasAny(['classes']) && sheet.talentClasses == ids &&
         validClassAt(sheet,0,names) && (!dual || (ids[0] != ids[1] && validClassAt(sheet,1,names))) &&
         sheet.klass == names[ids[0]] + (dual ? ' / ' + names[ids[1]] : '') && sheet.klass == sub.class.title &&
-        validPatronage(sheet, dual);
+        validPatronage(sheet, dual) && validRollHistory(sheet.characteristicRolls);
     }
     // The initial wallet and its durable marker must be written together.
     // A deleted character ID cannot be reused to issue the same grant again.
+    // The marker is mandatory and immutable for a new Forge sheet. Its
+    // separate write budget lets us verify all nine scores in the same batch.
     function validStartingWealth(sheet) {
       let grant = sheet.startingWealth;
       let tier = grant.socialClass;
@@ -239,7 +444,8 @@ service cloud.firestore {
         sheet.originTitle is string && sheet.originTitle.size() <= 100 && sheet.originTitle.matches('.*[^\\s].*') &&
         !sheet.keys().hasAny(['currency','coinPouch']) &&
         !sheet.character.keys().hasAny(['coins','currency','coinPouch','startingWealth']) &&
-        sheet.coins == (locked ? {} : (unit == 'copper' ? {'copper':amount} : {'silver':amount}));
+        sheet.coins == (locked ? {} : (unit == 'copper' ? {'copper':amount} : {'silver':amount})) &&
+        validForgeStats(sheet);
     }
     function initialGrant(uid,characterId,sheet) {
       let marker = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/starting;
@@ -257,7 +463,7 @@ service cloud.firestore {
 
     function validCharacterCreation(sheet) {
       // Older standalone records and character imports may have no Forge schema.
-      let keys = ['forgeClassVersion','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
+      let keys = ['forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
       return (!sheet.keys().hasAny(keys) && !sheet.get('character', {}).keys().hasAny(keys)) ||
         validNewForge(sheet);
     }
