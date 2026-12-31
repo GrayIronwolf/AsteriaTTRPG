@@ -3747,7 +3747,9 @@ test('skill affinity transaction serializes personal and campaign rolls without 
   await assert.rejects(action('bob','rollSkillAffinity',['c','a','Athletics',false]),/owner/);
   const replay=await attempt('c','a',false);assert.deepEqual(replay.affinity,first.affinity);
   const ownerDB=env.authenticatedContext('alice').firestore();
-  await assertFails(updateDoc(doc(ownerDB,'users/alice/characters/a'),{'skillAffinityResults.athletics.value':100}));
+  // Firestore sees no changed field when the real D100 already rolled 100.
+  const changedRoll=first.affinity.value===100 ? 99 : 100;
+  await assertFails(updateDoc(doc(ownerDB,'users/alice/characters/a'),{'skillAffinityResults.athletics.value':changedRoll}));
   await assertFails(updateDoc(doc(ownerDB,'users/alice/characters/a'),{'skillAffinities.athletics':{value:100,rank:'Grandmaster',locked:true}}));
   for(const ref of [shared,privateRef]){
     const c=(await ref.get()).data();assert.deepEqual(c.skillProgress.athletics,progress);
@@ -3784,6 +3786,8 @@ test('Grandmaster affinity follows seven verified training advances on both char
   const rolled=await rollCharacterAffinity(db,'alice',['c','a','Archery',false],crypto.randomUUID(),
     catalog,()=>FieldValue.serverTimestamp(),sides=>{assert.equal(sides,100);return 100;});
   assert.equal(rolled.affinity.rank,'Grandmaster');
+  await assertFails(updateDoc(doc(user('alice'),'users/alice/characters/a'),{'skillAffinityResults.archery.value':99}));
+  assert.equal((await personal.get()).data().skillAffinityResults.archery.value,100);
   assert.equal(earnedSkillRank((await shared.get()).data(),'Archery').modifier,-2);
   await db.doc('campaigns/c/characters/b').update({skills:[{name:'Archery',rankName:'Grandmaster'}]});
   t.mock.method(Math,'random',()=>0.96);
