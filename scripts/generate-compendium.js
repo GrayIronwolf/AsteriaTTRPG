@@ -123,6 +123,47 @@ function makeEntry(file) {
 }
 // Firestore cannot load the JS registry. Compile the public Forge allowlists
 // from the very same inputs and check them when validating content in CI.
+// Compile the same per-race limits used by the browser. Group identical
+// profiles so a rules evaluation reads just one table for the selected race.
+function forgeStatProfiles(entries){
+  const {raceRules,keys}=require('../src/state/forgeCharacteristics.mjs');
+  const groups=new Map();
+  const slugs=new Set();
+  for(const entry of entries.filter(e=>e.domain==='race' && e.metadata.playable!==false && !e.gmOnly && e.visibility!=='private')){
+    if(!/^[a-z0-9_-]+$/.test(entry.slug) || slugs.has(entry.slug) ||
+      entry.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')!==entry.slug)throw Error('Check Forge race identifier '+entry.slug);
+    slugs.add(entry.slug);
+    const {modifiers,tierCaps,statRolls,limits}=raceRules(entry);
+    const profile=JSON.stringify(keys.map(k=>[
+      limits[k].min,limits[k].max,modifiers[k],tierCaps[k].maxScore,statRolls[k]
+    ]));
+    if(!groups.has(profile))groups.set(profile,[]);
+    groups.get(profile).push(entry.slug);
+  }
+  if(!groups.size)throw Error('Missing Forge race profiles.');
+  // Compile literal comparisons rather than indexing several tables for each
+  // field. Firestore charges every index operation to its expression budget.
+  const list=field=>'['+keys.map(k=>field.replace('@',k)).join(',')+']';
+  const cases=[...groups].sort((a,b)=>b[1].length-a[1].length).map(([profile,ids])=>{
+    const limits=JSON.parse(profile);
+    const values=index=>JSON.stringify(limits.map(row=>row[index]));
+    const checks=keys.map((key,i)=>{
+      const [min,max,mod,cap]=limits[i];
+      return 'validForgeRoll(r.'+key+'.value,s.'+key+','+[min,max,mod,cap].join(',')+')';
+    });
+    return 'id.matches("^('+ids.join('|')+')$") ? (\n          '+
+      ['mods == '+values(2),'caps == '+values(3),'dice == '+values(4),...checks].join(' &&\n          ')+') :';
+  });
+  return [
+    '    function validForgeProfile(id, r, s, rules) {',
+    '      let mods = '+list('rules.modifiers.@')+';',
+    '      let caps = '+list('rules.tierCaps.@.maxScore')+';',
+    '      let dice = '+list('r.@.formula')+';',
+    '      return '+cases.join('\n        ')+' false;',
+    '    }'
+  ].join('\n');
+}
+
 function forgeRules(entries) {
   const pathToRules = path.join(root,'firestore.rules');
   const source = fs.readFileSync(pathToRules,'utf8');
@@ -144,7 +185,7 @@ function forgeRules(entries) {
     `    function ${key}() {\n      return ${JSON.stringify(data).replace(/,(?=")/g,',\n        ')};\n    }`).join('\n');
   const marker = / {4}\/\/ BEGIN generated Forge catalogue\n[\s\S]*? {4}\/\/ END generated Forge catalogue/;
   if(!marker.test(source)) throw new Error('Missing Firestore Forge catalogue.');
-  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n    // END generated Forge catalogue`)];
+  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n    // END generated Forge catalogue`)];
 }
 
 function generate({ check = false } = {}) {

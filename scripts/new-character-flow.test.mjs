@@ -1,3 +1,5 @@
+import {fillCharacteristics} from './character-forge-runtime.mjs';
+import {forgeStats} from '../js/asteria-forge-characteristics.mjs';
 import {forgeOrigin} from '../js/asteria-forge-origin.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +53,7 @@ test('pending Forge campaign join remains available for retry until linking succ
 
 function forgeRuntime(saveCharacter) {
   const messages=[],order=[];
-  const window={AsteriaForgeOrigin:forgeOrigin,chars:{},session:{uid:'alice'},ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:canonical,
+  const window={AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,chars:{},session:{uid:'alice'},ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:canonical,
     AsteriaFirebase:{getUser:()=>({uid:'alice'}),isReady:()=>true,saveCharacter},
     AsteriaWorkspace:{consumePendingCampaignJoin:async()=>{order.push('join');return {name:'Hello'};}},
     addEventListener(){},dispatchEvent(){},toast:message=>messages.push(message)};
@@ -64,6 +66,7 @@ function forgeRuntime(saveCharacter) {
   vm.runInContext(source,context);
   const draft=window.forgeTest.draft();
   Object.assign(draft,{socialClass:'working',originSlug:'farmhand',raceSlug:'abyssborn-undien',classSlug:'artificer',classMode:'multi',extraClassSlugs:['bloodhunter'],skills:['Perception','Athletics','Stealth','Alchemy']});draft.details.name='Ty';
+  fillCharacteristics(draft);
   return {window,messages,order,draft,save:window.forgeTest.saveCharacterFromDraft};
 }
 
@@ -218,7 +221,7 @@ function repairUI(operation) {
   const button={disabled:false},status={textContent:''},sheet={hp:[27,200],ownerUid:'alice'};
   const nodes={workspaceRepairCharacterBtn:button,workspaceRepairStatus:status,workspaceRepairCharacter:{value:'mako'}};
   let refreshes=0;
-  const window={AsteriaForgeOrigin:forgeOrigin,chars:{mako:sheet},AsteriaFirebase:{isReady:()=>true,repairCampaignCharacterLink:operation},AsteriaDataSync:{refreshCampaigns:async()=>refreshes++}};
+  const window={AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,chars:{mako:sheet},AsteriaFirebase:{isReady:()=>true,repairCampaignCharacterLink:operation},AsteriaDataSync:{refreshCampaigns:async()=>refreshes++}};
   const repair=workspaceMethod('repairCharacterCampaignLink',{window,byId:id=>nodes[id]});
   return {button,status,sheet,repair,refreshes:()=>refreshes};
 }

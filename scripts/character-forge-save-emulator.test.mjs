@@ -344,3 +344,65 @@ test('a legacy campaign import must preserve both the locked offer and empty wal
   await setDoc(dest,projected);
   assert.equal((await getDoc(dest)).data().startingWealth.status,'pending-campaign');
 });
+
+test('a direct Forge batch cannot omit a roll, forge racial math or inflate starting resources',async()=>{
+  const {sheet,client,ref,save}=await startWallet('skilled');
+  for(const corrupt of [
+    s=>delete s.characteristicRolls.strength,
+    s=>{s.characteristicRolls.strength.value=25;s.characteristics.strength=s.character.characteristics.strength=26;},
+    s=>{s.characteristicRolls.strength.value=10.5;s.characteristics.strength=s.character.characteristics.strength=11.5;},
+    s=>{s.characteristicRolls.dexterity.formula='4d20';},
+    s=>{s.characteristics.strength=s.character.characteristics.strength=10;},
+    s=>{s.character.race.slug='unknown';},
+    s=>{s.characteristicRules.tierCaps.strength.maxScore=s.character.characteristic_rules.tierCaps.strength.maxScore=100;},
+    s=>{s.mp=[999,999];},
+    s=>{s.resourceMods.sp=500;}
+  ]){
+    const changed=structuredClone(sheet);
+    corrupt(changed);
+    const batch=writeBatch(client);
+    batch.set(ref,changed);
+    batch.set(doc(ref,'forgeGrants','starting'),changed.startingWealth);
+    await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
+  }
+  assert.equal((await getDoc(ref)).exists(),false);
+  assert.equal(await save(),true);
+  const before=(await getDoc(ref)).data();
+  assert.deepEqual(before.characteristicRolls,sheet.characteristicRolls);
+  await assert.rejects(setDoc(ref,{characteristicRolls:{strength:{value:14}}},{merge:true}),e=>e.code==='permission-denied');
+  assert.deepEqual((await getDoc(ref)).data().characteristicRolls,before.characteristicRolls);
+});
+
+import canonical from '../data/compendium.js';
+import {raceRules,keys,poolFor,finalValue} from '../src/state/forgeCharacteristics.mjs';
+import {diceResult} from '../src/state/diceRollModel.mjs';
+
+test('all compiled racial profiles accept a dual religious sheet, including nine digital results',async()=>{
+  const seen=new Set();
+  const {client,sheet}=await startWallet('upper');
+  const api=forgeSaveApi(client);
+  for(const race of canonical.entries.filter(e=>e.domain==='race' && !e.gmOnly && e.metadata.playable!==false)){
+    const rules=raceRules(race);
+    const key=JSON.stringify([rules.modifiers,rules.tierCaps,rules.statRolls]);
+    if(seen.has(key))continue;
+    seen.add(key);
+    const s=structuredClone(sheet);
+    s.id='stats-'+race.slug;
+    s.race=race.title;
+    s.character.race={slug:race.slug,title:race.title};
+    s.characteristicRules=s.character.characteristic_rules=rules;
+    for(const k of keys){
+      const formula=rules.statRolls[k],pool=poolFor(formula);
+      const id='fixture-roll-'+k;
+      const roll=pool && diceResult({pool:[pool],modifier:0,label:k},sides=>sides,100,id);
+      const value=roll?.total ?? 10;
+      s.characteristicRolls[k]=roll ? {source:'server-digital',value,formula,requestId:id,roll} :
+        {source:'manual',formula,value};
+      s.characteristics[k]=s.character.characteristics[k]=finalValue(value,rules,k);
+    }
+    for(const [id,k] of [['hp','constitution'],['sp','endurance'],['mp','wisdom']])s[id]=Array(2).fill(10+10*s.characteristics[k]);
+    assert.equal(await api.saveCharacter(s.id,s,{throwOnError:true,initialForge:true}),true,race.slug);
+    assert.deepEqual((await getDoc(doc(client,'users/alice/characters/'+s.id))).data().characteristics,s.characteristics);
+  }
+  assert.ok(seen.size>=13);
+});

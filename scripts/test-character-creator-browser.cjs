@@ -294,8 +294,10 @@ async function open(browser,width,height){
         await p.locator('[data-phase3-origin-field=backstory]').fill('North coast');
         await inspect(p,'origin');
         await act('[data-phase3-forge-next]');
+        await p.locator('[data-phase3-characteristic=constitution]').waitFor();
+        for(const field of await p.locator('[data-phase3-characteristic]').all())await field.fill('10');
         await p.locator('[data-phase3-characteristic=constitution]').fill('18');
-        assert.match(await p.locator('.forge-resource-hp').textContent(),/190 \/ 190/);
+        assert.match(await p.locator('[data-forge-live-preview] .forge-resource-hp').textContent(),/190 \/ 190/);
         await inspect(p,'stats');
         await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-skill]').first().waitFor();

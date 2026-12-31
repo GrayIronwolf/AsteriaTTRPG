@@ -86,3 +86,13 @@ if(typeof legacySetView === 'function' && !legacySetView.__asteriaLiveCharacterW
 
 loadActiveDashboard();
 window.dispatchEvent(new CustomEvent('asteria:react-ready'));
+
+// Load the existing 3D tray only when the player inspects a recorded roll.
+window.AsteriaShowForgeRoll=async record=>{
+  try{
+    const {showForgeRoll}=await import('./dice/mountForgeDice.jsx');
+    showForgeRoll(record);
+  }catch{
+    window.toast?.('The dice viewer could not load. Your roll is still recorded.');
+  }
+};

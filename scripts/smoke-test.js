@@ -350,8 +350,8 @@ check('Top navigation opens Account Settings directly and preserves separate Fri
   !html.includes('class="sidebar public-sidebar"'));
 check('Top bar owns Character Forge and Campaign Forge navigation', ['id="characterForgeTop"', 'id="campaignsTop"', 'Character Forge', 'Campaign Forge', 'openCharacterForgeHub', 'openCampaignHub'].every(token => html.includes(token) || coreShellJs.includes(token)) && stylesCss.includes('.top-workspace-menu .top-menu-btn'));
 check('Forge card styles load last, after site themes',
-  html.includes('css/asteria-forge-pages.css?v=forge-origin-20261227-r1') &&
-  html.indexOf('css/asteria-forge-pages.css?v=forge-origin-20261227-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
+  html.includes('css/asteria-forge-pages.css?v=forge-stats-20261230-r1') &&
+  html.indexOf('css/asteria-forge-pages.css?v=forge-stats-20261230-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
   !stylesCss.includes('Authoritative Forge gallery styles') &&
   forgeCss.includes('Authoritative Forge gallery styles'));
 check('Generic modern UI no longer overrides Forge card layout',

@@ -1,3 +1,4 @@
+import {forgeStats} from '../js/asteria-forge-characteristics.mjs';
 import {forgeOrigin} from '../js/asteria-forge-origin.mjs';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -7,7 +8,7 @@ const js=readFileSync(new URL('../js/asteria-gameplay-systems.js',import.meta.ur
 // stubbed. Selection, validation, calculation and save code run unmodified.
 export function runtime(talents,registry=canonical){
   const messages=[], writes=[], storage=new Map();
-  const window={AsteriaForgeOrigin:forgeOrigin,
+  const window={AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,
     chars:{}, session:{uid:'owner'}, AsteriaTalents:talents, ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:registry,
     AsteriaFirebase:{getUser:()=>({uid:window.session.uid}),isReady:()=>true,
       saveCharacter:async(id,character)=>{writes.push([id,character]);return true;}},
@@ -47,6 +48,12 @@ export function startClasses(talentSystem,catalogue){
   return h;
 }
 
+export function fillCharacteristics(d,value=10){
+  const race=canonical.entries.find(e=>e.domain==='race' && e.slug===d.raceSlug);
+  const rules=forgeStats.raceRules(race);
+  for(const key of forgeStats.keys)forgeStats.enter(d,rules,key,Math.min(rules.limits[key].max,value));
+}
+
 export async function dualPatronSheet(talentSystem){
   const {api,click,writes,messages}=startClasses(talentSystem);
   click({phase3Class:'cleric'});
@@ -64,6 +71,7 @@ export async function dualPatronSheet(talentSystem){
     magicTypes:['Fire Magic','Water Magic','Earth Magic'],patronMagicType:'Fire Magic',
     affinityRolls:{magic:Object.fromEntries(['fire-magic','water-magic','earth-magic'].map(key=>[key,{value:42,locked:true}]))}});
   d.details.name='Vela';
+  fillCharacteristics(d);
   Object.assign(d,{socialClass:'skilled',originSlug:'scholar'});
   await api.saveCharacterFromDraft();
   if(!writes.length) throw Error(messages.join(' '));

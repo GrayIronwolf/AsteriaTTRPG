@@ -17,7 +17,7 @@ function ensureCharacterData(){
     recalcResourceMax(c, false);
   });
 }
-function tierOf(v){v=Number(v||0);return v>=100?'Tier V':v>=80?'Tier IV':v>=60?'Tier III':v>=40?'Tier II':v>=20?'Tier I':'Tier 0'}
+function tierOf(v){return characteristicTierInfo(v).label;}
 function calcMax(c,key){const stat=resourceLinks[key]; return resourceMaxFromCharacteristic(c.characteristics?.[stat],c.resourceMods?.[key])}
 function recalcResourceMax(c, clamp=true){['hp','sp','mp'].forEach(key=>{ const oldCur=c[key]?.[0]??RESOURCE_BASE; const max=calcMax(c,key); c[key]=[clamp?Math.min(oldCur,max):oldCur,max]; }); }
 function resourceBreakdownHtml(c,key){const stat=resourceLinks[key], statLabel=statLabels[stat]||stat.toUpperCase(), statVal=Number(c.characteristics?.[stat]||0), contribution=characteristicResourceContribution(statVal), other=Number(c.resourceMods?.[key]||0); return '<div class="break-row"><span>Base</span><b>'+RESOURCE_BASE+'</b></div><div class="break-row"><span>'+statLabel+' ('+statVal+' x '+RESOURCE_PER_CHARACTERISTIC+')</span><b>+'+contribution+'</b></div><div class="break-row"><span>Other modifiers</span><b>+'+other+'</b></div><div class="break-row total"><span>Max '+key.toUpperCase()+'</span><b>'+calcMax(c,key)+'</b></div>'; }
@@ -1451,14 +1451,8 @@ document.addEventListener('DOMContentLoaded',()=>{Object.keys(chars||{}).forEach
    - Adds character creation integration and combat final pass without legacy inventory code
    ========================= */
 const ASTERIA_CLEAN_VERSION='v1.3.7 CLEAN • Correct v1.3.3 Base + Character Forge + Combat Polish';
-function cleanTierBonus(v){v=Number(v)||0; if(v>=80)return 4; if(v>=60)return 3; if(v>=40)return 2; if(v>=20)return 1; return 0;}
+function cleanTierBonus(v){return characteristicTierInfo(v).bonus;}
 if(typeof tierBonus!=='function') var tierBonus=cleanTierBonus;
-const ASTERIA_SIZE_DICE_CLEAN={
-  tiny:{label:'Tiny',dice:{strength:'2d4',endurance:'2d4',constitution:'2d4',dexterity:'4d6',agility:'4d6',intelligence:'4d6',wisdom:'4d6',charisma:'4d6',luck:'3d6'}},
-  small:{label:'Small',dice:{strength:'3d6',endurance:'3d6',constitution:'3d6',dexterity:'4d6',agility:'4d6',intelligence:'4d6',wisdom:'4d6',charisma:'4d6',luck:'3d6'}},
-  medium:{label:'Medium',dice:{strength:'4d6',endurance:'4d6',constitution:'4d6',dexterity:'4d6',agility:'4d6',intelligence:'4d6',wisdom:'4d6',charisma:'4d6',luck:'3d6'}},
-  large:{label:'Large',dice:{strength:'4d8',endurance:'4d8',constitution:'4d8',dexterity:'3d6',agility:'3d6',intelligence:'4d6',wisdom:'4d6',charisma:'4d6',luck:'3d6'}}
-};
 const ASTERIA_CLASS_PRESETS_CLEAN={
   bloodhunter:{label:'Bloodhunter',items:['iron-longsword','minor-health-potion'],equip:['iron-longsword','minor-health-potion']},
   ranger:{label:'Ranger',items:['longbow','stamina-draught','iron-rations'],equip:['longbow','stamina-draught']},
@@ -1479,9 +1473,9 @@ function renderCharacterCreatorClean(){
   host.innerHTML=`<h3>Character Forge</h3><p class="muted smallnote">The old quick creator has been retired. Open the guided Character Forge to build from compendium races, classes, skills, origins, and items.</p><button class="primary" onclick="toggleCharacterCreator()">Open Character Forge</button>`;
 }
 function syncCleanCreatorSize(){if($('newCharSize')){$('newCharSize').value=cleanRaceSize($('newCharRace')?.value||'');saveCleanCreatorRolls({});renderCleanCreatorStats();}}
-function renderCleanCreatorStats(){const host=$('creatorStatsGrid'); if(!host)return; const size=$('newCharSize')?.value||'medium', dice=ASTERIA_SIZE_DICE_CLEAN[size].dice, rolls=cleanCreatorRolls(); host.innerHTML=Object.keys(statLabels).map(k=>`<label class="creator-stat"><span>${statLabels[k]}</span><small>${dice[k]}</small><input type="number" min="0" value="${rolls[k]??0}" onchange="manualCleanCreatorStat('${k}',this.value)"></label>`).join(''); renderCleanCreatorResourcePreview();}
+function renderCleanCreatorStats(){const host=$('creatorStatsGrid'); if(!host)return; const size=$('newCharSize')?.value||'medium', dice=window.AsteriaForgeStats.sizeDice[size].dice, rolls=cleanCreatorRolls(); host.innerHTML=Object.keys(statLabels).map(k=>`<label class="creator-stat"><span>${statLabels[k]}</span><small>${dice[k]}</small><input type="number" min="0" value="${rolls[k]??0}" onchange="manualCleanCreatorStat('${k}',this.value)"></label>`).join(''); renderCleanCreatorResourcePreview();}
 function manualCleanCreatorStat(k,v){const r=cleanCreatorRolls(); r[k]=Math.max(0,Number(v)||0); saveCleanCreatorRolls(r); renderCleanCreatorResourcePreview();}
-function rollCleanCreatorCharacteristics(){const size=$('newCharSize')?.value||'medium', dice=ASTERIA_SIZE_DICE_CLEAN[size].dice, out={}; Object.keys(statLabels).forEach(k=>out[k]=cleanRollFormula(dice[k])); saveCleanCreatorRolls(out); renderCleanCreatorStats(); toast('Characteristics rolled.');}
+function rollCleanCreatorCharacteristics(){const size=$('newCharSize')?.value||'medium', dice=window.AsteriaForgeStats.sizeDice[size].dice, out={}; Object.keys(statLabels).forEach(k=>out[k]=cleanRollFormula(dice[k])); saveCleanCreatorRolls(out); renderCleanCreatorStats(); toast('Characteristics rolled.');}
 function resetCleanCreatorCharacteristics(){saveCleanCreatorRolls({}); renderCleanCreatorStats();}
 function renderCleanCreatorResourcePreview(){const r=cleanCreatorRolls(); const hp=resourceMaxFromCharacteristic(r.constitution), sp=resourceMaxFromCharacteristic(r.endurance), mp=resourceMaxFromCharacteristic(r.wisdom); if($('creatorResourcePreview'))$('creatorResourcePreview').innerHTML=`HP <b>${hp}</b> = 10 + (CON ${r.constitution||0} x 10)<br>SP <b>${sp}</b> = 10 + (END ${r.endurance||0} x 10)<br>MP <b>${mp}</b> = 10 + (WIS ${r.wisdom||0} x 10)`;}
 function renderCleanCreatorInventory(){const key=$('newCharClass')?.value||'ranger', p=ASTERIA_CLASS_PRESETS_CLEAN[key]||ASTERIA_CLASS_PRESETS_CLEAN.ranger, defs=asteriaV133ItemDefaults?.()||{}; if($('creatorInventoryPreview'))$('creatorInventoryPreview').innerHTML=(p.items||[]).map(id=>`<li>${defs[id]?.name||id}</li>`).join('');}

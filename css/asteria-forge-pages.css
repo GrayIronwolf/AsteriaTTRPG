@@ -1225,3 +1225,301 @@ body main.main:has(#workspace.show .forge-creation-shell){
 @media(prefers-reduced-motion:reduce){
   #phase3GameplayShell .forge-origin *{transition:none;animation:none}
 }
+
+/* Stage 5. Size the cards to the centre panel, including when the outer rails collapse. */
+#phase3GameplayShell .forge-stats{
+  --stat-text:clamp(.87rem,1.7cqi,1.05rem);
+  --stat-gold:#f8dda4;
+  --stat-gap:clamp(8px,1.25cqi,16px);
+  --stat-inset:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px);
+  color:#efe9df;
+  margin:10px 0 3px;
+  font:400 var(--stat-text)/1.25 var(--forge-display);
+}
+#phase3GameplayShell .forge-stats :is(.stat-cards,.stat-info){
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--stat-gap);
+}
+#phase3GameplayShell .forge-stats .stat-info{margin-top:var(--stat-gap)}
+#phase3GameplayShell .forge-stats .stat-frame{
+  display:grid;
+  margin:0;
+  padding:2px;
+  border:none;
+  clip-path:var(--forge-cut);
+  background:var(--forge-metal);
+}
+#phase3GameplayShell .forge-stats .stat-frame-body{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:clamp(9px,1.25cqi,15px);
+  color:inherit;
+  clip-path:var(--stat-inset);
+  background:radial-gradient(ellipse at 50% 5%,#14213482,transparent 75%),
+    linear-gradient(#060b12ed,#090e16ef),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover;
+  box-shadow:inset 0 0 13px #000;
+}
+#phase3GameplayShell .forge-stats .stat-frame-body::before{
+  content:"";
+  position:absolute;
+  inset:3px;
+  border:1px solid #94795188;
+  background:
+    linear-gradient(135deg,transparent 29%,#f3d89f 32%,#8c724e 38%,transparent 41%) top left,
+    linear-gradient(225deg,transparent 29%,#f3d89f 32%,#8c724e 38%,transparent 41%) top right,
+    linear-gradient(45deg,transparent 29%,#f3d89f 32%,#8c724e 38%,transparent 41%) bottom left,
+    linear-gradient(315deg,transparent 29%,#f3d89f 32%,#8c724e 38%,transparent 41%) bottom right;
+  background-size:16px 16px;
+  background-repeat:no-repeat;
+  pointer-events:none;
+}
+#phase3GameplayShell .forge-stats .stat-top{
+  display:grid;
+  grid-template-columns:27% minmax(0,1fr) 24%;
+  grid-template-rows:auto 1fr;
+  gap:2px 3%;
+  align-items:center;
+  flex:1 1 auto;
+}
+#phase3GameplayShell .forge-stats h3{
+  color:var(--stat-gold)!important;
+  font:600 clamp(.93rem,2.05cqi,1.32rem)/1.14 var(--forge-display)!important;
+  padding:0;
+  margin:0;
+  text-shadow:0 1px 3px #000;
+  letter-spacing:0;
+  overflow-wrap:break-word;
+}
+#phase3GameplayShell .forge-stats .stat-top h3{grid-column:2/4;font-variant:small-caps}
+#phase3GameplayShell .stat-top h3 small{font-size:.77em;color:#f7f0e4;white-space:nowrap}
+#phase3GameplayShell .forge-stats .stat-medal{
+  grid-row:1/3;
+  display:block;
+  border-radius:50%;
+  width:112%;
+  margin-left:-6%;
+  aspect-ratio:1;
+  background:url('../assets/ui/forge/characteristics.webp') 0 0/300% 300% no-repeat;
+  filter:drop-shadow(0 2px 3px #000);
+}
+#phase3GameplayShell .forge-stats .stat-math{
+  display:grid;
+  gap:2px;
+  font-variant-numeric:tabular-nums;
+  padding:2px 3%;
+  border-block:1px solid #84745157;
+  background:linear-gradient(90deg,#03050b9c,transparent);
+}
+#phase3GameplayShell .stat-math span{display:flex;gap:3px;justify-content:space-between}
+#phase3GameplayShell .stat-math b{color:#fff}
+#phase3GameplayShell .stat-plate{
+  --shield:polygon(50% 0,97% 17%,91% 74%,50% 100%,9% 74%,3% 17%);
+  display:grid;
+  place-items:stretch;
+  align-self:center;
+  aspect-ratio:1.05;
+  width:100%;
+  padding:2px;
+  clip-path:var(--shield);
+  color:#ffe3a0;
+  background:linear-gradient(125deg,#735129,#fff9cf 25%,#855f35 43%,#fff1cb 72%,#976835 84%,#ffdd92);
+}
+#phase3GameplayShell .stat-plate span{
+  display:grid;
+  place-items:center;
+  clip-path:var(--shield);
+  font:600 clamp(1.32rem,3.4cqi,2.15rem)/1 var(--forge-display);
+  background:radial-gradient(ellipse,#32251d 10%,#0b0b0d 62%,#b69661 85%);
+  text-shadow:1px 2px 1px #000,0 0 5px #bb844955;
+}
+#phase3GameplayShell .forge-stats .stat-actions{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6%;
+  padding:1px 0;
+}
+#phase3GameplayShell .forge-stats :is(.stat-roll,.stat-source,.stat-manual){
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#fff;
+  min-height:40px;
+  font:600 var(--stat-text)/1.1 var(--forge-display);
+  gap:5px;
+  margin:0;
+  width:55%;
+  padding:2px 7px;
+  max-width:165px;
+}
+#phase3GameplayShell .forge-stats .stat-roll{
+  position:relative;
+  isolation:isolate;
+  background:var(--forge-metal)!important;
+  border:0!important;
+  clip-path:var(--forge-hex);
+  text-transform:none;
+  letter-spacing:0;
+  box-shadow:none;
+  transition:filter .15s ease;
+}
+#phase3GameplayShell .forge-stats .stat-roll::before{
+  content:"";
+  display:block;
+  position:absolute;
+  inset:2px;
+  z-index:-1;
+  clip-path:var(--forge-hex);
+  background:linear-gradient(#7e55a7,#382358 44%,#201335 63%,#4a2678);
+  box-shadow:inset 0 0 6px #ce96ff;
+  opacity:1;
+}
+#phase3GameplayShell .forge-stats .stat-roll::after{content:none}
+#phase3GameplayShell .forge-stats .stat-roll:enabled:hover{filter:brightness(1.3)}
+#phase3GameplayShell .forge-stats .stat-roll:disabled{opacity:.85;cursor:default;filter:saturate(.7)}
+#phase3GameplayShell .forge-stats .stat-roll:focus-visible{background:#ffe094!important;filter:brightness(1.4)}
+#phase3GameplayShell .forge-stats .stat-roll:focus-visible::before{inset:4px}
+#phase3GameplayShell .forge-stats .stat-actions svg{width:1.25em;height:1.25em;flex-shrink:0}
+#phase3GameplayShell .forge-stats .stat-source{color:#edd6ac}
+#phase3GameplayShell .forge-stats .stat-manual{
+  width:33%;
+  max-width:94px;
+  gap:1px;
+  cursor:text;
+  border-radius:5px;
+  border:1px solid #b9a78f;
+  background:linear-gradient(#29384a,#0a111b 74%);
+  box-shadow:inset 0 0 0 2px #111824,inset 0 0 0 3px #8f806955;
+}
+#phase3GameplayShell .forge-stats .stat-manual:focus-within{outline:2px solid #ffdc89;outline-offset:2px}
+#phase3GameplayShell .forge-stats .stat-manual:has([aria-invalid=true]){border-color:#ff8d80}
+#phase3GameplayShell .forge-stats .stat-manual input{
+  width:100%!important;
+  min-height:32px;
+  height:auto;
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  color:#fff!important;
+  text-align:center;
+  box-shadow:none!important;
+  font:500 1.05rem/1.2 var(--forge-display);
+  outline:none!important;
+}
+#phase3GameplayShell .forge-stats :is(.stat-line,.stat-limits){
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-evenly;
+  gap:4px 8px;
+  border:0;
+  background:none;
+  font:inherit;
+  padding:0;
+  margin:0;
+}
+#phase3GameplayShell .forge-stats .stat-line{color:#d0c4b4;font-size:.91em}
+#phase3GameplayShell .forge-stats [data-complete=true] .stat-checked{color:#9bdfaf}
+#phase3GameplayShell .forge-stats .stat-limits{display:grid;grid-template-columns:repeat(2,max-content);gap:4px 8px!important;padding-top:4px;border-top:1px solid #8a765a}
+#phase3GameplayShell .forge-stats .stat-limits div{
+  justify-content:center;
+  gap:5px!important;
+  background:none;
+  border:none!important;
+  padding:0!important;
+}
+#phase3GameplayShell .stat-limits :is(dt,dd){color:inherit!important;font:inherit!important}
+#phase3GameplayShell .forge-stats .stat-limits dt{color:var(--stat-gold)!important}
+#phase3GameplayShell .forge-stats :is(dl,dt,dd){margin:0;padding:0;font:inherit;color:inherit}
+#phase3GameplayShell .forge-stats dt{color:var(--stat-gold)}
+#phase3GameplayShell .forge-stats .stat-message{font-size:.94em;text-align:center;color:#ffd597}
+#phase3GameplayShell .forge-stats .stat-message:empty{display:none}
+#phase3GameplayShell .forge-stats .stat-info h3{
+  padding:2px 0 7px;
+  margin:0 0 4px;
+  text-align:center;
+  font-size:1.06em!important;
+  border-bottom:1px solid #987451;
+}
+#phase3GameplayShell .forge-stats .stat-info p{font:inherit;line-height:1.4;margin:.25em 0;color:#dfd8d2}
+#phase3GameplayShell .stat-rule-groups>div{
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:2px 6px;
+  padding:5px 1px;
+  border-top:1px solid #89704461;
+}
+#phase3GameplayShell .stat-rule-groups dd{color:#f5efec}
+#phase3GameplayShell .forge-stats .stat-milestones{
+  display:flex;
+  justify-content:space-between;
+  list-style:none;
+  margin:1em 0 .65em;
+  padding:0;
+  background:linear-gradient(#fce4a6,#a27442) 50% 1.08em/80% 3px no-repeat;
+}
+#phase3GameplayShell .stat-milestones li{display:grid;justify-items:center;gap:10px}
+#phase3GameplayShell .stat-milestones b{
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:2.25em;
+  height:2.25em;
+  isolation:isolate;
+  color:#dfc7a7;
+}
+#phase3GameplayShell .stat-milestones b::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:13%;
+  transform:rotate(45deg);
+  background:#151722;
+  border:2px solid #b59662;
+  box-shadow:0 0 0 2px #141117,0 0 4px #9e734e;
+}
+#phase3GameplayShell .stat-milestones .reached b::before{background:#683d8d;border-color:#ffe8a6;box-shadow:0 0 9px #ffcc77}
+#phase3GameplayShell .forge-stats .forge-live-resources{border:0;gap:16px;padding:8px 1px}
+#phase3GameplayShell .forge-stats .forge-live-resources>div{grid-template-columns:max-content minmax(0,1fr) auto;font:inherit;gap:5px}
+#phase3GameplayShell .forge-stats .forge-live-resources b{white-space:nowrap}
+#phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-resource-hp{--resource:#da4943}
+#phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-resource-sp{--resource:#4fbd64}
+#phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-resource-mp{--resource:#4498ed}
+#phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-resource-track{box-shadow:0 0 5px #000;border-radius:4px}
+#phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-live-resources i{color:var(--resource)!important}
+@media(min-width:1101px){
+  #phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-live-portrait{height:clamp(110px,15dvh,214px)}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-stats) .forge-live-summary{padding:8px;gap:3px}
+}
+body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw - 44px)}
+#phase3GameplayShell .forge-stats .forge-live-resources>div>span:last-child{font-size:.9em}
+@container forge-content (min-width:450px){
+  #phase3GameplayShell .forge-stats :is(.stat-cards,.stat-info){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #phase3GameplayShell .stat-info>:last-child{grid-column:1/-1}
+}
+@container forge-content (min-width:676px){
+  #phase3GameplayShell .forge-stats :is(.stat-cards,.stat-info){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #phase3GameplayShell .stat-info>:last-child{grid-column:auto}
+}
+@media(pointer:coarse){
+  #phase3GameplayShell .forge-stats :is(.stat-roll,.stat-manual,.stat-source){min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  #phase3GameplayShell .forge-stats .stat-roll{transition:none}
+}
+.forge-dice-dialog{
+  color:#f6ead7;
+  border:2px solid #d8bb86;
+  background:#0c121d;
+  width:min(94vw,780px);
+  max-height:90dvh;
+  overflow:auto;
+}
+.forge-dice-dialog::backdrop{background:#030711d9}
+.forge-dice-dialog>button{float:right;min-height:44px}
+.forge-dice-dialog .asteria-advanced-dice-tray .asteria-advanced-dice-stage{height:clamp(180px,50dvh,440px)}
