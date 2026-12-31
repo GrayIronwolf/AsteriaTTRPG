@@ -17,7 +17,7 @@ function ensureCharacterData(){
     recalcResourceMax(c, false);
   });
 }
-function tierOf(v){return characteristicTierInfo(v).label;}
+function tierOf(v){v=Number(v||0);return v>=100?'Tier V':v>=80?'Tier IV':v>=60?'Tier III':v>=40?'Tier II':v>=20?'Tier I':'Tier 0'}
 function calcMax(c,key){const stat=resourceLinks[key]; return resourceMaxFromCharacteristic(c.characteristics?.[stat],c.resourceMods?.[key])}
 function recalcResourceMax(c, clamp=true){['hp','sp','mp'].forEach(key=>{ const oldCur=c[key]?.[0]??RESOURCE_BASE; const max=calcMax(c,key); c[key]=[clamp?Math.min(oldCur,max):oldCur,max]; }); }
 function resourceBreakdownHtml(c,key){const stat=resourceLinks[key], statLabel=statLabels[stat]||stat.toUpperCase(), statVal=Number(c.characteristics?.[stat]||0), contribution=characteristicResourceContribution(statVal), other=Number(c.resourceMods?.[key]||0); return '<div class="break-row"><span>Base</span><b>'+RESOURCE_BASE+'</b></div><div class="break-row"><span>'+statLabel+' ('+statVal+' x '+RESOURCE_PER_CHARACTERISTIC+')</span><b>+'+contribution+'</b></div><div class="break-row"><span>Other modifiers</span><b>+'+other+'</b></div><div class="break-row total"><span>Max '+key.toUpperCase()+'</span><b>'+calcMax(c,key)+'</b></div>'; }
