@@ -1,3 +1,4 @@
+import * as forgeSkills from '../src/state/forgeSkills.mjs';
 import {forgeStats} from '../js/asteria-forge-characteristics.mjs';
 import {forgeOrigin} from '../js/asteria-forge-origin.mjs';
 import {readFileSync} from 'node:fs';
@@ -8,7 +9,7 @@ const js=readFileSync(new URL('../js/asteria-gameplay-systems.js',import.meta.ur
 // stubbed. Selection, validation, calculation and save code run unmodified.
 export function runtime(talents,registry=canonical){
   const messages=[], writes=[], storage=new Map();
-  const window={AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,
+  const window={AsteriaForgeSkills:forgeSkills,AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,
     chars:{}, session:{uid:'owner'}, AsteriaTalents:talents, ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:registry,
     AsteriaFirebase:{getUser:()=>({uid:window.session.uid}),isReady:()=>true,
       saveCharacter:async(id,character)=>{writes.push([id,character]);return true;}},
@@ -29,6 +30,7 @@ export function runtime(talents,registry=canonical){
   }
   vm.runInContext(js.replace(/\}\)\(\);\s*$/,`render=()=>{};
     window.test={startNewCharacterForge,editForgedCharacter,saveCharacterFromDraft,
+      toggleSkill,forgeSkills,selectedAffinityItems,renderAffinityRolls,lockAffinityRoll,skillCatalogue,
       draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamily,forgeRaceFamilies,
       forgeDatabaseEntries,forgeRaceFamilyReady,forgeTabsForDraft,forgeRequirement,forgeTabComplete,
       classSelectionIssue,renderClassSelection,renderCharacterReview,patronGroups,patronRestriction,validPatron,religiousClassSelections,religiousPatronIssues,activePatronClass,handleInput,goForgeTab,persistForgeDraft,handleClick,navigateForge,openCharacterForgeHub,
@@ -67,7 +69,7 @@ export async function dualPatronSheet(talentSystem){
     click({phase3ClassPatronCard:group.deities[i].slug});
     click({forgeConfirm:key});
   }
-  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery'],
+  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],
     magicTypes:['Fire Magic','Water Magic','Earth Magic'],patronMagicType:'Fire Magic',
     affinityRolls:{magic:Object.fromEntries(['fire-magic','water-magic','earth-magic'].map(key=>[key,{value:42,locked:true}]))}});
   d.details.name='Vela';

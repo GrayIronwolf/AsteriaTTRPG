@@ -1,3 +1,4 @@
+import * as forgeSkills from './state/forgeSkills.mjs';
 import * as talentSystem from './state/talentModel.mjs';
 import { navigateReactRoute, parseReactRoute } from './app/asteriaRoutes.mjs';
 import { activateReactDashboard, openLegacyView } from './app/legacyBridge.js';
@@ -30,6 +31,11 @@ function loadActiveDashboard(){
 }
 window.addEventListener('hashchange',loadActiveDashboard);
 document.documentElement.dataset.asteriaLiveCharacterDashboard = 'active';
+window.AsteriaForgeSkills = forgeSkills;
+window.mountForgeSkills = async (host, props) => {
+  const {mountForgeSkills} = await import('./forge/mountForgeSkills.jsx');
+  if (host.isConnected) return mountForgeSkills(host, props);
+};
 window.AsteriaArmour = Object.freeze({ ...armourSystem });
 window.AsteriaTalents = Object.freeze({ ...talentSystem });
 

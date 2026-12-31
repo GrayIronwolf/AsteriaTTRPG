@@ -302,7 +302,12 @@ async function open(browser,width,height){
         await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-skill]').first().waitFor();
         await inspect(p,'skills');
-        for(let i=0;i<4;i++)await p.locator('[data-phase3-skill]').nth(i).click();
+        for(let i=0;i<6;i++){
+          const card=p.locator('[data-phase3-skill][aria-pressed=false]').first();
+          if(!await card.count())await act('[aria-label="Next skills"]');
+          await card.press('Space');
+          await p.locator('.skill-summary li[data-filled=true]').nth(i).waitFor();
+        }
         await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-magic]').first().waitFor();
         await inspect(p,'magic');
@@ -311,6 +316,7 @@ async function open(browser,width,height){
         await p.locator('[data-phase3-affinity-value]').fill('53');
         await act('[data-phase3-affinity-lock]');
         await inspect(p,'affinity');
+        assert.equal(await p.locator('.forge-affinity-handoff [data-source=selected]').count(),6);
         await act('[data-phase3-forge-next]');
         await p.locator('[data-forge-scroll=stage] .forge-facts').waitFor();
         await inspect(p,'languages');

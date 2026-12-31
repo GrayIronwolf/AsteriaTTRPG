@@ -164,6 +164,61 @@ function forgeStatProfiles(entries){
   ].join('\n');
 }
 
+// Compile the same canonical IDs and automatic grants used by the UI. A
+// bounded set of anchored RE2 checks stays below the 4,096 character
+// pattern limit without evaluating a catalogue map for each pick.
+function forgeSkillRules(entries) {
+  const model = require('../src/state/forgeSkills.mjs');
+  const index = model.catalogue(entries);
+  const pairs = index.rows.map(row=>{
+    if(!/^[a-z0-9:_-]+$/.test(row.id) || row.name.includes('/')) throw Error('Unsupported Forge skill identity.');
+    return (row.id+'/'+row.name).replace(/[.*+?^\x24{}()|[\]\\]/g,'\\$&');
+  });
+  if(!pairs.length || new Set(index.rows.map(r=>r.key)).size!==pairs.length)throw Error('Missing or conflicting skill records.');
+  const patterns = [];
+  for(const pair of pairs) {
+    if(pair.length > 3800) throw Error('Forge skill identity exceeds the rules pattern limit.');
+    if(!patterns.length || patterns.at(-1).length+1+pair.length>3800) patterns.push(pair);
+    else patterns[patterns.length-1]+='|'+pair;
+  }
+  const grants = {};
+  let extra = 0;
+  for(const race of entries.filter(e=>e.domain==='race')) {
+    const racial = model.racialSkills(race,index);
+    if(racial.missing.length) throw Error('Unresolved racial grant for '+race.slug+': '+racial.missing.join(', '));
+    if(racial.rows.length) grants[race.slug]=racial.rows.map(row=>row.id);
+    extra=Math.max(extra,racial.rows.length);
+  }
+  const checks=Array.from({length:model.limit+extra},(_,i)=>{
+    const check='validForgePick(ids['+i+'],names['+i+'],progress,novice)';
+    return i<model.limit ? check : '(ids.size() <= '+i+' || '+check+')';
+  });
+  return [
+    '    function validForgePick(id,name,progress,novice) {',
+    "      let pair = id + '/' + name;",
+    "      return id is string && name is string && id.matches('^[a-z0-9:_-]+$') &&",
+    '        ('+patterns.map(pattern=>'pair.matches('+JSON.stringify('^('+pattern+')$')+')').join(' ||\n         ')+') &&',
+    "        progress[name.lower().replace('&',' and ').replace('[^a-z0-9]+','-').replace('^-|-$','')] == novice;",
+    '    }',
+    '    function validForgeSkills(sheet) {',
+    '      let picks = sheet.startingSkills;',
+    '      let ids = picks.selected.concat(picks.racial);',
+    '      let names = sheet.character.skills;',
+    '      let progress = sheet.skillProgress;',
+    "      let novice = {'rank':1,'rankName':'Novice','successes':0,'target':3,'training':null,'techniquesByRank':{},'pendingTechnique':null};",
+    "      return picks.keys().hasOnly(['selected','racial']) && picks.selected is list && picks.selected.size() == "+model.limit+' &&',
+    '        picks.racial == '+(extra ? JSON.stringify(grants)+'.get(sheet.character.race.slug,[])' : '[]')+' &&',
+    '        ids.toSet().size() == ids.size() && names is list && names.size() == ids.size() &&',
+    '        sheet.skills is map && sheet.skills.size() == ids.size() && sheet.skills.keys().hasAll(names) &&',
+    '        sheet.skills.values().hasOnly([1]) && progress is map && progress.size() == ids.size() &&',
+    "        sheet.get('professions',[]) == [] && !sheet.keys().hasAny(['selectedSkills','techniques','learnedTechniques','pendingTechniques','skillTraining']) &&",
+    "        !sheet.character.keys().hasAny(['selectedSkills','skillProgress','techniques','learnedTechniques','professions','startingSkills']) &&",
+    '        '+checks.join(' &&\n        ')+';',
+    '    }'
+  ].join('\n');
+}
+
+
 function forgeRules(entries) {
   const pathToRules = path.join(root,'firestore.rules');
   const source = fs.readFileSync(pathToRules,'utf8');
@@ -185,7 +240,7 @@ function forgeRules(entries) {
     `    function ${key}() {\n      return ${JSON.stringify(data).replace(/,(?=")/g,',\n        ')};\n    }`).join('\n');
   const marker = / {4}\/\/ BEGIN generated Forge catalogue\n[\s\S]*? {4}\/\/ END generated Forge catalogue/;
   if(!marker.test(source)) throw new Error('Missing Firestore Forge catalogue.');
-  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n    // END generated Forge catalogue`)];
+  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n${forgeSkillRules(entries)}\n    // END generated Forge catalogue`)];
 }
 
 function generate({ check = false } = {}) {

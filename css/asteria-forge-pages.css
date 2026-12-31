@@ -1523,3 +1523,10 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
 .forge-dice-dialog::backdrop{background:#030711d9}
 .forge-dice-dialog>button{float:right;min-height:44px}
 .forge-dice-dialog .asteria-advanced-dice-tray .asteria-advanced-dice-stage{height:clamp(180px,50dvh,440px)}
+
+
+/* Paths are relative to the site stylesheet, including on project subpaths. */
+:root {
+  --forge-skill-scene:url('../assets/home/varkhyn-snowstorm.avif');
+  --forge-skill-stone:url('../assets/ui/dashboard/panel-backdrop-obsidian.webp');
+}

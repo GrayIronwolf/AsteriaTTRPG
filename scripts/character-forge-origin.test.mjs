@@ -13,7 +13,7 @@ function ready(){
   h.api.goForgeTab(1);
   const d=h.api.draft();
   d.details.name='Tara';
-  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery'],magicTypes:['Fire Magic'],
+  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],magicTypes:['Fire Magic'],
     affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
   h.api.goForgeTab(1);
   fillCharacteristics(d);

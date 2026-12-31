@@ -2544,6 +2544,7 @@ const firebasePublicApi = {
           if(options.initialForge && saved.exists())return resumeInitialSave(saved.data());
           if(!saved.exists() && hasGrant){
             transaction.set(doc(db,'users',uid,'characters',id,'forgeGrants','starting'),clean.startingWealth);
+            if(clean.startingSkills) transaction.set(doc(db,'users',uid,'characters',id,'forgeGrants','skills'),clean.startingSkills);
           }
           if(options.identityOnly && !saved.exists()) throw new Error('This character was removed. Reopen My Characters.');
           if(saved.exists() && options.expectedCoreRevision!==undefined && Number(saved.data().coreRevision || 0) !== options.expectedCoreRevision)

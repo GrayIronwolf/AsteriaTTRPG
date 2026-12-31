@@ -115,6 +115,7 @@ test('new Forge writes require a valid class list, confirmed patronage and a cle
     const batch=writeBatch(client);
     batch.set(ref,{...payload,ownerUid:'alice'});
     batch.set(doc(ref,'forgeGrants','starting'),sheet.startingWealth);
+    batch.set(doc(ref,'forgeGrants','skills'),payload.startingSkills);
     return batch.commit();
   };
   for(const patch of [{name:''},{name:'    '},{classSlugs:[]},{classSlugs:['cleric','cleric']},{classSlugs:['cleric','paladin','fighter']},
@@ -227,6 +228,7 @@ test('actual atomic save checks all six tiers and refuses forged balances, repea
     const tamper=writeBatch(client);
     tamper.set(ref,{...sheet,coins:{gold:999}});
     tamper.set(marker,sheet.startingWealth);
+    tamper.set(doc(ref,'forgeGrants','skills'),sheet.startingSkills);
     await assert.rejects(tamper.commit(),e=>e.code==='permission-denied');
     assert.deepEqual(await Promise.all([save(),save()]),[true,true]);
     const saved=(await getDoc(ref)).data();
@@ -363,6 +365,7 @@ test('a direct Forge batch cannot omit a roll, forge racial math or inflate star
     const batch=writeBatch(client);
     batch.set(ref,changed);
     batch.set(doc(ref,'forgeGrants','starting'),changed.startingWealth);
+    if(changed.startingSkills)batch.set(doc(ref,'forgeGrants','skills'),changed.startingSkills);
     await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
   }
   assert.equal((await getDoc(ref)).exists(),false);
@@ -405,4 +408,71 @@ test('all compiled racial profiles accept a dual religious sheet, including nine
     assert.deepEqual((await getDoc(doc(client,'users/alice/characters/'+s.id))).data().characteristics,s.characteristics);
   }
   assert.ok(seen.size>=13);
+});
+
+test('the creation transaction accepts only six canonical picks, exact racial grants and Novice gameplay data',async()=>{
+  const {sheet,ref,client,save}=await startWallet('working');
+  const marker=doc(ref,'forgeGrants','skills');
+  for(const receipt of [null,{selected:[],racial:[]}]){
+    const batch=writeBatch(client);
+    batch.set(ref,sheet);
+    batch.set(doc(ref,'forgeGrants','starting'),sheet.startingWealth);
+    if(receipt)batch.set(marker,receipt);
+    await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
+    assert.equal((await getDoc(ref)).exists(),false);
+  }
+  const attempt=async corrupt=>{
+    const changed=structuredClone(sheet);
+    corrupt(changed);
+    const batch=writeBatch(client);
+    batch.set(ref,changed);
+    batch.set(doc(ref,'forgeGrants','starting'),changed.startingWealth);
+    if(changed.startingSkills)batch.set(doc(ref,'forgeGrants','skills'),changed.startingSkills);
+    await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
+    assert.equal((await getDoc(ref)).exists(),false);
+  };
+  for(const corrupt of [
+    s=>delete s.startingSkills,
+    s=>s.startingSkills.selected.pop(),
+    s=>s.startingSkills.selected.push('extra'),
+    s=>s.startingSkills.selected[1]=s.startingSkills.selected[0],
+    s=>s.startingSkills.selected[0]='skill:unknown',
+    s=>s.startingSkills.selected.reverse(),
+    s=>s.startingSkills.racial.push(s.startingSkills.selected[0]),
+    s=>s.skills.Swimming=1,
+    s=>s.skills.Archery=8,
+    s=>s.character.skills[0]='Other',
+    s=>s.selectedSkills=['Other'],
+    s=>s.skillProgress.archery.successes=2,
+    s=>s.skillProgress.stealth.rankName='Master',
+    s=>s.skillProgress.archery.techniquesByRank.Initiate={name:'Unauthorised'},
+    s=>s.professions=['Artisan'],
+    s=>s.affinityRolls.skills.stealth={value:100,locked:true}
+  ])await attempt(corrupt);
+  assert.equal(await save(),true);
+  const current=(await getDoc(ref)).data();
+  assert.deepEqual(current.startingSkills,sheet.startingSkills);
+  assert.deepEqual((await db.doc(marker.path).get()).data(),sheet.startingSkills);
+  await assert.rejects(deleteDoc(marker),e=>e.code==='permission-denied');
+  await assert.rejects(setDoc(marker,{selected:[]}),e=>e.code==='permission-denied');
+  for(const patch of [{skills:{Swimming:1}},{skillProgress:{stealth:{rankName:'Grandmaster'}}},
+    {startingSkills:{selected:[]}},{character:{skills:['Stealth']}}])
+    await assert.rejects(setDoc(ref,patch,{merge:true}),e=>e.code==='permission-denied');
+  assert.deepEqual((await getDoc(ref)).data(),current);
+});
+
+test('every public skill including punctuation round-trips through the compiled Forge rules',async()=>{
+  const {catalogue,initialSkills,selection}=await import('../src/state/forgeSkills.mjs');
+  const index=catalogue(canonical.entries);
+  const {sheet,client}=await startWallet('common');
+  const race=canonical.entries.find(e=>e.domain==='race'&&e.slug===sheet.character.race.slug);
+  const api=forgeSaveApi(client);
+  for(let start=0;start<index.rows.length;start+=6){
+    const picked=Array.from({length:6},(_,i)=>index.rows[(start+i)%index.rows.length].id);
+    const data=initialSkills(selection({skills:picked},race,index));
+    const next={...sheet,id:'catalogue-'+start,...data,character:{...sheet.character,skills:Object.keys(data.skills)}};
+    assert.equal(await api.saveCharacter(next.id,next,{throwOnError:true,initialForge:true}),true);
+    const saved=(await getDoc(doc(client,'users/alice/characters/'+next.id))).data();
+    assert.deepEqual(saved.startingSkills.selected,picked);
+  }
 });

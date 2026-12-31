@@ -8,7 +8,7 @@ import { skillEmblemArtwork } from '../art/skillEmblems.mjs';
 import { MASTERY_RANKS, rankIndex, emblemPresentation } from '../art/skillEmblemRanks.mjs';
 export { MASTERY_RANKS };
 
-function SkillEmblem({skill}) {
+export function SkillEmblem({skill}) {
   const evolution=emblemPresentation(skill);
   return <div className="asteria-skill-emblem" aria-hidden="true" data-emblem-rank={evolution.index+1}
     style={{'--emblem-glow':evolution.glow+'px'}}>
@@ -20,7 +20,7 @@ function SkillEmblem({skill}) {
     <svg className="asteria-icon" width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false" dangerouslySetInnerHTML={{__html:skillEmblemArtwork(skill)}}/>
   </div>;
 }
-export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false,rankAnimating=false}) {
+export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=false,rankAnimating=false,forgeControls}) {
   const index=rankIndex(skill.rankName),rank=skill.requiresReview?['GM Review','#92999E',null]:MASTERY_RANKS[index];
   const lastTap=useRef(null);
   const touchOpenAt=useRef(0);
@@ -46,7 +46,8 @@ export function MasterySkillCard({skill,onSelect,onOpen,checkPreview,selected=fa
     onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={()=>{lastTap.current=null;touchStart.current=null;}}
     onClick={()=>{if(Date.now()-touchOpenAt.current>500)onSelect?.();}}
     onDoubleClick={()=>{if(Date.now()-touchOpenAt.current>500)onOpen?.();}}
-    onKeyDown={e=>{if(e.repeat)return;if(e.key==='Enter'){e.preventDefault();onOpen?.();}else if(e.key===' '){e.preventDefault();onSelect?.();}}}>
+    onKeyDown={e=>{if(e.repeat)return;if(e.key==='Enter'){e.preventDefault();onOpen?.();}else if(e.key===' '){e.preventDefault();onSelect?.();}}}
+    {...forgeControls}>
     <svg className="asteria-mastery-frame" viewBox="0 0 140 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <path className="mastery-frame-shadow" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
       <path className="mastery-frame-edge" d="M19 3H121L137 19V181L121 197H19L3 181V19Z"/>
@@ -85,7 +86,7 @@ function skillText(value) {
     .replace(/^\s*---+\s*$/gm,'').replace(/\*\*(.+?)\*\*/g,'$1')
     .replace(/^[*-] /gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function MasterySkillWindow({skill,affinityContext,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null,techniqueCombat=null}) {
+export function MasterySkillWindow({skill,affinityContext,onClose,onTrain,onChooseTechnique,onActivate,activationUnavailable='',trainingUnavailable='',requestContext=null,techniqueCombat=null,preview=null}) {
   const [overview,setOverview]=useState('');
   const [confirmedAffinity,setConfirmedAffinity]=useState(null);
   const [rolling,setRolling]=useState(false);
@@ -164,13 +165,22 @@ export function MasterySkillWindow({skill,affinityContext,onClose,onTrain,onChoo
     techniqueCombat.unavailable||techniqueOption?.blocked||(!techniqueOption?'Technique requires GM adjudication; no executable combat action is defined.':''):
     !requestContext?.editable?'Technique activation requires a connected character owner.':'';
   const techniqueText=typeof technique==='object'?technique?.description||technique?.effects||technique?.summary:'';
-  return <Modal title={skill.name} eyebrow="Skill mastery" onClose={onClose}>
-    <div className="asteria-mastery-window" style={{'--skill-rank-color':rank[1]}}>
-      <div className="asteria-mastery-ranks" role="tablist" aria-label="Skill ranks">
-        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" aria-selected={active===index} className={active===index?'active':''} data-current-rank={!skill.requiresReview&&index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
+  const previewRankKey=event=>{
+    const last=MASTERY_RANKS.length-1;
+    const target={ArrowRight:active===last?0:active+1,ArrowLeft:active===0?last:active-1,Home:0,End:last}[event.key];
+    if(target==null)return;
+    event.preventDefault();
+    setActive(target);
+    event.currentTarget.querySelectorAll('[role="tab"]')[target].focus();
+  };
+  return <Modal title={skill.name} eyebrow={preview?'Skill information':'Skill mastery'} onClose={onClose}>
+    <div className="asteria-mastery-window" data-forge-preview={preview?'true':undefined} style={{'--skill-rank-color':rank[1]}}>
+      <div className="asteria-mastery-ranks" role="tablist" aria-label="Skill ranks" onKeyDown={preview?previewRankKey:undefined}>
+        {MASTERY_RANKS.map(([name,color],index)=><button key={name} type="button" role="tab" tabIndex={preview && active!==index ? -1 : undefined} aria-selected={active===index} className={active===index?'active':''} data-current-rank={!skill.requiresReview&&index===currentIndex?'true':undefined} style={{'--tab-color':color}} onClick={()=>setActive(index)}>
           <span>{name}</span>{skill.requiresReview||index>currentIndex?<AsteriaIcon name="lock" size={15}/>:null}
         </button>)}
       </div>
+      {preview ? preview({active,rank,overview,skillText}) : <>
       <section className="asteria-mastery-content" aria-label="Skill progression">
         <dl className="react-detail-list">
           <div><dt>Current Skill Rank</dt><dd>{skill.rankName || 'GM review required'}</dd></div>
@@ -223,6 +233,7 @@ export function MasterySkillWindow({skill,affinityContext,onClose,onTrain,onChoo
         <button type="button" disabled={Boolean(trainingNotice)} onClick={()=>onTrain?.('teacher')}>Teacher Training</button>
       </div>:null}
       {trainingNotice?<p className="asteria-mastery-training-notice" role="status">{trainingNotice}</p>:null}
+      </>}
     </div>
   </Modal>;
 }

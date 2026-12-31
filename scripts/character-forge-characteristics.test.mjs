@@ -17,7 +17,7 @@ function stage(){
   api.goForgeTab(1);
   const d=api.draft();
   d.details.name='Mira';
-  Object.assign(d,{socialClass:'common',originSlug:'guard',skills:['Stealth','Survival','Athletics','Archery'],
+  Object.assign(d,{socialClass:'common',originSlug:'guard',skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],
     magicTypes:['Fire Magic'],affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
   api.goForgeTab(1);
   api.goForgeTab(1);

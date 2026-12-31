@@ -216,7 +216,8 @@ check('Character Forge is data-driven', ["databaseEntries('race')", "databaseEnt
 check('Skill Compendium is available from public navigation', fs.readFileSync(path.join(root,'js/asteria-navigation.js'),'utf8').includes("['03','skills','Skills & Techniques']") && viewerSource.includes('openSection'));
 check('Skill database is canonical and duplicate-free', skillEntries.length === 154 && duplicateSkillTitles.length === 0 && skillEntries.every(entry => String(entry.sourcePath || '').startsWith('content/skills/')), `${skillEntries.length} skills / ${duplicateSkillTitles.length} duplicates`);
 check('Detailed skill techniques are retained', skillEntries.some(entry => entry.title === 'Archery' && String(entry.sections?.Ranks || '').includes('Steady Draw') && String(entry.sections?.Ranks || '').includes('Grandmaster Techniques')));
-check('Character Forge filters shared Skill Compendium entries', gameplayJs.includes("entriesForSelect('skill', FALLBACK_SKILLS)") && gameplayJs.includes('data-phase3-skill-category') && gameplayJs.includes('forgeSearch?.skill'));
+const forgeSkillPicker = fs.readFileSync(path.join(root, 'src/forge/mountForgeSkills.jsx'),'utf8');
+check('Character Forge filters shared Skill Compendium entries', gameplayJs.includes("model.catalogue(entriesForSelect('skill', []))") && forgeSkillPicker.includes('data-phase3-skill-category') && gameplayJs.includes('forgeSearch?.skill') && forgeSkillPicker.includes('filter(available,category,params.search)') && forgeSkillPicker.includes('<MasterySkillCard'));
 check('Character Forge stores final schema', ['family_tree','backstory','characterSchema','created','updated','appearance','origin','characteristics','equipment'].every(token => gameplayJs.includes(token)));
 check('Player dashboard uses Characteristic Tier structure', progressionUiJs.includes('characteristicTierRules') && progressionUiJs.includes('characteristicTierInfo') && progressionUiJs.includes('characteristicCapFor') && appJs.includes("return v>=100?'Tier V'"));
 check('Player dashboard reflects class lock and max classes', appJs.includes('Primary class locked') && appJs.includes('Class Slots') && appJs.includes('Class limit reached') && appJs.includes('slice(0,max)'));
@@ -350,8 +351,8 @@ check('Top navigation opens Account Settings directly and preserves separate Fri
   !html.includes('class="sidebar public-sidebar"'));
 check('Top bar owns Character Forge and Campaign Forge navigation', ['id="characterForgeTop"', 'id="campaignsTop"', 'Character Forge', 'Campaign Forge', 'openCharacterForgeHub', 'openCampaignHub'].every(token => html.includes(token) || coreShellJs.includes(token)) && stylesCss.includes('.top-workspace-menu .top-menu-btn'));
 check('Forge card styles load last, after site themes',
-  html.includes('css/asteria-forge-pages.css?v=forge-stats-20261230-r1') &&
-  html.indexOf('css/asteria-forge-pages.css?v=forge-stats-20261230-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
+  html.includes('css/asteria-forge-pages.css?v=forge-skills-20261231-r1') &&
+  html.indexOf('css/asteria-forge-pages.css?v=forge-skills-20261231-r1') > html.indexOf('css/asteria-solid-navy-surfaces.css') &&
   !stylesCss.includes('Authoritative Forge gallery styles') &&
   forgeCss.includes('Authoritative Forge gallery styles'));
 check('Generic modern UI no longer overrides Forge card layout',

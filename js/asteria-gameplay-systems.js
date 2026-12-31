@@ -102,12 +102,6 @@
     { slug:'outcast', title:'Outcast', tags:['street','shadow'], skills:['Stealth'] },
     { slug:'scholar', title:'Scholar', tags:['study','lore'], skills:['Arcana'] }
   ];
-  const FALLBACK_SKILLS = [
-    { slug:'archery', title:'Archery', category:'Combat', summary:'Use bows, ranged posture, and battlefield aim.' },
-    { slug:'stealth', title:'Stealth', category:'Subterfuge', summary:'Move quietly, hide, and avoid notice.' },
-    { slug:'survival', title:'Survival', category:'Wilderness', summary:'Track, forage, navigate, and endure harsh regions.' },
-    { slug:'arcana', title:'Arcana', category:'Knowledge', summary:'Identify magical effects, rituals, and spell structures.' }
-  ];
   const EQUIPMENT_PACKS = [
     {
       slug:'adventurer-pack',
@@ -1037,13 +1031,35 @@
     };
   }
 
-  function suggestedSkills(draft){
-    const selectedRace = entryBySlug('race', draft.raceSlug);
-    const selectedClass = entryBySlug('class', draft.classSlug);
-    return Array.from(new Set([
-      ...array(selectedRace?.metadata?.skills || selectedRace?.metadata?.bonusSkills || selectedRace?.metadata?.bonus_skills),
-      ...array(selectedClass?.metadata?.skills || selectedClass?.metadata?.recommendedSkills || selectedClass?.metadata?.recommended_skills)
-    ].filter(Boolean)));
+  let loadedSkills;
+  function skillCatalogue(){
+    const model = window.AsteriaForgeSkills;
+    if(!model) return null;
+    if(loadedSkills) return loadedSkills;
+    const index = model.catalogue(entriesForSelect('skill', []));
+    if(index.rows.length && window.AsteriaContent?.domainsReady?.(['skill'])) loadedSkills = index;
+    return index;
+  }
+
+  function forgeSkills(d){
+    const index=skillCatalogue();
+    if(!index) return {selected:[],racial:{rows:[]},issue:'Loading the Skill Compendium…'};
+    return window.AsteriaForgeSkills.selection(d,entryBySlug('race',d.raceSlug),index,establishedSheet(d));
+  }
+
+  // Apply racial changes only when the complete skill domain is available.
+  // Keep older named choices resolvable and never consume a free slot twice.
+  function reconcileSkills(d){
+    if(!d.raceSlug || establishedSheet(d) || window.AsteriaContent?.domainsReady?.(['skill'])===false)return;
+    const index=skillCatalogue();
+    if(!index?.rows.length)return;
+    const racial=forgeSkills(d).racial.rows;
+    if(racial.length)d.skills=d.skills.filter(value=>!racial.includes(index.resolve(value)));
+  }
+
+  function skillNames(d){
+    const view=forgeSkills(d);
+    return (view.learned || view.selected).map(row=>row.name).join(', ') || 'None selected';
   }
 
   function affinityRankForValue(value, kind='skills'){
@@ -1062,7 +1078,6 @@
   }
 
   function selectedAffinityItems(d){
-    const skills = entriesForSelect('skill', FALLBACK_SKILLS);
     const magicItems = array(d?.magicTypes)
       .filter(name => name && String(name).toLowerCase() !== 'no magic')
       .map(name => {
@@ -1076,16 +1091,7 @@
           colour:info.color || info.cssColor || '#26d9ff'
         };
       });
-    const skillItems = array(d?.skills).map(name => {
-      const entry = skills.find(skill => slug(skill.title || skill.name) === slug(name) || (skill.title || skill.name) === name);
-      return {
-        kind:'skills',
-        key:slug(name),
-        title:name,
-        type:entry?.category || 'Skill',
-        colour:'var(--asteria-accent,#26d9ff)'
-      };
-    });
+    const skillItems = window.AsteriaForgeSkills?.affinityItems(forgeSkills(d)) || [];
     return magicItems.concat(skillItems);
   }
 
@@ -1126,17 +1132,24 @@
 
   function normalizeAffinityRolls(raw = {}, d = draft()){
     const source = raw || {};
-    const output = { magic:{}, skills:{} };
+    // Keep inactive records in this local draft so reselecting a skill cannot
+    // create another affinity attempt. Only active items enter the next stage.
+    const output = { magic:{}, skills:{...source.skills} };
     selectedAffinityItems(d).forEach(item => {
       const bucket = source[item.kind] || {};
       const found = bucket[item.key] || bucket[slug(item.title)] || source[item.key] || {};
-      output[item.kind][item.key] = normaliseAffinityRecord(found, item);
+      if(item.kind==='skills'){
+        if(found.value!=null || found.roll!=null)output.skills[item.key]={...found,...normaliseAffinityRecord(found,item)};
+      }else output.magic[item.key] = normaliseAffinityRecord(found, item);
     });
     return output;
   }
 
   function finalAffinityRolls(d = draft()){
-    return normalizeAffinityRolls(d.affinityRolls, d);
+    const rolls=normalizeAffinityRolls(d.affinityRolls,d);
+    const active=new Set(selectedAffinityItems(d).filter(item=>item.kind==='skills').map(item=>item.key));
+    rolls.skills=Object.fromEntries(Object.entries(rolls.skills).filter(([key])=>active.has(key)));
+    return rolls;
   }
 
   function affinityRollsComplete(d = draft()){
@@ -1182,15 +1195,19 @@
     return SYSTEMS.find(system => system.id === id) || SYSTEMS[0];
   }
 
+  const dHasSkills=()=>state.drafts?.characterCreator?.skills?.length;
+  let unmountForgeSkills=null;
   function render(){
     const system = systemConfig();
     if(!activeTab || !system.tabs.includes(activeTab)) activeTab = system.tabs[0];
     const creating = activeSystem === 'characterCreator' && forgeMode !== 'hub';
     const previous = creating ? forgeViewState() : null;
     const root = shell();
+    unmountForgeSkills?.();
+    unmountForgeSkills=null;
     const forgeDomains={Race:[],Class:['talent','religion'],Patron:['religion'],Appearance:[],Languages:['religion'],Origin:['origin','location'],Characteristics:[],Magic:['spell'],Skills:['skill'],'Affinity Rolls':['spell','skill'],Equipment:['item'],Review:['talent','religion','origin','spell','skill','item']};
     const systemDomains={characterSheet:['race','class','talent','skill','spell','item'],appearanceBuilder:['race'],talentTree:['class','talent'],encounterBuilder:['creature'],lootGenerator:['item'],craftingSystem:['item','profession'],professionSystem:['profession','item']};
-    const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(forgeDomains[activeTab] || []),...(Object.keys(state.drafts?.characterCreator?.classPatrons || {}).length ? ['religion'] : [])]) : (systemDomains[activeSystem] || []);
+    const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(dHasSkills() ? ['skill'] : []),...(forgeDomains[activeTab] || []),...(Object.keys(state.drafts?.characterCreator?.classPatrons || {}).length ? ['religion'] : [])]) : (systemDomains[activeSystem] || []);
     // A delayed content callback must not reactivate a workspace after
     // the user has returned to Home.
     const refreshIfStillVisible = () => {
@@ -1237,6 +1254,7 @@
         if(activeTab === 'Race' && !d.forgeRaceFamily && d.forgeSearch.race) filterForgeFamilies(root,d);
         restoreForgeView(root, previous);
         if(activeTab==='Appearance') bindPortrait(root);
+        if(activeTab==='Skills') bindForgeSkills(root,d);
       }
       return;
     }
@@ -1280,7 +1298,7 @@
     if(tab === 'Class') return !classSelectionIssue(d);
     if(tab === 'Patron') return !religiousPatronIssues(d).length;
     if(tab === 'Magic') return !magicSelectionIssues(d).length;
-    if(tab === 'Skills') return cosmeticEdit(d) || d.skills.length === 4;
+    if(tab === 'Skills') return !forgeSkills(d).issue;
     if(tab === 'Affinity Rolls') return cosmeticEdit(d) || (!magicSelectionIssues(d).length && affinityRollsComplete(d));
     if(tab === 'Appearance') return !identityIssue(d);
     if(tab === 'Origin') return !originIssue(d);
@@ -1297,7 +1315,7 @@
     if(tab === 'Class') return classSelectionIssue(d);
     if(tab === 'Patron') return religiousPatronIssues(d)[0] || '';
     if(tab === 'Magic') return magicSelectionIssues(d)[0] || '';
-    if(tab === 'Skills' && !forgeTabComplete(tab,d)) return 'Choose four starting skills.';
+    if(tab === 'Skills') return forgeSkills(d).issue;
     if(tab === 'Affinity Rolls' && !forgeTabComplete(tab,d)) return 'Complete Magic and lock each magic affinity roll.';
     if(tab === 'Review'){
       for(const step of forgeTabsForDraft(d)){
@@ -1317,6 +1335,7 @@
     if(CREATOR_STEPS.indexOf(tab)>2 && identityIssue(d)) return;
     if(CREATOR_STEPS.indexOf(tab)>3 && originIssue(d)) return;
     if(CREATOR_STEPS.indexOf(tab)>4 && characteristicIssue(d)) return;
+    if(CREATOR_STEPS.indexOf(tab)>5 && forgeSkills(d).issue) return;
     if(activeTab !== tab && !forgeRequirement(activeTab,d) && !d.visited.includes(activeTab)) d.visited.push(activeTab);
     if(tab !== 'Magic') d.returnToAffinity = false;
     d.activeTab = activeTab = tab;
@@ -1459,6 +1478,7 @@
       // A different family in a restored draft must never display stale bonuses.
       if(d.forgeRaceFamily && d.raceSlug && !forgeRaceFamilyReady(d)) d.raceSlug = '';
       enforceMagicRules(d);
+      reconcileSkills(d);
       d.affinityRolls = normalizeAffinityRolls(d.affinityRolls || {}, d);
     }
     d.equipment = array(d.equipment);
@@ -1874,7 +1894,8 @@
       ['Starting wealth',wealth ? wealth.value+(wealth.locked?' · Locked':d.editCharacterId?' · Issued':' · At forging') : forgeWealth(existing?.startingWealth)],
       ...(wealth?[['Approval',wealth.status]]:[]),
       ['Languages',forgeLanguages(d,race,existing).join(', ') || (race ? 'Unavailable' : '—')],
-      ['Starting skills',d.skills.join(', ') || 'None selected']
+      [existing ? 'Learned skills' : 'Starting skills ('+forgeSkills(d).selected.length+'/6)',skillNames(d)],
+      ...(activeTab==='Skills' && race ? [['Automatic racial skills',racialSkillSummary(d)]] : [])
     ];
     return `<div class="forge-live-portrait">${portraitMarkup(portrait,d.appearance.portraitCrop)}
         <h3 class="forge-live-name">${esc(d.details.name || 'Unnamed Character')}</h3>
@@ -1883,7 +1904,7 @@
       <h3 class="forge-divider">Characteristics</h3>
       <div class="forge-live-stats">${FORGE_CHARACTERISTICS.map(key => `<div><span>${FORGE_STAT_LABELS[key]}</span><b>${race && stats[key]!=null ? esc(stats[key]) : '—'}</b></div>`).join('')}</div>
       ${window.AsteriaForgeStats.resourceBars(race ? statResources(stats,existing) : {})}
-      ${race ? `<div class="forge-racial-skills"><h3>Automatic racial skills</h3>${esc(raceSkills(race).join(', ') || 'Unavailable')}</div>` : ''}
+      ${race && activeTab!=='Skills' ? `<div class="forge-racial-skills"><h3>Automatic racial skills</h3>${esc(racialSkillSummary(d))}</div>` : ''}
       ${activeTab==='Appearance' ? `<p class="identity-live" aria-label="Identity and appearance">${esc([d.details.age && 'Age '+d.details.age,d.details.gender,d.details.pronouns,identity.description(d.appearance)].filter(Boolean).join(' · '))}</p>` : ''}`;
   }
 
@@ -1957,7 +1978,7 @@
         if(issue) check?.remove();
         else if(!check) step.insertAdjacentHTML('beforeend','<span class="forge-step-check" aria-label="Complete">✓</span>');
       }
-      if(CREATOR_STEPS.indexOf(stage)>2) step.disabled=Boolean(issue || (CREATOR_STEPS.indexOf(stage)>3 && originIssue(d)) || (CREATOR_STEPS.indexOf(stage)>4 && characteristicIssue(d)));
+      if(CREATOR_STEPS.indexOf(stage)>2) step.disabled=Boolean(issue || (CREATOR_STEPS.indexOf(stage)>3 && originIssue(d)) || (CREATOR_STEPS.indexOf(stage)>4 && characteristicIssue(d)) || (CREATOR_STEPS.indexOf(stage)>5 && forgeSkills(d).issue));
     }
   }
 
@@ -2182,7 +2203,7 @@
       Origin:'Choose a background and record your character’s story.',
       Characteristics:establishedSheet(d) ? 'Saved characteristics are read-only. Spend points through character progression.' :
         'Roll once digitally or enter your physical dice total with the pencil. Racial modifiers apply automatically.',
-      Skills:'Choose your starting skills from the Compendium.',
+      Skills:establishedSheet(d) ? 'Learned skills are read-only here. Use your character dashboard for training.' : 'Choose six starting skills. Racial skills are granted automatically.',
       'Affinity Rolls':'Review the rank limits and lock your magic rolls.',
       Languages:'Review the languages and beliefs recorded for this character.',
       Equipment:d.editCharacterId ? 'Review the items on your character sheet.' : 'Review the available starting packs.',
@@ -2199,7 +2220,7 @@
             <nav class="phase3-stepper forge-creation-stepper" aria-label="Creation stages">
               ${CREATOR_STEPS.map((step,index) => {
                 const done = step !== 'Review' && tabs.filter(key => forgeStage(key) === step && key !== 'Magic').every(key => forgeTabComplete(key,d));
-                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${(index && !canLeaveRace) || (index>1 && !canLeaveClass) || (index>2 && identityIssue(d)) || (index>3 && originIssue(d)) || (index>4 && characteristicIssue(d)) ? 'disabled' : ''}>
+                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${(index && !canLeaveRace) || (index>1 && !canLeaveClass) || (index>2 && identityIssue(d)) || (index>3 && originIssue(d)) || (index>4 && characteristicIssue(d)) || (index>5 && forgeSkills(d).issue) ? 'disabled' : ''}>
                   <b>${index+1}</b><span>${esc(FORGE_STAGES[step])}</span>${done ? '<span class="forge-step-check" aria-label="Complete">✓</span>' : ''}
                 </button></div>`;
               }).join('')}
@@ -2215,7 +2236,7 @@
       <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">
         <div class="forge-panel-scroll" data-forge-scroll="stage">
           <div id="forgeDraftStatus" role="status">${esc(notice)}${notice && !d.editCharacterId ? '<button type="button" data-forge-start-over>Start over</button>' : ''}</div>
-          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
+          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : activeTab === 'Skills' ? '6. Skills' : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
           ${stage === 'Class' ? `<div class="forge-substeps" role="group" aria-label="Class requirements">${tabs.filter(key => forgeStage(key) === 'Class').map(key =>
             `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && (!forgeTabComplete('Class',d) || (key === 'Magic' && !canLeaveClass)) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
           ${renderForgeTab(activeTab)}
@@ -2235,7 +2256,7 @@
           hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab==='Characteristics' ? (establishedSheet(d) ? 'Saved values preserved.' : 'All nine characteristics recorded.') : activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
         ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
-          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : 'Continue'} &nbsp; ›</button>`}
+          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Skills' ? 'Continue to Skill Affinity' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
     </section>`;
@@ -2669,7 +2690,7 @@
     root.querySelector('.forge-note').textContent=issue || 'All nine characteristics recorded.';
     for(const step of qsa('[data-phase3-step]',root)){
       const index=Number(step.dataset.phase3Step);
-      if(index>4)step.disabled=Boolean(issue || originIssue(d) || identityIssue(d));
+      if(index>4)step.disabled=Boolean(issue || originIssue(d) || identityIssue(d) || (index>5 && forgeSkills(d).issue));
       if(index!==4)continue;
       step.classList.toggle('done',!issue);
       const check=step.querySelector('.forge-step-check');
@@ -2803,44 +2824,58 @@
     `;
   }
 
+  function racialSkillSummary(d){
+    const view=forgeSkills(d);
+    const names=view.racial.rows.map(r=>r.name);
+    if(view.racial.missing?.length)names.push('Unavailable: '+view.racial.missing.join(', '));
+    return names.join(', ') || (view.locked ? 'None recorded' : view.racial.published?'None':'Not specified');
+  }
+
   function renderStartingSkills(){
-    const d = draft();
-    const skills = entriesForSelect('skill', FALLBACK_SKILLS);
-    const suggestions = suggestedSkills(d);
-    const query = String(d.forgeSearch?.skill || '').trim().toLowerCase();
-    const categories = [...new Set(skills.map(skill => entryPath(skill).slice(0, 2).join(' / ')).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    const visibleSkills = skills.filter(skill => {
-      const categoryPath = entryPath(skill).slice(0, 2).join(' / ');
-      if(d.skillCategory && categoryPath !== d.skillCategory) return false;
-      if(!query) return true;
-      return [skill.title, skill.name, skill.summary, categoryPath, array(skill.tags).join(' '), skill.primary_stat, skill.secondary_stat]
-        .join(' ')
-        .toLowerCase()
-        .includes(query);
-    });
-    return `
-      <section class="phase3-card">
-        <h2>Choose 4 Starting Skills</h2>
-        <p>Skills come from the Skill Compendium. Race and class recommendations are shown as suggestions only.</p>
-        <div class="phase3-suggestion-line"><b>Suggestions:</b> ${suggestions.length ? suggestions.map(esc).join(', ') : 'No database recommendations yet.'}</div>
-        <div class="phase3-patron-filters">
-          <label>Search Skills<input data-phase3-forge-search="skill" value="${esc(d.forgeSearch?.skill || '')}" placeholder="Search names, categories, or characteristics..."></label>
-          <label>Skill Category<select data-phase3-skill-category>
-            <option value="">All Skill Categories</option>
-            ${categories.map(category => `<option value="${esc(category)}" ${d.skillCategory === category ? 'selected' : ''}>${esc(category)}</option>`).join('')}
-          </select></label>
-        </div>
-        <div class="phase3-patron-card-status"><span>${esc(d.skillCategory || 'All Skills')}</span><b>${visibleSkills.length} skills</b></div>
-        <div class="phase3-card-grid compact">
-          ${visibleSkills.map(skill => {
-            const name = skill.title || skill.name;
-            const selected = d.skills.includes(name);
-            return `<article class="phase3-pick-card ${selected ? 'selected' : ''}" data-phase3-skill="${esc(name)}"><span>${esc(selected ? 'Selected' : (skill.category || 'Skill'))}</span><h3>${esc(name)}</h3><p>${esc(skill.summary || 'New skills start at Novice.')}</p></article>`;
-          }).join('') || '<p class="muted smallnote">No skills match the current search and category.</p>'}
-        </div>
-        <p class="muted smallnote">Selected: ${d.skills.length}/4. Exactly 4 skills are required before saving.</p>
-      </section>
-    `;
+    return '<div data-forge-skills><p role="status">Loading skills…</p></div>';
+  }
+
+  async function bindForgeSkills(root,d){
+    const host=root.querySelector('[data-forge-skills]');
+    const current=()=>host?.isConnected && activeTab==='Skills' && d===state.drafts.characterCreator;
+    if(!host)return;
+    try{
+      if(!window.mountForgeSkills)throw Error('Skills component unavailable.');
+      const dispose=await window.mountForgeSkills(host,{
+        catalogue:skillCatalogue(), snapshot:forgeSkills(d),
+        initial:{category:d.skillCategory,search:d.forgeSearch?.skill,page:d.skillPage || 0},
+        updateFilters({category,search,page}){
+          if(!current())return;
+          d.skillCategory=category;
+          d.forgeSearch.skill=search;
+          d.skillPage=page;
+          persistForgeDraft();
+        },
+        choose(id){
+          if(!current())return;
+          const next=toggleSkill(d,id);
+          const issue=next.issue;
+          root.querySelector('[data-forge-live-preview]').innerHTML=renderForgeLivePreview(d);
+          root.querySelector('[data-phase3-forge-next]').disabled=Boolean(issue);
+          root.querySelector('.forge-note').textContent=issue || 'All six starting skills selected.';
+          for(const button of qsa('[data-phase3-step]',root)){
+            const index=Number(button.dataset.phase3Step);
+            if(index>5)button.disabled=Boolean(issue);
+            if(index!==5)continue;
+            button.classList.toggle('done',!issue);
+            const check=button.querySelector('.forge-step-check');
+            if(issue)check?.remove();
+            else if(!check)button.insertAdjacentHTML('beforeend','<span class="forge-step-check" aria-label="Complete">✓</span>');
+          }
+          return next;
+        }
+      });
+      if(current())unmountForgeSkills=dispose;
+      else dispose?.();
+    }catch(error){
+      if(current())host.textContent='The Skill Compendium could not load. Reload to try again. Your draft is retained.';
+      console.warn('Forge skill catalogue',error);
+    }
   }
 
   function renderAffinityRollCard(item, record){
@@ -2890,6 +2925,8 @@
         ${!items.length ? '<article class="phase3-race-rule-card"><h3>Choose Magic and Skills First</h3><p>Affinity roll cards appear here after magic access and starting skills are selected.</p></article>' : ''}
         ${renderAffinityRollGroup('Magic Elements', magicItems, rolls)}
         <p>Starting skills begin at Novice. Open a learned skill on your character sheet to roll its D100 affinity.</p>
+        <ul class="forge-affinity-handoff">${items.filter(item=>item.kind==='skills').map(item=>
+          `<li data-skill-id="${esc(item.catalogId)}" data-source="${item.source}">${esc(item.title)} · ${item.source==='racial'?'Racial skill':item.source==='learned'?'Learned':'Selected'}${rolls.skills[item.key]?.locked?' · D100 '+esc(rolls.skills[item.key].value):''}</li>`).join('')}</ul>
         <article class="phase3-affinity-reference">
           <h3>Skill Affinity Rank Reference</h3>
           <table>
@@ -3028,7 +3065,8 @@
             <div><dt>Magic</dt><dd>${esc(d.magicTypes.join(', ') || 'Unselected')}</dd></div>
             <div><dt>Magic Rules</dt><dd>${esc(`${d.classMode === 'multi' ? 'Multi-Class' : 'Single Class'} / ${magicRules.slots} slot${magicRules.slots === 1 ? '' : 's'}${d.patronMagicType ? ` / Patron: ${d.patronMagicType}` : ''}${d.mancerAdvantageMagicType ? ` / Mancer Advantage: ${d.mancerAdvantageMagicType}` : ''}`)}</dd></div>
             ${classPatrons.length ? `<div><dt>Religious Patrons</dt><dd>${esc(patronSummary.join(', '))}</dd></div>` : ''}
-            <div><dt>Skills</dt><dd>${esc(d.skills.join(', ') || 'None selected')}</dd></div>
+            <div><dt>${establishedSheet(d)?'Learned skills':'Starting skills'}</dt><dd>${esc(skillNames(d))}</dd></div>
+            <div><dt>Automatic racial skills</dt><dd>${esc(racialSkillSummary(d))}</dd></div>
             <div><dt>Affinity Rolls</dt><dd>${esc(affinitySummary.join(', ') || 'Not locked yet')}</dd></div>
             <div><dt>Equipment</dt><dd>${esc(d.editCharacterId ? 'Current gear retained' : equipment.join(', ') || 'None selected')}</dd></div>
             <div><dt>Characteristics</dt><dd>${esc(FORGE_CHARACTERISTICS.map(key => `${FORGE_STAT_LABELS[key]} ${finalCharacteristics[key] ?? '—'}`).join(', '))}</dd></div>
@@ -3359,18 +3397,13 @@
 
   function handleInput(event){
     const target = event.target;
+    if(target.closest?.('[data-forge-skills]'))return; // React owns the filters and persists their draft state.
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && updateAppearance(target,byId('phase3GameplayShell'),state.drafts.characterCreator)) return;
     if(target.dataset.forgeFind !== undefined){
       const d = state.drafts.characterCreator;
       d.forgeSearch.race = target.value;
       filterForgeFamilies(byId('phase3GameplayShell'),d);
       persistForgeDraft();
-      return;
-    }
-    if(target.dataset.phase3SkillCategory !== undefined){
-      draft().skillCategory = target.value;
-      persistForgeDraft();
-      render();
       return;
     }
     if(target.dataset.phase3PatronSearch !== undefined){
@@ -3397,6 +3430,7 @@
       const key = target.dataset.phase3AffinityKey;
       const item = selectedAffinityItems(d).find(entry => entry.kind === kind && entry.key === key);
       if(item){
+        if(kind==='skills' && d.affinityRolls?.skills?.[item.key]?.locked)return;
         const previous = d.affinityRolls?.[kind]?.[key] || {};
         const record = normaliseAffinityRecord({ ...previous, value:target.value, locked:false,
           ...(kind === 'skills' && !previous.rank ? {affinityVersion:2} : {}) }, item);
@@ -3461,7 +3495,7 @@
         const root=byId('phase3GameplayShell');
         root.querySelector('.forge-note').textContent=issue || 'Your story can be expanded at review.';
         for(const step of qsa('[data-phase3-step]',root)){
-          if(Number(step.dataset.phase3Step)>3) step.disabled=Boolean(issue || (Number(step.dataset.phase3Step)>4 && characteristicIssue(d)));
+          if(Number(step.dataset.phase3Step)>3) step.disabled=Boolean(issue || (Number(step.dataset.phase3Step)>4 && characteristicIssue(d)) || (Number(step.dataset.phase3Step)>5 && forgeSkills(d).issue));
           if(Number(step.dataset.phase3Step)===3)step.classList.toggle('done',!issue);
         }
       }
@@ -3629,6 +3663,7 @@
       }
       d.raceSlug = race.slug;
       window.AsteriaForgeStats.reconcile(d,raceCharacteristicRulesFor(race));
+      reconcileSkills(d);
       statState(d).errors.clear();
       persistForgeDraft();
       render();
@@ -3640,7 +3675,6 @@
       if(focus){ forgeFocus=focus; persistForgeDraft(); render(); return; }
     }
     if(target.dataset.phase3Pack){ selectEquipmentPack(target.dataset.phase3Pack); }
-    if(target.dataset.phase3Skill) toggleSkill(target.dataset.phase3Skill);
     if(target.dataset.phase3Equipment) toggleEquipment(target.dataset.phase3Equipment);
     if(target.dataset.phase3Prev !== undefined || target.dataset.phase3ForgePrev !== undefined){ goForgeTab(-1); }
     if(target.dataset.phase3Next !== undefined || target.dataset.phase3ForgeNext !== undefined){ goForgeTab(1); }
@@ -3728,13 +3762,17 @@
     render();
   }
 
-  function toggleSkill(name){
-    const d = draft();
-    if(d.skills.includes(name)) d.skills = d.skills.filter(item => item !== name);
-    else if(d.skills.length < 4) d.skills.push(name);
-    else window.toast?.('Character Forge uses exactly 4 starting skills.');
+  function toggleSkill(d,id){
+    const index=skillCatalogue(), view=forgeSkills(d);
+    if(view.locked || !index || d!==state.drafts.characterCreator || draftOwner!==forgeOwner())return view;
+    const row=index.byId.get(id);
+    if(id==='repair' && view.invalid)d.skills=view.selected.map(r=>r.id);
+    else if(!row || view.racial.rows.includes(row))return view;
+    else if(view.selected.includes(row))d.skills=d.skills.filter(key=>index.resolve(key)!==row);
+    else if(d.skills.length < window.AsteriaForgeSkills.limit)d.skills.push(row.id);
+    else return view;
     persistForgeDraft();
-    render();
+    return forgeSkills(d);
   }
 
   function lockAffinityRoll(kind, key){
@@ -3742,6 +3780,7 @@
     const item = selectedAffinityItems(d).find(entry => entry.kind === kind && entry.key === key);
     if(!item) return;
     const existing = d.affinityRolls?.[kind]?.[key] || {};
+    if(kind==='skills' && existing.locked)return;
     const value = cleanAffinityValue(existing.value);
     if(value === ''){
       window.toast?.('Enter a D100 affinity roll before locking.');
@@ -3880,10 +3919,11 @@
       return;
     }
     const identityOnly=cosmeticEdit(d);
-    if(!identityOnly && d.skills.length !== 4){
+    const skillView=forgeSkills(d);
+    if(skillView.issue){
       activeTab = 'Skills';
       persistForgeDraft();
-      window.toast?.('Choose exactly 4 starting skills before saving.');
+      window.toast?.(skillView.issue);
       render();
       return;
     }
@@ -3945,6 +3985,7 @@
     const oldSkillRows = Array.isArray(oldSkillSource)
       ? oldSkillSource.map(row => typeof row === 'string' ? [row, 1] : [row?.name || row?.title, row])
       : Object.entries(oldSkillSource);
+    const starter=creating ? window.AsteriaForgeSkills.initialSkills(skillView) : null;
     const savedSkills = Object.fromEntries(oldSkillRows.filter(([skill]) => typeof skill === 'string' && skill.trim()));
     const savedSkillProgress = Object.assign({}, existingCharacter?.skillProgress || {});
     affinityRolls.skills = {};
@@ -3953,14 +3994,23 @@
       const key = slug(name);
       if(record?.locked || !affinityRolls.skills[key]) affinityRolls.skills[key] = record;
     }
-    for(const skill of d.skills){
-      const key = slug(skill);
-      const existingName = Object.keys(savedSkills).find(name => slug(name) === key);
-      if(existingName) continue;
-      savedSkills[skill] = 1;
-      if(!Object.prototype.hasOwnProperty.call(savedSkillProgress,key)){
-        savedSkillProgress[key] = {rank:1,rankName:'Novice',successes:0,target:3,training:null,techniquesByRank:{},pendingTechnique:null};
+    if(starter){
+      // A failed first save can be retried with a different draft. Discard
+      // obsolete draft-only choices, preserving historical records on old sheets.
+      if(existingCharacter?.startingSkills){
+        const prior=existingCharacter.startingSkills;
+        for(const id of [...prior.selected,...prior.racial]){
+          const row=skillCatalogue().byId.get(id);
+          if(!row || starter.skills[row.name] || savedSkills[row.name]!==1)continue;
+          const progress=savedSkillProgress[row.key];
+          if(progress?.rank!==1 || progress.training || progress.successes || progress.pendingTechnique ||
+             Object.keys(progress.techniquesByRank || {}).length || affinityRolls.skills[row.key])continue;
+          delete savedSkills[row.name];
+          delete savedSkillProgress[row.key];
+        }
       }
+      for(const [name,rank] of Object.entries(starter.skills))savedSkills[name] ??= rank;
+      for(const [key,progress] of Object.entries(starter.skillProgress))savedSkillProgress[key] ??= progress;
     }
     affinityRolls.magic = {...affinityRolls.magic,...existingCharacter?.character?.magic?.affinities,...existingCharacter?.character?.magicAffinities,
       ...existingCharacter?.character?.affinityRolls?.magic,...existingCharacter?.magicAffinities,...existingCharacter?.affinityRolls?.magic};
@@ -4070,8 +4120,7 @@
         affinities:affinityRolls.magic
       },
       // Legacy sheets may keep all earned ranks inside this field.
-      skills:previous.skills && (!Array.isArray(previous.skills) || previous.skills.length > 4 ||
-        previous.skills.some(skill => typeof skill === 'object')) ? previous.skills : d.skills.slice(),
+      skills:starter ? Object.keys(starter.skills) : previous.skills || Object.keys(savedSkills),
       affinityRolls,
       magicAffinities:affinityRolls.magic,
       skillAffinities:affinityRolls.skills,
@@ -4127,6 +4176,7 @@
       racialMovement:racialInfo.movementMarkdown || racialInfo.movement,
       racialBonuses:racialInfo.bonusesMarkdown,
       ...(existingCharacter?.skillAffinityResults ? {skillAffinityResults:existingCharacter.skillAffinityResults} : {}),
+      ...(starter ? {startingSkills:starter.startingSkills} : {}),
       skills:savedSkills,
       skillProgress:savedSkillProgress,
       affinityRolls,
@@ -4173,7 +4223,9 @@
         if(key in existingCharacter) saved[key] = existingCharacter[key];
       }
       if(!creating){
-        for(const key of ['characteristics','characteristicRules','characteristic_rules','characteristicRolls','characteristicFeats','feats','hp','sp','mp','resourceMods']){
+        for(const key of ['startingSkills','skills','selectedSkills','skillProgress','skillAffinityResults','skillAffinities','affinityRolls',
+          'learnedTechniques','techniques','techniqueUsage','pendingTechniques','skillTraining','skillAffinityCorrections',
+          'characteristics','characteristicRules','characteristic_rules','characteristicRolls','characteristicFeats','feats','hp','sp','mp','resourceMods']){
           if(Object.hasOwn(existingCharacter,key))saved[key]=existingCharacter[key];
           else delete saved[key];
           if(Object.hasOwn(previous,key))saved.character[key]=previous[key];
@@ -4542,9 +4594,6 @@
     const skillKeys = Array.isArray(skillSource)
       ? skillSource.map(row => typeof row === 'string' ? row : row?.name || row?.title).filter(Boolean)
       : Object.keys(skillSource);
-    const originalForgeSkills = Array.isArray(schema.skills)
-      ? schema.skills.map(row => typeof row === 'string' ? row : row?.name || row?.title).filter(Boolean)
-      : [];
     const equipmentItems = array(schema.equipment?.items || character.inventory).map(item => item?.id || item?.slug || slug(item?.name || item?.title || item)).filter(Boolean);
     const savedClassPatrons = establishedPatrons(character);
     const resumed = restoreLocalDraft(id);
@@ -4569,7 +4618,7 @@
       patronMagicType:character.patronMagicType || schema.magic?.patronLinkedType || '',
       classPatrons:savedClassPatrons,
       mancerAdvantageMagicType:character.mancerAffinity?.advantage || schema.magic?.mancerAffinity?.advantage || '',
-      skills:(originalForgeSkills.length===4 ? originalForgeSkills : skillKeys).slice(0, 4),
+      skills:skillKeys,
       affinityRolls:Object.assign({ magic:{}, skills:{} }, character.affinityRolls || schema.affinityRolls || { magic:character.magicAffinities || schema.magicAffinities || schema.magic?.affinities || {}, skills:character.skillAffinities || schema.skillAffinities || {} }),
       equipment:equipmentItems,
       appearanceRace:raceSlug,
