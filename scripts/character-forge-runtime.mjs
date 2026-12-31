@@ -25,12 +25,12 @@ export function runtime(talents,registry=canonical){
   const context=vm.createContext({window,localStorage,console,document:{readyState:'loading',
     addEventListener(){},getElementById(){return null;},querySelectorAll(){return [];},body:{dataset:{}}},
     CSS:{escape:String},setTimeout,clearTimeout,URL,URLSearchParams});
-  for(const name of ['character-access','compendium-registry','asteria-forge-identity']){
+  for(const name of ['character-access','compendium-registry','asteria-magic-data','asteria-forge-identity']){
     vm.runInContext(readFileSync(new URL(`../js/${name}.js`,import.meta.url),'utf8'),context);
   }
   vm.runInContext(js.replace(/\}\)\(\);\s*$/,`render=()=>{};
     window.test={startNewCharacterForge,editForgedCharacter,saveCharacterFromDraft,
-      toggleSkill,forgeSkills,selectedAffinityItems,renderAffinityRolls,lockAffinityRoll,skillCatalogue,
+      toggleSkill,forgeSkills,toggleMagicType,magicSelectionIssues,renderMagicSelection,classMagicRulesForDraft,finalAffinityRolls,affinityRollsComplete,restoreForgeSequence,selectedAffinityItems,renderAffinityRolls,lockAffinityRoll,skillCatalogue,
       draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamily,forgeRaceFamilies,
       forgeDatabaseEntries,forgeRaceFamilyReady,forgeTabsForDraft,forgeRequirement,forgeTabComplete,
       classSelectionIssue,renderClassSelection,renderCharacterReview,patronGroups,patronRestriction,validPatron,religiousClassSelections,religiousPatronIssues,activePatronClass,handleInput,goForgeTab,persistForgeDraft,handleClick,navigateForge,openCharacterForgeHub,
@@ -70,8 +70,8 @@ export async function dualPatronSheet(talentSystem){
     click({forgeConfirm:key});
   }
   Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],
-    magicTypes:['Fire Magic','Water Magic','Earth Magic'],patronMagicType:'Fire Magic',
-    affinityRolls:{magic:Object.fromEntries(['fire-magic','water-magic','earth-magic'].map(key=>[key,{value:42,locked:true}]))}});
+    magicTypes:['Fire Magic','Life Magic','Earth Magic'],patronMagicTypes:{cleric:'Fire Magic',paladin:'Life Magic'},
+    affinityRolls:{magic:Object.fromEntries(['fire-magic','water-magic','earth-magic','life-magic'].map(key=>[key,{value:42,locked:true}]))}});
   d.details.name='Vela';
   fillCharacteristics(d);
   Object.assign(d,{socialClass:'skilled',originSlug:'scholar'});

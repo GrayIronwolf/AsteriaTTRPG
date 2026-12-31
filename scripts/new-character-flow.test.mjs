@@ -59,14 +59,17 @@ function forgeRuntime(saveCharacter) {
     AsteriaWorkspace:{consumePendingCampaignJoin:async()=>{order.push('join');return {name:'Hello'};}},
     addEventListener(){},dispatchEvent(){},toast:message=>messages.push(message)};
   const context=vm.createContext({window,document:{readyState:'loading',addEventListener(){},getElementById(){return null;},querySelectorAll(){return [];},body:{dataset:{}}},localStorage:{getItem(){return null;},setItem(){}},CustomEvent:class{},console,URL,URLSearchParams,setTimeout,clearTimeout});
+  vm.runInContext(fs.readFileSync('js/asteria-magic-data.js','utf8'),context);
   vm.runInContext(fs.readFileSync('js/character-access.js','utf8'),context);
   vm.runInContext(fs.readFileSync('js/compendium-registry.js','utf8'),context);
   // Content selection/roll validation has its own tests. Exercise the real
   // character construction and asynchronous persistence with valid selections.
-  const source=fs.readFileSync('js/asteria-gameplay-systems.js','utf8').replace(/\}\)\(\);\s*$/,`render=()=>{};openCharacterForgeHub=()=>{};religiousPatronIssues=()=>[];magicSelectionIssues=()=>[];affinityRollsComplete=()=>true;window.forgeTest={draft,saveCharacterFromDraft,affinityRankForValue,normaliseAffinityRecord};})();`);
+  const source=fs.readFileSync('js/asteria-gameplay-systems.js','utf8').replace(/\}\)\(\);\s*$/,`render=()=>{};openCharacterForgeHub=()=>{};window.forgeTest={draft,saveCharacterFromDraft,affinityRankForValue,normaliseAffinityRecord};})();`);
   vm.runInContext(source,context);
   const draft=window.forgeTest.draft();
   Object.assign(draft,{socialClass:'working',originSlug:'farmhand',raceSlug:'abyssborn-undien',classSlug:'artificer',classMode:'multi',extraClassSlugs:['bloodhunter'],skills:['Perception','Athletics','Stealth','Alchemy','Acrobatics','Tracking']});draft.details.name='Ty';
+  draft.magicTypes=['Blood Magic','Life Magic','Earth Magic','Air Magic','Fire Magic'];
+  draft.affinityRolls.magic=Object.fromEntries(['blood','life','earth','air','fire','water'].map(slug=>[slug+'-magic',{value:57,locked:true}]));
   fillCharacteristics(draft);
   return {window,messages,order,draft,save:window.forgeTest.saveCharacterFromDraft};
 }
@@ -296,7 +299,7 @@ test('Forge saves all new skills at Novice and excludes client-supplied D100 res
   let submitted;
   const h=forgeRuntime(async(_id,character)=>{submitted=character;return true;});
   const rolls=[15,50,90,100];
-  h.draft.affinityRolls={magic:{},skills:Object.fromEntries(h.draft.skills.map((name,index)=>[name.toLowerCase(),{value:rolls[index],locked:true,affinityVersion:2}]))};
+  h.draft.affinityRolls={magic:h.draft.affinityRolls.magic,skills:Object.fromEntries(h.draft.skills.map((name,index)=>[name.toLowerCase(),{value:rolls[index],locked:true,affinityVersion:2}]))};
   await h.save();
   assert.ok(submitted);
   for(const name of ['Perception','Athletics','Stealth','Alchemy']){

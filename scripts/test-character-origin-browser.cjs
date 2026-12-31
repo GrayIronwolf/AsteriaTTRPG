@@ -162,7 +162,7 @@ async function run(p,width,height){
   const manual=k=>loc('[data-phase3-characteristic='+k+']');
   assert.equal(await cards.count(),9);
   assert.ok(await next.isDisabled());
-  assert.ok(await loc('[data-phase3-step="9"]').isDisabled());
+  assert.ok(await loc('[data-phase3-step="10"]').isDisabled());
   await p.waitForSelector('#toast.show',{state:'hidden'});
   await snap(p,'Rolls-'+label);
   const roll=loc('[data-stat-roll=strength]');
@@ -253,7 +253,14 @@ async function run(p,width,height){
   else await loc('.stat-info').evaluate(node=>node.scrollIntoView({block:'center'}));
   await snap(p,'Resources-'+label);
   await next.click();
+  await loc('.forge-elements').waitFor();
+  assert.ok(await next.isDisabled());
+  for(const magic of ['Fire Magic','Infernal Magic'])await act('.phase3-magic-card[data-phase3-magic="'+magic+'"]');
+  await loc('[data-phase3-patron-magic="cleric"]').selectOption('Infernal Magic');
+  await next.click();
   await loc('[data-phase3-skill]').first().waitFor();
+  await act('[data-phase3-forge-prev]');
+  await loc('.forge-elements').waitFor();
   await act('[data-phase3-forge-prev]');
   assert.deepEqual((await current()).characteristicRolls,history);
   console.log('PASS',label);

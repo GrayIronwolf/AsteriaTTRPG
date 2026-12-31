@@ -219,6 +219,62 @@ function forgeSkillRules(entries) {
 }
 
 
+// Compile the public library rather than maintaining a second list in Rules.
+function forgeMagicRules(entries,classes,deities) {
+  const library=require('../js/asteria-magic-data.js');
+  const allowances={}, required=library.CLASS_MAGIC_REQUIRED, races={}, links={};
+  for(const c of classes){
+    const category=slugify(c.metadata.classCategory || c.category);
+    const primary=library.CLASS_MAGIC_CATEGORY_SLOTS[category];
+    if(!primary)throw Error('Unknown magic category for '+c.slug);
+    allowances[c.slug]=[primary,library.secondarySlots(category)];
+  }
+  for(const race of entries.filter(e=>e.domain==='race' && !e.gmOnly && e.metadata.playable!==false)){
+    const {innate,fixed}=library.raceProfile(race);
+    if(innate.length || Object.keys(fixed).length)races[race.slug]=[innate,fixed];
+  }
+  for(const deity of deities){
+    const {restricted,allowed}=library.patronProfile(deity);
+    if(restricted)links[deity.slug]=allowed;
+  }
+  const ids=Object.fromEntries(library.all.map(e=>[e.name,e.slug]));
+  const max=Math.max(...Object.values(allowances).map(x=>x[0]))+Math.max(...Object.values(allowances).map(x=>x[1]));
+  const racialMax=Math.max(0,...Object.values(races).map(row=>row[0].length));
+  const check=(list,n)=>Array.from({length:n},(_,i)=>
+    `(${list}.size() <= ${i} || validElementRoll(${list}[${i}],ids,rolls,m))`).join(' &&\n        ');
+  return `    function forgeMagicQuota(classes) {
+      let slots = ${JSON.stringify(allowances)};
+      return slots[classes[0]][0] + (classes.size() == 2 ? slots[classes[1]][1] : 0);
+    }
+    function forgeRequiredElements(classes) {
+      let required = ${JSON.stringify(required)};
+      return required.get(classes[0],[]).concat(classes.size() == 2 ? required.get(classes[1],[]) : []);
+    }
+    function validInnateMagic(m,race) {
+      let profiles = ${JSON.stringify(races)};
+      let data = profiles.get(race,[[],{}]);
+      return m.racial == data[0] && m.fixed == data[1];
+    }
+    function validPatronElement(link,m) {
+      let limits = ${JSON.stringify(links)};
+      let chosen = m.links[link.classSlug];
+      return chosen in m.selected && chosen in limits.get(link.patronSlug,m.selected);
+    }
+    function validElementAffinities(s) {
+      let m = s.startingMagic;
+      let ids = ${JSON.stringify(ids)};
+      let picked = m.selected;
+      let racial = m.racial;
+      let rolls = s.magicAffinities;
+      return request.resource.data == rolls && ids.keys().hasAll(picked) && rolls is map && rolls.size() == picked.concat(racial).toSet().size() &&
+        rolls == s.affinityRolls.magic && rolls == s.character.magic.affinities &&
+        rolls == s.character.magicAffinities && rolls == s.character.affinityRolls.magic &&
+        ${check('picked',max)} &&
+        ${check('racial',racialMax) || 'racial.size() == 0'};
+    }`;
+}
+
+
 function forgeRules(entries) {
   const pathToRules = path.join(root,'firestore.rules');
   const source = fs.readFileSync(pathToRules,'utf8');
@@ -240,7 +296,7 @@ function forgeRules(entries) {
     `    function ${key}() {\n      return ${JSON.stringify(data).replace(/,(?=")/g,',\n        ')};\n    }`).join('\n');
   const marker = / {4}\/\/ BEGIN generated Forge catalogue\n[\s\S]*? {4}\/\/ END generated Forge catalogue/;
   if(!marker.test(source)) throw new Error('Missing Firestore Forge catalogue.');
-  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n${forgeSkillRules(entries)}\n    // END generated Forge catalogue`)];
+  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n${forgeSkillRules(entries)}\n${forgeMagicRules(entries,classes,deities)}\n    // END generated Forge catalogue`)];
 }
 
 function generate({ check = false } = {}) {

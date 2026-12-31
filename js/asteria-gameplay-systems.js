@@ -6,15 +6,15 @@
   const VERSION = 'asteria-character-forge-final';
   const STORE_KEY = 'asteria.phase3.gameplay.v1';
   const ATTRIBUTE_KEYS = ['strength','dexterity','agility','constitution','endurance','intelligence','wisdom','charisma','luck'];
-  // Class requirements are subpages, so the ten numbered stages never shift.
+  // Divine patronage is a conditional subpage of Class, never a numbered stage.
   const FORGE_STAGES = {
     Race:'Race & Family', Class:'Class & Multiclass', Appearance:'Identity & Appearance',
-    Origin:'Origin & Background', Characteristics:'Characteristics', Skills:'Skills',
-    'Affinity Rolls':'Skill Affinity', Languages:'Languages & Beliefs',
+    Origin:'Origin & Background', Characteristics:'Characteristics', Magic:'Magic Elements', Skills:'Skills',
+    'Affinity Rolls':'Skill & Magic Affinity', Languages:'Languages & Beliefs',
     Equipment:'Equipment & Currency', Review:'Review & Forge'
   };
-  const FORGE_TABS = Object.keys(FORGE_STAGES).flatMap(tab => tab === 'Class' ? [tab, 'Patron', 'Magic'] : [tab]);
-  const forgeStage = tab => ['Patron','Magic'].includes(tab) ? 'Class' : tab;
+  const FORGE_TABS = Object.keys(FORGE_STAGES).flatMap(tab => tab === 'Class' ? [tab, 'Patron'] : [tab]);
+  const forgeStage = tab => tab === 'Patron' ? 'Class' : tab;
   const FORGE_CHARACTERISTICS = ATTRIBUTE_KEYS;
   const FORGE_STAT_LABELS = { strength:'STR', dexterity:'DEX', agility:'AGI', constitution:'CON', endurance:'END', intelligence:'INT', wisdom:'WIS', charisma:'CHA', luck:'LCK' };
   const statActivity = new WeakMap();
@@ -24,24 +24,7 @@
   };
   const CARD_COLOUR_OPTIONS = ['#26d9ff','#9b5cff','#d94cff','#2fe68a','#d4a24a','#ef4444'];
   const MAX_CHARACTER_CLASSES = 2;
-  const MAGIC_TYPE_GROUPS = [
-    { label:'Basic Elements', types:['Air Magic','Earth Magic','Water Magic','Fire Magic','Life Magic','Death Magic','Light Magic','Dark Magic'] },
-    { label:'Higher Elements', types:['Celestial Magic','Infernal Magic','Blood Magic','Chaos Magic','Eldritch Magic','Fae Magic','Fate Magic','Space Magic','Spirit Magic','Time Magic','Abyssal Magic'] }
-  ];
-  const CLASS_MAGIC_CATEGORY_SLOTS = {
-    'rogue-classes':1,
-    'religious-classes':2,
-    'ranger-classes':1,
-    'martial-classes':1,
-    'magical-classes':4,
-    'dark-classes':2
-  };
-  const CLASS_MAGIC_REQUIRED = {
-    druid:['Earth Magic'],
-    bloodhunter:['Blood Magic'],
-    primal:['Chaos Magic'],
-    reaper:['Death Magic']
-  };
+  const { CLASS_MAGIC_CATEGORY_SLOTS, CLASS_MAGIC_REQUIRED } = window.ASTERIA_MAGIC_LIBRARY || {};
   const CLASS_MAGIC_NOTES = {
     cleric:'One magical element slot must be patron-linked.',
     creed:'One magical element slot must be patron-linked.',
@@ -58,24 +41,14 @@
     return window.ASTERIA_MAGIC_LIBRARY || null;
   }
   function magicGroups(){
-    const library = magicLibrary();
-    if(library?.groups?.length){
-      return library.groups.map(group => ({
+    const MAGIC_TYPE_GROUPS=magicLibrary()?.groups;
+    if(MAGIC_TYPE_GROUPS?.length){
+      return MAGIC_TYPE_GROUPS.map(group => ({
         label:group.label,
         elements:group.elements.map(element => ({ ...element, type:element.name }))
       }));
     }
-    return MAGIC_TYPE_GROUPS.map(group => ({
-      label:group.label,
-      elements:group.types.map(type => ({
-        type,
-        name:type,
-        label:type.replace(/\s+Magic$/i, ''),
-        slug:slug(type),
-        color:'var(--asteria-accent,#26d9ff)',
-        desc:'Magic information coming soon.'
-      }))
-    }));
+    return [];
   }
   function magicInfoByName(name){
     const library = magicLibrary();
@@ -235,7 +208,7 @@
           attributes:Object.fromEntries(ATTRIBUTE_KEYS.map(key => [key, 10])),
           characteristics:{},characteristicRolls:{},
           magicTypes:[],
-          patronMagicType:'',
+          patronMagicType:'', patronMagicTypes:{}, patronMagicOwners:{}, forgeSequence:11,
           classPatrons:{},
           mancerAdvantageMagicType:'',
           affinityRolls:{ magic:{}, skills:{} },
@@ -317,6 +290,18 @@
     return STORE_KEY + '.draft.' + JSON.stringify([draftOwner,id]);
   }
 
+  function restoreForgeSequence(saved){
+    if(saved.forgeSequence===11)return saved;
+    // Old indexes included Magic after Class and sometimes included Patron.
+    const old=['Race','Class',...(Object.keys(saved.classPatrons || {}).length?['Patron']:[]),
+      'Magic','Appearance','Origin','Characteristics','Skills','Affinity Rolls','Languages','Equipment','Review'];
+    const tab=old.includes(saved.activeTab)?saved.activeTab:old[Number(saved.step)] || 'Race';
+    saved.activeTab=tab;
+    saved.forgeSequence=11;
+    delete saved.returnToAffinity;
+    return saved;
+  }
+
   function restoreLocalDraft(id = ''){
     draftOwner = forgeOwner();
     forgeNotice = '';
@@ -329,13 +314,13 @@
           return null;
         }
         forgeNotice = 'Resumed the draft saved on this device.';
-        return Object.assign(defaultState().drafts.characterCreator,saved);
+        return Object.assign(defaultState().drafts.characterCreator,restoreForgeSequence(saved));
       }
       const legacy = state.drafts?.characterCreator;
       if(!id && !legacy?.editCharacterId && legacy?.raceSlug &&
          (legacy.ownerUid === draftOwner || (!legacy.ownerUid && draftOwner === 'local-player'))){
         forgeNotice = 'Resumed your local draft.';
-        return legacy;
+        return restoreForgeSequence(legacy);
       }
     } catch {
       forgeNotice = 'The local draft could not be read.';
@@ -909,7 +894,7 @@
       const key = slug(entry?.title || entry?.name);
       const categoryKey = classMagicCategoryKey(entry);
       const baseSlots = classMagicBaseSlots(entry);
-      const secondaryBonus = categoryKey === 'magical-classes' ? 2 : 1;
+      const secondaryBonus = magicLibrary().secondarySlots(categoryKey);
       const appliedSlots = index === 0 ? baseSlots : secondaryBonus;
       const required = array(CLASS_MAGIC_REQUIRED[key]);
       const note = CLASS_MAGIC_NOTES[key] || (categoryKey === 'religious-classes' ? 'One magical element slot must be patron-linked.' : '');
@@ -919,6 +904,7 @@
       rules.required.push(...required);
       if(note) rules.notes.push(`${entry.title}: ${note}`);
       rules.classes.push({
+        slug:entry.slug,
         title:entry.title || entry.name || 'Class',
         category:entryCategory(entry, 'Class'),
         baseSlots,
@@ -933,46 +919,85 @@
     return rules;
   }
 
-  function enforceMagicRules(d = draft()){
-    d.classMode = d.classMode === 'multi' ? 'multi' : 'single';
-    const rules = classMagicRulesForDraft(d);
-    if(d.editCharacterId) return rules;
-    const requiredSlugs = new Set(rules.required.map(slug));
-    let selected = Array.from(new Set(array(d.magicTypes).filter(Boolean)));
-    if(rules.slots > 0) selected = selected.filter(name => String(name).toLowerCase() !== 'no magic');
-    rules.required.forEach(name => {
-      if(!selected.some(item => slug(item) === slug(name))) selected.unshift(name);
+  function racialMagicProfile(d){
+    const saved=establishedSheet(d);
+    if(saved)return {innate:characterRacialMagicTypes(saved),fixed:saved.startingMagic?.fixed || {},hints:[]};
+    return magicLibrary()?.raceProfile(entryBySlug('race',d.raceSlug)) || {innate:[],fixed:{},hints:[]};
+  }
+
+  function patronMagicRows(d){
+    return religiousClassSelections(d).map(item=>{
+      const patron=d.classPatrons?.[item.slug] || '';
+      const entry=patronEntryBySlug(patron);
+      const profile=magicLibrary().patronProfile(entry);
+      return {...item,patron,patronName:entry?.title || patron,
+        ...profile,choices:d.magicTypes.filter(n=>!profile.restricted || profile.allowed.includes(n))};
     });
-    if(rules.slots > 0 && selected.length > rules.slots){
-      const required = selected.filter(name => requiredSlugs.has(slug(name)));
-      const optional = selected.filter(name => !requiredSlugs.has(slug(name)));
-      selected = Array.from(new Set(required.concat(optional))).slice(0, Math.max(rules.slots, required.length));
-    }
-    d.magicTypes = selected;
+  }
+
+  function enforceMagicRules(d = draft()){
+    const rules=classMagicRulesForDraft(d);
+    if(establishedSheet(d))return rules;
     syncReligiousClassPatrons(d);
-    if(!rules.hasPatronRequirement || !d.magicTypes.some(name => slug(name) === slug(d.patronMagicType))) d.patronMagicType = '';
-    if(!rules.hasMancer || !d.magicTypes.some(name => slug(name) === slug(d.mancerAdvantageMagicType))) d.mancerAdvantageMagicType = '';
+    const {innate}=racialMagicProfile(d);
+    const required=rules.required;
+    const basis=JSON.stringify([classSlugsFromDraft(d),innate]);
+    if(d.elementBasis!==basis){
+      // Reconcile only on a build change. Invalid submissions must fail validation.
+      const optional=[...new Set(d.magicTypes.map(canonicalMagicType))].filter(name=>
+        magicLibrary()?.slugFor(name) && !innate.includes(name) && !required.includes(name) &&
+        !d.autoElements?.includes(name));
+      d.autoElements=required.filter(name=>d.autoElements?.includes(name) || !d.magicTypes.includes(name));
+      d.magicTypes=required.concat(optional).slice(0,rules.slots);
+      d.elementBasis=basis;
+    }
+    const links={},owners={};
+    const prior=d.patronMagicTypes || {};
+    // A legacy single designation is evidence for one patron only.
+    const legacy=!d.magicLinksMigrated && !Object.keys(prior).length ? d.patronMagicType : '';
+    const rows=patronMagicRows(d);
+    rows.forEach(({slug:key,patron,choices},i)=>{
+      const name=prior[key] || (!i && legacy);
+      if(patron && (!d.patronMagicOwners?.[key] || d.patronMagicOwners[key]===patron) && choices.includes(name)){
+        links[key]=name;
+        owners[key]=patron;
+      }
+    });
+    d.magicLinksMigrated=true;
+    d.patronMagicTypes=links;
+    d.patronMagicOwners=owners;
+    d.patronMagicType=links[rows[0]?.slug] || '';
+    if(!rules.hasMancer || !d.magicTypes.includes(d.mancerAdvantageMagicType))d.mancerAdvantageMagicType='';
     return rules;
   }
 
   function magicSelectionIssues(d = draft()){
-    const rules = classMagicRulesForDraft(d);
-    if(d.editCharacterId) return [];
-    const selected = array(d.magicTypes).filter(name => String(name).toLowerCase() !== 'no magic');
-    const issues = [];
-    if(!rules.classes.length) return ['Choose a class before selecting magic.'];
-    if(selected.length < rules.slots) issues.push(`Choose ${rules.slots} magical element${rules.slots === 1 ? '' : 's'} for the selected class setup.`);
-    if(selected.length > rules.slots) issues.push(`Too many magical elements selected. This class setup allows ${rules.slots}.`);
-    rules.required.forEach(name => {
-      if(!selected.some(item => slug(item) === slug(name))) issues.push(`${name} is required by class rules.`);
-    });
-    if(rules.hasPatronRequirement && !d.patronMagicType) issues.push('Choose which selected element is linked to the patron.');
-    if(rules.hasMancer && !d.mancerAdvantageMagicType) issues.push('Choose the Mancer affinity advantage element.');
-    return issues;
+    if(establishedSheet(d))return [];
+    const rules=classMagicRulesForDraft(d), selected=d.magicTypes;
+    const {innate}=racialMagicProfile(d);
+    if(!rules.classes.length)return ['Choose a class before selecting magic.'];
+    if(!magicLibrary()?.all?.length)return ['The magic library is unavailable.'];
+    if(!Array.isArray(selected) || selected.some(n=>!magicLibrary().all.some(e=>e.name===n)) ||
+      new Set(selected).size!==selected.length || selected.some(n=>innate.includes(n) && !rules.required.includes(n)))
+      return ['Choose distinct class elements from the magic library.'];
+    if(rules.required.some(n=>!selected.includes(n)))return ['A required class element is missing.'];
+    if(selected.length!==rules.slots)return [selected.length<rules.slots ?
+      `Choose ${rules.slots-selected.length} more class element${rules.slots-selected.length===1?'':'s'}.` :
+      `Your classes allow ${rules.slots} elements.`];
+    const links=d.patronMagicTypes || {};
+    const rows=patronMagicRows(d);
+    for(const row of rows){
+      if(!row.patron || d.patronMagicOwners?.[row.slug]!==row.patron || !row.choices.includes(links[row.slug]))
+        return [`Choose the patron-linked class element for ${row.title}.`];
+    }
+    if(Object.keys(links).length!==rows.length)return ['Review the patron-linked elements.'];
+    if(rules.hasMancer ? !selected.includes(d.mancerAdvantageMagicType) : !!d.mancerAdvantageMagicType)
+      return ['Designate one selected class element for Mancer advantage.'];
+    return [];
   }
 
   function magicTypeIsRequired(name, d = draft()){
-    return classMagicRulesForDraft(d).required.some(required => slug(required) === slug(name));
+    return classMagicRulesForDraft(d).required.includes(name);
   }
 
   function raceNameFromDraft(draft){
@@ -986,26 +1011,7 @@
   }
 
   function racialMagicTypesForEntry(entry){
-    if(!entry) return [];
-    const meta = entry.metadata || {};
-    const title = String(entry.title || entry.name || '');
-    const key = slug(`${title} ${entry.slug || ''}`);
-    const explicit = array(
-      meta.racialMagicTypes ||
-      meta.racial_magic_types ||
-      meta.innateMagicTypes ||
-      meta.innate_magic_types
-    );
-    const granted = explicit.slice();
-    if(key.includes('undien')) granted.push('Water Magic');
-    if(key.includes('pixie')){
-      const profile = meta.affinityProfile || meta.affinity_profile || {};
-      const affinities = array(meta.magicAffinity || meta.magic_affinity);
-      const perfectAffinity = affinities.find(value => /\b100\s*%/i.test(String(value)));
-      const titleAffinity = title.match(/^(Air|Earth|Fire|Water|Life|Death|Light|Dark)\b/i)?.[1];
-      granted.push(profile.primary || perfectAffinity || (titleAffinity ? `${titleAffinity} Magic` : ''));
-    }
-    return Array.from(new Set(granted.map(canonicalMagicType).filter(Boolean)));
+    return magicLibrary()?.raceProfile(entry).innate || [];
   }
 
   function racialMagicTypesForDraft(d = draft()){
@@ -1078,24 +1084,47 @@
   }
 
   function selectedAffinityItems(d){
-    const magicItems = array(d?.magicTypes)
-      .filter(name => name && String(name).toLowerCase() !== 'no magic')
-      .map(name => {
-        const info = magicInfoByName(name);
-        const title = info.name || name;
-        return {
-          kind:'magic',
-          key:slug(title),
-          title,
-          type:'Magic Element',
-          colour:info.color || info.cssColor || '#26d9ff'
-        };
-      });
+    const {innate,fixed}=racialMagicProfile(d);
+    const classTypes=array(d.magicTypes);
+    const mancer=classMagicRulesForDraft(d).hasMancer;
+    const magicItems=[...new Set([...classTypes,...innate])].filter(n=>n!=='No Magic').map(name=>{
+      const info=magicInfoByName(name);
+      const title=info.name || name;
+      const patrons=Object.entries(d.patronMagicTypes || {}).filter(([,v])=>v===title).map(([key])=>key);
+      const choice=classTypes.includes(name);
+      const mode=mancer && choice && d.mancerAdvantageMagicType ?
+        (name===d.mancerAdvantageMagicType?'advantage':'disadvantage'):'';
+      return {kind:'magic',key:slug(title),title,elementId:info.slug,colour:info.color || '#26d9ff',
+        source:choice?'class':'racial',racial:innate.includes(name),patrons,fixed:fixed[name],mode,
+        type:[choice?'Class element':'Racial magic',choice && innate.includes(name)?'Racial':'',
+          ...patrons.map(key=>entryBySlug('class',key)?.title || key)].filter(Boolean).join(' · ')};
+    });
     const skillItems = window.AsteriaForgeSkills?.affinityItems(forgeSkills(d)) || [];
     return magicItems.concat(skillItems);
   }
 
   function normaliseAffinityRecord(raw, item){
+    if(item.kind==='magic'){
+      const fixed=item.fixed!=null;
+      const history=raw?.locked && !raw.fixed && (raw.value!=null || raw.roll!=null);
+      if(history && !fixed)return {...raw,key:item.key,title:item.title,kind:'magic',type:item.type,
+        value:raw.value ?? raw.roll,rank:raw.rank || affinityRankForValue(raw.value ?? raw.roll,'magic').label,
+        affinityRange:raw.affinityRange || affinityRankForValue(raw.value ?? raw.roll,'magic').range,
+        rankModifier:raw.rankModifier ?? affinityRankForValue(raw.value ?? raw.roll,'magic').modifier};
+      if(fixed){
+        const rank=affinityRankForValue(item.fixed,'magic');
+        return {key:item.key,kind:'magic',title:item.title,type:item.type,fixed:true,locked:true,value:item.fixed,
+          rank:item.fixed===0?'No affinity':rank.label,affinityRange:item.fixed+'%',rankModifier:rank.modifier};
+      }
+      const dice=raw?.fixed?[]:(Array.isArray(raw?.dice)?raw.dice:[raw?.value ?? raw?.roll,'']);
+      const inputs=[0,1].map(i=>dice[i]??'');
+      const numbers=inputs.slice(0,item.mode?2:1).map(Number);
+      const valid=numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=100);
+      const value=!valid?'':item.mode==='advantage'?Math.max(...numbers):Math.min(...numbers);
+      const rank=affinityRankForValue(value,'magic');
+      return {key:item.key,kind:'magic',title:item.title,type:item.type,mode:item.mode,
+        dice:inputs,value,locked:false,rank:rank.label,affinityRange:rank.range,rankModifier:rank.modifier};
+    }
     const value = cleanAffinityValue(raw?.value ?? raw?.roll ?? '');
     const current = affinityRankForValue(value,item.kind);
     // Retain historical locked rank labels until the explicit migration in 1.2.
@@ -1134,20 +1163,31 @@
     const source = raw || {};
     // Keep inactive records in this local draft so reselecting a skill cannot
     // create another affinity attempt. Only active items enter the next stage.
-    const output = { magic:{}, skills:{...source.skills} };
+    const output = { magic:{...source.magic}, skills:{...source.skills} };
     selectedAffinityItems(d).forEach(item => {
       const bucket = source[item.kind] || {};
       const found = bucket[item.key] || bucket[slug(item.title)] || source[item.key] || {};
       if(item.kind==='skills'){
         if(found.value!=null || found.roll!=null)output.skills[item.key]={...found,...normaliseAffinityRecord(found,item)};
-      }else output.magic[item.key] = normaliseAffinityRecord(found, item);
+      }else {
+        const prior=found.fixed ? found.previousRoll || {} : found;
+        const record=normaliseAffinityRecord(prior,item);
+        if(record.fixed && prior.locked)record.previousRoll=prior;
+        output.magic[item.key]=record;
+      }
     });
     return output;
   }
 
   function finalAffinityRolls(d = draft()){
     const rolls=normalizeAffinityRolls(d.affinityRolls,d);
-    const active=new Set(selectedAffinityItems(d).filter(item=>item.kind==='skills').map(item=>item.key));
+    const items=selectedAffinityItems(d);
+    const active=new Set(items.filter(item=>item.kind==='skills').map(item=>item.key));
+    rolls.magic=Object.fromEntries(items.filter(i=>i.kind==='magic').map(i=>{
+      const record={...rolls.magic[i.key],elementId:i.elementId,source:i.source,racial:i.racial,patronClasses:i.patrons};
+      delete record.previousRoll;
+      return [i.key,record];
+    }));
     rolls.skills=Object.fromEntries(Object.entries(rolls.skills).filter(([key])=>active.has(key)));
     return rolls;
   }
@@ -1157,7 +1197,8 @@
     const rolls = normalizeAffinityRolls(d.affinityRolls, d);
     return items.every(item => {
       const record = rolls[item.kind]?.[item.key];
-      return record && record.value !== '' && record.locked;
+      return record?.locked && (item.fixed!=null ? record.fixed && record.value===item.fixed :
+        Number.isInteger(Number(record.value)) && Number(record.value)>=1 && Number(record.value)<=100);
     });
   }
 
@@ -1205,7 +1246,7 @@
     const root = shell();
     unmountForgeSkills?.();
     unmountForgeSkills=null;
-    const forgeDomains={Race:[],Class:['talent','religion'],Patron:['religion'],Appearance:[],Languages:['religion'],Origin:['origin','location'],Characteristics:[],Magic:['spell'],Skills:['skill'],'Affinity Rolls':['spell','skill'],Equipment:['item'],Review:['talent','religion','origin','spell','skill','item']};
+    const forgeDomains={Race:[],Class:['talent','religion'],Patron:['religion'],Appearance:[],Languages:['religion'],Origin:['origin','location'],Characteristics:[],Magic:['spell','religion'],Skills:['skill'],'Affinity Rolls':['spell','skill'],Equipment:['item'],Review:['talent','religion','origin','spell','skill','item']};
     const systemDomains={characterSheet:['race','class','talent','skill','spell','item'],appearanceBuilder:['race'],talentTree:['class','talent'],encounterBuilder:['creature'],lootGenerator:['item'],craftingSystem:['item','profession'],professionSystem:['profession','item']};
     const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(dHasSkills() ? ['skill'] : []),...(forgeDomains[activeTab] || []),...(Object.keys(state.drafts?.characterCreator?.classPatrons || {}).length ? ['religion'] : [])]) : (systemDomains[activeSystem] || []);
     // A delayed content callback must not reactivate a workspace after
@@ -1223,7 +1264,11 @@
       const visibleTabs = forgeTabsForDraft(d);
       if(!visibleTabs.includes(activeTab)) activeTab = visibleTabs.includes(d.activeTab) ? d.activeTab : visibleTabs[0];
       if(creating && !['Race','Class'].includes(activeTab)){
-        const redirect = classSelectionIssue(d) ? 'Class' : religiousPatronIssues(d).length ? 'Patron' : '';
+        const index=CREATOR_STEPS.indexOf(activeTab);
+        const redirect = classSelectionIssue(d) ? 'Class' : religiousPatronIssues(d).length ? 'Patron' :
+          index>2 && identityIssue(d) ? 'Appearance' : index>3 && originIssue(d) ? 'Origin' :
+          index>4 && characteristicIssue(d) ? 'Characteristics' : index>5 && magicSelectionIssues(d).length ? 'Magic' :
+          index>6 && forgeSkills(d).issue ? 'Skills' : '';
         if(redirect && redirect !== activeTab){
           activeTab = d.activeTab = redirect;
           return render();
@@ -1299,7 +1344,7 @@
     if(tab === 'Patron') return !religiousPatronIssues(d).length;
     if(tab === 'Magic') return !magicSelectionIssues(d).length;
     if(tab === 'Skills') return !forgeSkills(d).issue;
-    if(tab === 'Affinity Rolls') return cosmeticEdit(d) || (!magicSelectionIssues(d).length && affinityRollsComplete(d));
+    if(tab === 'Affinity Rolls') return !!establishedSheet(d) || (!magicSelectionIssues(d).length && affinityRollsComplete(d));
     if(tab === 'Appearance') return !identityIssue(d);
     if(tab === 'Origin') return !originIssue(d);
     if(tab === 'Characteristics') return !characteristicIssue(d);
@@ -1327,19 +1372,23 @@
     return '';
   }
 
+  function stageBlocked(index,d){
+    return (index>0 && !forgeRaceFamilyReady(d)) ||
+      (index>1 && Boolean(classSelectionIssue(d) || religiousPatronIssues(d).length)) ||
+      (index>2 && !!identityIssue(d)) || (index>3 && !!originIssue(d)) ||
+      (index>4 && !!characteristicIssue(d)) || (index>5 && !!magicSelectionIssues(d).length) ||
+      (index>6 && !!forgeSkills(d).issue);
+  }
+
   function navigateForge(tab){
     const d = draft();
     if(!forgeTabsForDraft(d).includes(tab) || (tab !== 'Race' && !forgeRaceFamilyReady(d))) return;
     if(!['Race','Class'].includes(tab) && classSelectionIssue(d)) return;
     if(!['Race','Class','Patron'].includes(tab) && religiousPatronIssues(d).length) return;
-    if(CREATOR_STEPS.indexOf(tab)>2 && identityIssue(d)) return;
-    if(CREATOR_STEPS.indexOf(tab)>3 && originIssue(d)) return;
-    if(CREATOR_STEPS.indexOf(tab)>4 && characteristicIssue(d)) return;
-    if(CREATOR_STEPS.indexOf(tab)>5 && forgeSkills(d).issue) return;
+    if(stageBlocked(CREATOR_STEPS.indexOf(tab),d))return;
     if(activeTab !== tab && !forgeRequirement(activeTab,d) && !d.visited.includes(activeTab)) d.visited.push(activeTab);
-    if(tab !== 'Magic') d.returnToAffinity = false;
     d.activeTab = activeTab = tab;
-    d.step = tabIndex(tab,d);
+    d.step = CREATOR_STEPS.indexOf(forgeStage(tab));
     forgeFocus = '.forge-stage-title';
     persistForgeDraft();
     render();
@@ -1495,8 +1544,8 @@
     const religiousSlugs = new Set(religious.map(item => item.slug));
     if(!religiousSlugs.has(d.activePatronClassSlug)) d.activePatronClassSlug = religious[0]?.slug || '';
     const visibleTabs = forgeTabsForDraft(d);
-    if(!visibleTabs.includes(d.activeTab)) d.activeTab = visibleTabs[Math.max(0, Math.min(visibleTabs.length - 1, Number(d.step || 0)))] || visibleTabs[0];
-    d.step = tabIndex(d.activeTab, d);
+    if(!visibleTabs.includes(d.activeTab)) d.activeTab = CREATOR_STEPS[Number(d.step)] || CREATOR_STEPS[0];
+    d.step = CREATOR_STEPS.indexOf(forgeStage(d.activeTab));
     // Previous browser drafts included narrative fields in the build
     // fingerprint. Only compare the original gameplay fields on resume.
     if(d.editCharacterId && d.editBuild && !d.originFingerprintUpdated){
@@ -1901,6 +1950,7 @@
         <h3 class="forge-live-name">${esc(d.details.name || 'Unnamed Character')}</h3>
       </div>
       <dl class="forge-live-summary">${rows.map(([label,value,entry]) => `<div><dt>${esc(label)}</dt><dd>${entry ? forgeEmblem(entry) : label==='Starting wealth' && wealth ? `<img width="20" height="20" alt="" src="assets/currency/${window.AsteriaForgeOrigin.coinArt[wealth.group.key]}.png"> ` : ''}${esc(value)}</dd></div>`).join('')}</dl>
+      ${d.classSlug && (activeTab==='Magic' || d.magicTypes.length || racialMagicTypesForDraft(d).length)?renderMagicPreview(d):''}
       <h3 class="forge-divider">Characteristics</h3>
       <div class="forge-live-stats">${FORGE_CHARACTERISTICS.map(key => `<div><span>${FORGE_STAT_LABELS[key]}</span><b>${race && stats[key]!=null ? esc(stats[key]) : '—'}</b></div>`).join('')}</div>
       ${window.AsteriaForgeStats.resourceBars(race ? statResources(stats,existing) : {})}
@@ -1978,7 +2028,7 @@
         if(issue) check?.remove();
         else if(!check) step.insertAdjacentHTML('beforeend','<span class="forge-step-check" aria-label="Complete">✓</span>');
       }
-      if(CREATOR_STEPS.indexOf(stage)>2) step.disabled=Boolean(issue || (CREATOR_STEPS.indexOf(stage)>3 && originIssue(d)) || (CREATOR_STEPS.indexOf(stage)>4 && characteristicIssue(d)) || (CREATOR_STEPS.indexOf(stage)>5 && forgeSkills(d).issue));
+      if(CREATOR_STEPS.indexOf(stage)>2) step.disabled=stageBlocked(Number(step.dataset.phase3Step),d);
     }
   }
 
@@ -2187,10 +2237,9 @@
     const tabs = forgeTabsForDraft(d);
     const stage = forgeStage(activeTab);
     const current = CREATOR_STEPS.indexOf(stage);
-    const progress = (current + 1) * 100 / CREATOR_STEPS.length;
+    const progress = Math.round((current + 1) * 100 / CREATOR_STEPS.length);
     const familyOpen = activeTab === 'Race' && Boolean(d.forgeRaceFamily);
     const required = forgeRequirement(activeTab,d);
-    const canLeaveRace = forgeRaceFamilyReady(d);
     const canLeaveClass = !classSelectionIssue(d) && !religiousPatronIssues(d).length;
     const toPatron = activeTab === 'Class' && !canLeaveClass && !required;
     const patron = activeTab === 'Patron' && activePatronClass(d);
@@ -2198,7 +2247,7 @@
     const instructions = {
       Class:'Choose a primary class and an optional second class. Both become permanent when forged.',
       Patron:'Select a pantheon and confirm a deity for each religious class.',
-      Magic:'Choose the elements available to your classes.',
+      Magic:establishedSheet(d)?'Your saved magic is read-only here.':'Choose your class elements. Inspect any emblem for details. Racial grants are separate.',
       Appearance:'Define who your character is and how they appear in the world of Asteria.',
       Origin:'Choose a background and record your character’s story.',
       Characteristics:establishedSheet(d) ? 'Saved characteristics are read-only. Spend points through character progression.' :
@@ -2215,13 +2264,13 @@
       <aside class="forge-creation-panel forge-creation-nav forge-page-sidebar" aria-label="Character Forge stages">
         <div class="forge-panel-scroll" data-forge-scroll="navigation">
           <details data-forge-panel="nav" ${!forgeCompact?.matches || forgePanels.nav ? 'open' : ''}>
-            <summary><span class="forge-anvil" aria-hidden="true"></span>Character Forge<small>Step ${current+1} of 10</small></summary>
+            <summary><span class="forge-anvil" aria-hidden="true"></span>Character Forge<small>Step ${current+1} of ${CREATOR_STEPS.length}</small></summary>
             <div class="forge-subtitle">${d.editCharacterId ? 'Edit Your Character' : 'Create Your Character'}</div>
             <nav class="phase3-stepper forge-creation-stepper" aria-label="Creation stages">
               ${CREATOR_STEPS.map((step,index) => {
-                const done = step !== 'Review' && tabs.filter(key => forgeStage(key) === step && key !== 'Magic').every(key => forgeTabComplete(key,d));
-                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${(index && !canLeaveRace) || (index>1 && !canLeaveClass) || (index>2 && identityIssue(d)) || (index>3 && originIssue(d)) || (index>4 && characteristicIssue(d)) || (index>5 && forgeSkills(d).issue) ? 'disabled' : ''}>
-                  <b>${index+1}</b><span>${esc(FORGE_STAGES[step])}</span>${done ? '<span class="forge-step-check" aria-label="Complete">✓</span>' : ''}
+                const done = step !== 'Review' && tabs.filter(key => forgeStage(key) === step).every(key => forgeTabComplete(key,d));
+                return `<div><button type="button" class="${step===stage?'active':''} ${done?'done':''}" aria-current="${step===stage?'step':'false'}" data-phase3-step="${index}" ${stageBlocked(index,d) ? 'disabled' : ''}>
+                  <b>${index+1}</b><span>${esc(FORGE_STAGES[step])}${step==='Class'?'<small class="forge-patron-step">Divine Patronage</small>':''}</span>${done ? '<span class="forge-step-check" aria-label="Complete">✓</span>' : ''}
                 </button></div>`;
               }).join('')}
             </nav>
@@ -2236,9 +2285,9 @@
       <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">
         <div class="forge-panel-scroll" data-forge-scroll="stage">
           <div id="forgeDraftStatus" role="status">${esc(notice)}${notice && !d.editCharacterId ? '<button type="button" data-forge-start-over>Start over</button>' : ''}</div>
-          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : activeTab === 'Skills' ? '6. Skills' : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
+          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
           ${stage === 'Class' ? `<div class="forge-substeps" role="group" aria-label="Class requirements">${tabs.filter(key => forgeStage(key) === 'Class').map(key =>
-            `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && (!forgeTabComplete('Class',d) || (key === 'Magic' && !canLeaveClass)) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
+            `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && !forgeTabComplete('Class',d) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
           ${renderForgeTab(activeTab)}
         </div>
       </main>
@@ -2252,11 +2301,11 @@
       </aside>
       <footer class="phase3-actions forge-creation-footer">
         <button type="button" class="asteria-menu-button" data-phase3-forge-prev ${current === 0 && !familyOpen ? 'disabled' : ''}>‹ &nbsp; Previous</button>
-        <span class="forge-note" role="status">${familyOpen && canLeaveRace ? '<button type="button" data-forge-view-details>View selected race details ↓</button>' :
+        <span class="forge-note" role="status">${familyOpen && forgeRaceFamilyReady(d) ? '<button type="button" data-forge-view-details>View selected race details ↓</button>' :
           hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab==='Characteristics' ? (establishedSheet(d) ? 'Saved values preserved.' : 'All nine characteristics recorded.') : activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
         ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
-          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Skills' ? 'Continue to Skill Affinity' : 'Continue'} &nbsp; ›</button>`}
+          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
     </section>`;
@@ -2690,7 +2739,7 @@
     root.querySelector('.forge-note').textContent=issue || 'All nine characteristics recorded.';
     for(const step of qsa('[data-phase3-step]',root)){
       const index=Number(step.dataset.phase3Step);
-      if(index>4)step.disabled=Boolean(issue || originIssue(d) || identityIssue(d) || (index>5 && forgeSkills(d).issue));
+      if(index>4)step.disabled=stageBlocked(Number(step.dataset.phase3Step),d);
       if(index!==4)continue;
       step.classList.toggle('done',!issue);
       const check=step.querySelector('.forge-step-check');
@@ -2747,81 +2796,139 @@
     }
   }
 
-  function renderMagicRuleControls(rules, d){
-    if(d.editCharacterId) return [];
-    const selected = array(d.magicTypes).filter(name => String(name).toLowerCase() !== 'no magic');
-    const options = selected.map(name => `<option value="${esc(name)}" ${slug(d.patronMagicType) === slug(name) ? 'selected' : ''}>${esc(name)}</option>`).join('');
-    const mancerOptions = selected.map(name => `<option value="${esc(name)}" ${slug(d.mancerAdvantageMagicType) === slug(name) ? 'selected' : ''}>${esc(name)}</option>`).join('');
-    return `
-      <article class="phase3-magic-rule-panel">
-        <div class="phase3-class-rule-grid">
-          ${rules.classes.map(item => `
-            <div>
-              <strong>${esc(item.role)}: ${esc(item.title)}</strong>
-              <span>${esc(item.category)} / ${item.appliedSlots} magic slot${item.appliedSlots === 1 ? '' : 's'}</span>
-              ${item.required.length ? `<em>Required: ${esc(item.required.join(', '))}</em>` : ''}
-            </div>
-          `).join('') || '<div><strong>No class selected</strong><span>Choose a class to unlock magic slots.</span></div>'}
-        </div>
-        ${rules.notes.length ? `<ul class="phase3-magic-rule-notes">${rules.notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul>` : ''}
-        <div class="phase3-magic-special-grid">
-          ${rules.hasPatronRequirement ? `<label>Patron-linked Element<select data-phase3-patron-magic><option value="">Choose selected element...</option>${options}</select></label>` : ''}
-          ${rules.hasMancer ? `<label>Mancer Advantage Element<select data-phase3-mancer-advantage><option value="">Choose selected element...</option>${mancerOptions}</select></label>` : ''}
-        </div>
-      </article>
-    `;
+  function magicEmblem(name){
+    const info=magicInfoByName(name);
+    if(!info.image)return '';
+    const image=info.slug==='abyssal' ? 'background-image:url('+info.image+');background-size:cover' :
+      `background-position:${(info.tile%6)*20}% ${Math.floor(info.tile/6)*50}%`;
+    return `<i class="element-seal" aria-hidden="true" data-seal="${esc(info.slug)}" style="--magic-color:${info.color};${image}"></i>`;
+  }
+
+  function elementTags(d,name,rules,profile){
+    return [rules.required.includes(name)?'Required':'',profile.innate.includes(name)?'Racial':'',
+      ...rules.classes.filter(c=>d.patronMagicTypes?.[c.slug]===name).map(c=>c.title+' patron'),
+      d.mancerAdvantageMagicType && d.magicTypes.includes(name)?
+        (name===d.mancerAdvantageMagicType?'Advantage':'Disadvantage'):'',
+      profile.fixed[name]!=null?profile.fixed[name]+'% fixed':''].filter(Boolean);
+  }
+
+  function renderMagicPreview(d){
+    const rules=classMagicRulesForDraft(d),profile=racialMagicProfile(d);
+    const existing=establishedSheet(d);
+    const added=array(existing?.gmGrantedMagicTypes || existing?.character?.magic?.gmGrantedTypes);
+    const names=[...new Set([...d.magicTypes,...profile.innate,...added])];
+    return `<section class="forge-element-preview" aria-label="Magic Elements">
+      <h3 class="forge-divider">Magic Elements</h3>
+      <div>${names.map(name=>{
+        const tags=elementTags(d,name,rules,profile);
+        if(added.includes(name))tags.push('GM grant');
+        return `<span>${magicEmblem(name)}${esc(magicInfoByName(name).label)}<small>${esc(tags.join(' · '))}</small></span>`;
+      }).join('')}</div>
+      <p>${existing?'Saved access':`Class ${d.magicTypes.length} / ${rules.slots} · ${Math.max(0,rules.slots-d.magicTypes.length)} left`} · Racial ${profile.innate.length}</p>
+    </section>`;
+  }
+
+  function renderMagicRuleControls(rules,d,profile,links){
+    const locked=!!establishedSheet(d);
+    const options=(names,value)=>`<option value="">Choose an element</option>${names.map(n=>
+      `<option value="${esc(n)}" ${value===n?'selected':''}>${esc(n)}</option>`).join('')}`;
+    return `<div class="element-rules">
+      <section class="element-panel">
+        <h3>Racial Magic</h3>
+        ${profile.innate.map(name=>`<div class="element-line">${magicEmblem(name)}<strong>${esc(name)}</strong>
+          <small>${profile.fixed[name]!=null?profile.fixed[name]+'% fixed':'Innate'}</small></div>`).join('') ||
+          `<p>No automatic element recorded for ${esc(raceNameFromDraft(d))}.</p>`}
+        ${Object.entries(profile.fixed).filter(([name])=>!profile.innate.includes(name)).map(([name,pct])=>`<p>${esc(name)} · ${pct}% fixed</p>`).join('')}
+        <p class="element-hint">Racial grants do not use class magical element slots.</p>
+      </section>
+      <section class="element-panel">
+        <h3>Class Allowance</h3>
+        ${rules.classes.map((c,i)=>`<div class="element-line"><span>${c.role} · ${esc(c.title)}</span><b>${i?'+':''}${c.appliedSlots}</b></div>`).join('')}
+        <div class="element-total"><strong>Total allowance</strong><b>${rules.slots}</b></div>
+        <p data-element-count role="status">${d.magicTypes.length} selected · ${Math.max(0,rules.slots-d.magicTypes.length)} remaining</p>
+      </section>
+      <section class="element-panel">
+        <h3>Requirements &amp; Bonuses</h3>
+        ${rules.classes.map(c=>`<p class="element-rule"><b>${esc(c.title)}</b> · ${c.required.length?esc(c.required.join(', '))+' required':
+          c.slug==='mancer'?'Choose one advantage':links.some(l=>l.slug===c.slug)?'Patron link required':'No required element'}</p>`).join('')}
+        <p class="element-hint">${locked?'Saved magic is protected.':links.length?'Link each patron below.':'No patron link required.'}</p>
+      </section>
+    </div>
+    ${(links.length || rules.hasMancer)?`<section class="element-panel element-choices">
+      ${links.map(row=>`<div><label>${esc(row.title)} · ${esc(row.patronName || 'Confirm a patron')}
+        <select data-phase3-patron-magic="${esc(row.slug)}" ${locked?'disabled':''}>${options(row.choices,d.patronMagicTypes[row.slug])}</select></label>
+        <p>${row.restricted?'Allowed': 'Associated'} elements · ${esc((row.restricted?row.allowed:row.associated).join(', ') || 'Not specified')}</p>
+        ${!row.restricted?'<small>Link one selected class element.</small>':''}</div>`).join('')}
+      ${rules.hasMancer?`<div><label>Mancer advantage
+        <select data-phase3-mancer-advantage ${locked?'disabled':''}>${options(d.magicTypes,d.mancerAdvantageMagicType)}</select></label>
+        <p>${d.mancerAdvantageMagicType?'Disadvantage · '+esc(d.magicTypes.filter(n=>n!==d.mancerAdvantageMagicType).join(', ')):
+          'All other class elements have disadvantage.'}</p>
+        <small>At affinity, keep the higher D100 with advantage and the lower with disadvantage. Fixed affinities stay fixed.</small></div>`:''}
+    </section>`:''}`;
+  }
+
+  function renderElementInfo(info,d,rules,profile){
+    if(!info)return '';
+    const spells=new Set(info.spells.map(row=>row[0]));
+    for(const entry of databaseEntries('spell')){
+      if(!entry.gmOnly && magicLibrary().slugFor(entry.metadata?.magicType || entry.metadata?.element)===info.slug)spells.add(entry.title);
+    }
+    const races=forgeDatabaseEntries('race').filter(e=>racialMagicTypesForEntry(e).includes(info.name)).map(e=>e.title);
+    const patrons=patronDatabaseEntries().filter(e=>magicLibrary().patronProfile(e).associated.includes(info.name)).map(e=>e.title);
+    const required=forgeDatabaseEntries('class').filter(e=>CLASS_MAGIC_REQUIRED[e.slug]?.includes(info.name)).map(e=>e.title);
+    const tags=elementTags(d,info.name,rules,profile);
+    return `<section class="element-panel element-inspection" tabindex="-1" data-element-detail aria-label="Element Information">
+      <h3>Element Information</h3><div class="element-body">${magicEmblem(info.name)}
+        <div><h4>${esc(info.name)}</h4><small>${esc(info.group.replace(/s$/,''))} · ${esc(info.colourName)}</small>
+          <p>${esc(info.description)}</p></div></div>
+      ${tags.length?`<p class="element-status">${esc(tags.join(' · '))}</p>`:''}
+      <details><summary>Spells &amp; associations</summary>
+        ${[['Associated spells',[...spells]],['Mancer',[info.mancer]],['Required by',required],['Innate magic',races],
+          ['Divine associations',patrons],['Restrictions',array(info.restrictions)]].map(([label,list])=>
+          `<p><strong>${label}</strong> · ${esc(list.join(', ') || 'None recorded')}</p>`).join('')}
+      </details></section>`;
   }
 
   function renderMagicSelection(){
-    const d = draft();
-    const rules = classMagicRulesForDraft(d);
-    const selected = new Set(d.magicTypes);
-    const racialMagic = racialMagicTypesForDraft(d);
-    const selectedCount = array(d.magicTypes).filter(name => String(name).toLowerCase() !== 'no magic').length;
-    const groups = magicGroups();
-    const issues = magicSelectionIssues(d);
-    return `
-      <section class="phase3-card">
-        <div class="phase3-panel-head">
-          <div><h2>Magic</h2><p>Select the character's magic type access. This is stored on the character profile for later spell and class systems.</p></div>
-          <span>${esc(rules.slots ? `${selectedCount}/${rules.slots} slots` : 'Choose class first')}</span>
-        </div>
-        ${renderMagicRuleControls(rules, d)}
-        ${racialMagic.length ? `
-          <article class="phase3-magic-rule-panel phase3-racial-magic-panel">
-            <div>
-              <strong>Race-granted magic</strong>
-              <span>${esc(racialMagic.join(', '))}</span>
-            </div>
-            <p>These innate affinities are granted by the selected race and do not use class magical element slots.</p>
-          </article>
-        ` : ''}
-        ${issues.length ? `<div class="phase3-rule-warning">${issues.map(esc).join(' ')}</div>` : ''}
-        <div class="phase3-magic-layout">
-          ${groups.map(group => `
-            <section class="phase3-magic-group">
-              <h3>${esc(group.label)}</h3>
-              <div class="phase3-magic-grid">
-                ${group.elements.map(element => {
-                  const info = magicInfoByName(element.name || element.type);
-                  const type = info.name || element.type;
-                  const picked = selected.has(type);
-                  const required = magicTypeIsRequired(type, d);
-                  const disabled = !picked && (rules.slots <= 0 || selectedCount >= rules.slots);
-                  return `
-                  <article class="phase3-magic-card ${picked ? 'selected' : ''} ${required ? 'locked' : ''} ${disabled ? 'disabled' : ''}" role="button" tabindex="0" data-phase3-magic="${esc(type)}" style="--magic-color:${esc(info.color || info.cssColor || '#26d9ff')}">
-                    <span>${esc(required ? 'Required' : (info.label || type.replace(/\s+Magic$/i, '')))}</span>
-                    <h4>${esc(type)}</h4>
-                    <p>${esc(info.desc || 'Magic information coming soon.')}</p>
-                  </article>
-                `;
-                }).join('')}
-              </div>
-            </section>
-          `).join('')}
-        </div>
-      </section>
-    `;
+    const d=draft(),rules=classMagicRulesForDraft(d),profile=racialMagicProfile(d);
+    const links=patronMagicRows(d),locked=!!establishedSheet(d);
+    const selected=d.magicTypes;
+    const inspected=magicLibrary().bySlug[magicLibrary().slugFor(d.inspectedElement || selected[0] || profile.innate[0])] || magicLibrary().all[0];
+    const card=info=>{
+      const name=info.name,chosen=selected.includes(name),required=rules.required.includes(name),innate=profile.innate.includes(name);
+      const label=required?'Required':innate?'Racial':locked?'Saved':chosen?'Remove':'Select';
+      const readOnly=locked || required || innate;
+      const tags=elementTags(d,name,rules,profile);
+      return `<div class="element-frame ${chosen?'is-selected':''} ${innate?'is-innate':''}" style="--magic-color:${info.color}">
+        <button type="button" class="phase3-magic-card" data-phase3-magic="${esc(name)}" aria-label="${esc([readOnly?'Inspect':label,name,...tags].join(' '))}"
+          ${readOnly?'':`aria-pressed="${chosen}"`}>
+          ${magicEmblem(name)}<b>${esc(info.label)}</b>
+          ${required||innate?`<small>${required?'Required':'Racial'}</small>`:`<i class="element-check" aria-hidden="true">${chosen?'✓':''}</i>`}
+        </button>
+        <button type="button" class="element-inspect" data-forge-magic-info="${info.slug}" aria-label="Inspect ${esc(name)}">i</button>
+      </div>`;
+    };
+    const slot=name=>{
+      const info=magicInfoByName(name), tags=elementTags(d,name,rules,profile);
+      const inspect=locked || rules.required.includes(name);
+      return `<button type="button" class="element-slot" ${inspect?`data-forge-magic-info="${esc(info.slug)}"`:`data-phase3-magic="${esc(name)}"`}
+          aria-label="${inspect?'Inspect':'Remove'} ${esc(name)} from class slots">
+        ${magicEmblem(name)}<b>${esc(info.label)}</b><small>${esc(tags.join(' · '))}</small>${inspect?'':'<em aria-hidden="true">×</em>'}</button>`;
+    };
+    return `<div class="forge-elements">
+      ${renderMagicRuleControls(rules,d,profile,links)}
+      ${magicGroups().map(group=>`<section class="element-band" aria-label="${esc(group.label)}">
+        <h3 class="forge-divider">${esc(group.label)} (${group.elements.length})</h3>
+        <div class="element-grid" data-element-group="${group.elements.length}">${group.elements.map(card).join('')}</div>
+      </section>`).join('')}
+      <div class="element-bottom"><section class="element-panel">
+        <h3>Selected Elements (${selected.length} / ${rules.slots})</h3>
+        <div class="element-slots">${selected.map(slot).join('')}${locked?'':Array.from({length:Math.max(0,rules.slots-selected.length)},()=>
+          '<div class="element-slot is-empty"><i aria-hidden="true">+</i>Empty slot</div>').join('')}</div>
+        ${profile.innate.length?`<p class="element-hint">Racial · ${esc(profile.innate.join(', '))} (additional)</p>`:''}
+      </section>${renderElementInfo(inspected,d,rules,profile)}</div>
+      <p class="element-note">Elements give magical access. You start without spells. Affinity is recorded in Stage 8.</p>
+    </div>`;
   }
 
   function racialSkillSummary(d){
@@ -2860,8 +2967,8 @@
           root.querySelector('.forge-note').textContent=issue || 'All six starting skills selected.';
           for(const button of qsa('[data-phase3-step]',root)){
             const index=Number(button.dataset.phase3Step);
-            if(index>5)button.disabled=Boolean(issue);
-            if(index!==5)continue;
+            if(index>6)button.disabled=stageBlocked(index,d);
+            if(index!==6)continue;
             button.classList.toggle('done',!issue);
             const check=button.querySelector('.forge-step-check');
             if(issue)check?.remove();
@@ -2879,13 +2986,21 @@
   }
 
   function renderAffinityRollCard(item, record){
+    const readOnly=!!establishedSheet(state.drafts.characterCreator) || record.locked;
+    const mode=record.locked ? record.mode : item.mode;
+    const inputs=Array.from({length:mode ? 2 : 1},(_,i)=>`<input type="number" min="1" max="100" step="1"
+      aria-label="${esc(item.title)} D100 ${i+1}" inputmode="numeric" value="${esc(record.dice?.[i] ?? record.value)}"
+      ${readOnly?'disabled':''} data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-key="${esc(item.key)}" data-phase3-affinity-value="${i}">`).join('');
+
     return `
       <article class="phase3-affinity-card ${record.locked ? 'locked' : ''}" style="--affinity-color:${esc(item.colour || 'var(--asteria-accent,#26d9ff)')}" data-phase3-affinity-card="${esc(item.kind)}:${esc(item.key)}">
         <span class="phase3-affinity-type">${esc(item.type)}</span>
         <h3>${esc(item.title)}</h3>
-        <input type="number" min="1" max="100" inputmode="numeric" value="${esc(record.value)}" ${record.locked ? 'disabled' : ''} data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-key="${esc(item.key)}" data-phase3-affinity-value>
-        <button type="button" class="${record.locked ? '' : 'primary'}" data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-lock="${esc(item.key)}">${record.locked ? 'Unlock Roll' : 'Confirm / Lock'}</button>
-        <b class="phase3-affinity-rank">${esc(record.rank)}</b>
+        ${record.fixed ? `<strong>Fixed racial affinity · ${record.value}%</strong>` :
+          `${mode?`<small>Mancer ${mode} · keep the ${mode==='advantage'?'higher':'lower'} D100</small>`:''}
+          ${inputs}
+          <button type="button" class="${readOnly?'':'primary'}" data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-lock="${esc(item.key)}" ${readOnly?'disabled':''}>${readOnly?'Recorded':'Confirm / Lock'}</button>`}
+        <b class="phase3-affinity-rank">${mode && record.value!==''?esc(record.value)+' · ':''}${esc(record.rank)}</b>
         ${item.kind === 'skills' && record.migrationReview?.status === 'gm-review-required' ? `<p class="muted smallnote" role="status">Historical cap preserved. Option B would give ${esc(record.migrationReview.proposedRank)}; GM review required before changing this cap.</p>` : ''}
         <dl class="phase3-affinity-lines">
           <div><dt>${item.kind === 'magic' ? 'Magic Affinity Rank' : 'Skill Rank Cap'}</dt><dd>${esc(record.rank)}</dd></div>
@@ -2918,7 +3033,7 @@
         <div class="phase3-panel-head">
           <div>
             <h2>Affinity Rolls</h2>
-            <p>Enter and lock each selected magic element’s D100 roll.</p>
+            <p>Record each required magic affinity. Fixed racial affinities are already locked.</p>
           </div>
           <span>${magicItems.filter(item => rolls.magic?.[item.key]?.locked).length}/${magicItems.length} magic rolls locked</span>
         </div>
@@ -3063,7 +3178,9 @@
             <div><dt>Origin</dt><dd>${esc(originSummary(d).title || originEntry?.title || 'Unselected')}</dd></div>
             <div><dt>Appearance</dt><dd>${esc(identity.description(d.appearance) || 'Not customised')}</dd></div>
             <div><dt>Magic</dt><dd>${esc(d.magicTypes.join(', ') || 'Unselected')}</dd></div>
-            <div><dt>Magic Rules</dt><dd>${esc(`${d.classMode === 'multi' ? 'Multi-Class' : 'Single Class'} / ${magicRules.slots} slot${magicRules.slots === 1 ? '' : 's'}${d.patronMagicType ? ` / Patron: ${d.patronMagicType}` : ''}${d.mancerAdvantageMagicType ? ` / Mancer Advantage: ${d.mancerAdvantageMagicType}` : ''}`)}</dd></div>
+            <div><dt>Racial Magic</dt><dd>${esc(racialMagicProfile(d).innate.join(', ') || 'None recorded')}</dd></div>
+            ${patronMagicRows(d).map(row=>`<div><dt>${esc(row.title)} · ${esc(row.patronName)}</dt><dd>${esc(d.patronMagicTypes[row.slug] || 'No recorded element')}</dd></div>`).join('')}
+            <div><dt>Magic Rules</dt><dd>${esc(`${d.classMode === 'multi' ? 'Multi-Class' : 'Single Class'} / ${magicRules.slots} slot${magicRules.slots === 1 ? '' : 's'}${d.mancerAdvantageMagicType ? ` / Mancer Advantage: ${d.mancerAdvantageMagicType}` : ''}`)}</dd></div>
             ${classPatrons.length ? `<div><dt>Religious Patrons</dt><dd>${esc(patronSummary.join(', '))}</dd></div>` : ''}
             <div><dt>${establishedSheet(d)?'Learned skills':'Starting skills'}</dt><dd>${esc(skillNames(d))}</dd></div>
             <div><dt>Automatic racial skills</dt><dd>${esc(racialSkillSummary(d))}</dd></div>
@@ -3430,9 +3547,11 @@
       const key = target.dataset.phase3AffinityKey;
       const item = selectedAffinityItems(d).find(entry => entry.kind === kind && entry.key === key);
       if(item){
-        if(kind==='skills' && d.affinityRolls?.skills?.[item.key]?.locked)return;
+        if(establishedSheet(d) || d.affinityRolls?.[kind]?.[item.key]?.locked || item.fixed!=null)return;
         const previous = d.affinityRolls?.[kind]?.[key] || {};
-        const record = normaliseAffinityRecord({ ...previous, value:target.value, locked:false,
+        const dice=[...(previous.dice || ['',''])];
+        dice[target.dataset.phase3AffinityValue==='1'?1:0]=target.value;
+        const record = normaliseAffinityRecord({ ...previous, value:target.value, locked:false,dice,
           ...(kind === 'skills' && !previous.rank ? {affinityVersion:2} : {}) }, item);
         d.affinityRolls = d.affinityRolls || { magic:{}, skills:{} };
         d.affinityRolls[kind] = d.affinityRolls[kind] || {};
@@ -3440,9 +3559,9 @@
         const card = target.closest('[data-phase3-affinity-card]');
         const rank = card?.querySelector('.phase3-affinity-rank');
         const lines = card?.querySelector('.phase3-affinity-lines');
-        if(rank) rank.textContent = record.rank;
+        if(rank) rank.textContent = (item.mode && record.value!==''?record.value+' · ':'')+record.rank;
         if(lines) {
-          lines.innerHTML = `<div><dt>Skill Rank Cap</dt><dd>${esc(record.rank)}</dd></div><div><dt>Affinity Range</dt><dd>${esc(record.affinityRange)}</dd></div><div><dt>Rank Modifier</dt><dd>${esc(signed(record.rankModifier))}</dd></div>`;
+          lines.innerHTML = `<div><dt>${kind==='magic'?'Magic Affinity Rank':'Skill Rank Cap'}</dt><dd>${esc(record.rank)}</dd></div><div><dt>Affinity Range</dt><dd>${esc(record.affinityRange)}</dd></div><div><dt>Rank Modifier</dt><dd>${esc(signed(record.rankModifier))}</dd></div>`;
         }
       }
       persistForgeDraft();
@@ -3465,8 +3584,23 @@
       const focus=window.AsteriaForgeOrigin.input(draft(),target,target.dataset.birth ? originLocations():[]);
       if(focus){ forgeFocus=focus; persistForgeDraft(); render(); return; }
     }
-    if(target.dataset.phase3PatronMagic !== undefined) draft().patronMagicType = target.value;
-    if(target.dataset.phase3MancerAdvantage !== undefined) draft().mancerAdvantageMagicType = target.value;
+    if(target.dataset.phase3PatronMagic !== undefined || target.dataset.phase3MancerAdvantage !== undefined){
+      const d=draft();
+      if(activeTab!=='Magic' || establishedSheet(d))return;
+      const key=target.dataset.phase3PatronMagic;
+      if(key){
+        const row=patronMagicRows(d).find(r=>r.slug===key);
+        if(!row || (target.value && !row.choices.includes(target.value)))return;
+        d.patronMagicTypes[key]=target.value;
+        d.patronMagicOwners[key]=row.patron;
+      }else if(classMagicRulesForDraft(d).hasMancer && (!target.value || d.magicTypes.includes(target.value))){
+        d.mancerAdvantageMagicType=target.value;
+      }
+      enforceMagicRules(d);
+      persistForgeDraft();
+      render();
+      return;
+    }
     if(target.dataset.phase3Special){
       const appearance = draft().appearance;
       appearance.special_features = {...appearance.special_features,[target.dataset.phase3Special]:target.checked};
@@ -3495,15 +3629,9 @@
         const root=byId('phase3GameplayShell');
         root.querySelector('.forge-note').textContent=issue || 'Your story can be expanded at review.';
         for(const step of qsa('[data-phase3-step]',root)){
-          if(Number(step.dataset.phase3Step)>3) step.disabled=Boolean(issue || (Number(step.dataset.phase3Step)>4 && characteristicIssue(d)) || (Number(step.dataset.phase3Step)>5 && forgeSkills(d).issue));
+          if(Number(step.dataset.phase3Step)>3) step.disabled=stageBlocked(Number(step.dataset.phase3Step),d);
           if(Number(step.dataset.phase3Step)===3)step.classList.toggle('done',!issue);
         }
-      }
-      if(activeTab === 'Magic'){
-        const message = forgeRequirement(activeTab,d);
-        const warning = byId('phase3GameplayShell').querySelector('.phase3-rule-warning');
-        if(warning){ warning.textContent = message; warning.hidden = !message; }
-        byId('phase3GameplayShell').querySelector('.forge-note').textContent = message || 'Review your chosen elements.';
       }
     }
   }
@@ -3644,7 +3772,16 @@
       window.toast?.('Character selected. Double-click the card to open the dashboard.');
       return;
     }
-    const magicCard = target.closest?.('[data-phase3-magic]');
+    if(target.dataset.forgeMagicInfo){
+      const info=magicLibrary().bySlug[target.dataset.forgeMagicInfo];
+      if(activeTab==='Magic' && info?.name){
+        draft().inspectedElement=info.slug;
+        forgeFocus='[data-element-detail]';
+        render();
+      }
+      return;
+    }
+    const magicCard = target.dataset.phase3Magic ? target : target.closest?.('[data-phase3-magic]');
     if(magicCard) {
       toggleMagicType(magicCard.dataset.phase3Magic);
       return;
@@ -3736,19 +3873,9 @@
     }
     if(activeTab === 'Race' && delta > 0 && !forgeRaceFamilyReady(d)) return;
     if(delta > 0 && forgeRequirement(activeTab,d)) return;
-    // Element selection remains accessible within Class, and is required
-    // before the first affinity roll. It never teaches a spell.
     if(delta > 0 && activeTab === 'Class' && religiousPatronIssues(d).length) return navigateForge('Patron');
     if(delta > 0 && ['Class','Patron'].includes(activeTab)) return navigateForge('Appearance');
     if(delta < 0 && activeTab === 'Appearance') return navigateForge(tabs.includes('Patron') ? 'Patron' : 'Class');
-    if(delta > 0 && activeTab === 'Skills' && magicSelectionIssues(d).length){
-      d.returnToAffinity = true;
-      return navigateForge('Magic');
-    }
-    if(activeTab === 'Magic' && d.returnToAffinity){
-      d.returnToAffinity = false;
-      return navigateForge(delta > 0 ? 'Affinity Rolls' : 'Skills');
-    }
     navigateForge(tabs[tabIndex(activeTab,d) + delta]);
   }
 
@@ -3780,10 +3907,10 @@
     const item = selectedAffinityItems(d).find(entry => entry.kind === kind && entry.key === key);
     if(!item) return;
     const existing = d.affinityRolls?.[kind]?.[key] || {};
-    if(kind==='skills' && existing.locked)return;
+    if(establishedSheet(d) || existing.locked || item.fixed!=null)return;
     const value = cleanAffinityValue(existing.value);
     if(value === ''){
-      window.toast?.('Enter a D100 affinity roll before locking.');
+      window.toast?.(item.mode?'Enter both D100 results from 1 to 100.':'Enter a D100 result from 1 to 100.');
       return;
     }
     // Re-locking a historical character must not implicitly switch its cap.
@@ -3798,33 +3925,18 @@
   }
 
   function toggleMagicType(name){
-    const d = draft();
-    const rules = classMagicRulesForDraft(d);
-    if(rules.slots <= 0){
-      window.toast?.('Choose a class before selecting magical elements.');
-      return;
+    const d=draft();
+    const info=magicLibrary().all.find(e=>e.name===name);
+    if(!info || activeTab!=='Magic')return;
+    d.inspectedElement=info.slug;
+    const rules=classMagicRulesForDraft(d);
+    if(!establishedSheet(d) && !magicTypeIsRequired(name,d) && !racialMagicTypesForDraft(d).includes(name)){
+      if(d.magicTypes.includes(name)) d.magicTypes=d.magicTypes.filter(n=>n!==name);
+      else if(d.magicTypes.length<rules.slots)d.magicTypes.push(name);
+      else window.toast?.('All class slots are filled. Remove an optional element to choose another.');
+      enforceMagicRules(d);
+      persistForgeDraft();
     }
-    if(name === 'No Magic'){
-      window.toast?.('Class rules require magical element slot selection.');
-      return;
-    }else if(d.magicTypes.includes(name)){
-      if(magicTypeIsRequired(name, d)){
-        window.toast?.(`${name} is required by class rules.`);
-        return;
-      }
-      d.magicTypes = d.magicTypes.filter(item => item !== name);
-      if(slug(d.patronMagicType) === slug(name)) d.patronMagicType = '';
-      if(slug(d.mancerAdvantageMagicType) === slug(name)) d.mancerAdvantageMagicType = '';
-    }else{
-      const selectedCount = array(d.magicTypes).filter(item => String(item).toLowerCase() !== 'no magic').length;
-      if(selectedCount >= rules.slots){
-        window.toast?.(`This class setup allows ${rules.slots} magical element slot${rules.slots === 1 ? '' : 's'}.`);
-        return;
-      }
-      d.magicTypes = d.magicTypes.filter(item => item !== 'No Magic').concat(name);
-    }
-    enforceMagicRules(d);
-    persistForgeDraft();
     render();
   }
 
@@ -3848,7 +3960,8 @@
   function preserveEstablishedClasses(next,prior){
     const fields = ['class','klass','classSlug','classSlugs','classMode','classInfo','classLimit','primaryClassSlug',
       'secondaryClassSlugs','talentClass','talentClasses','classPatrons','religiousPatrons','classTalents',
-      'magicTypes','magicRules','mancerAffinity','patronMagicType'];
+      'magicTypes','magicRules','mancerAffinity','patronMagicType','patronMagicTypes','startingMagic',
+      'racialMagicTypes','gmGrantedMagicTypes','gmBonusMagicSlots','magicAffinities','magic'];
     function restore(target,source,keys){
       for(const key of keys){
         if(Object.hasOwn(source,key)) target[key] = source[key];
@@ -3857,7 +3970,7 @@
     }
     restore(next,prior,fields);
     restore(next.character,prior.character || {},fields);
-    restore(next.character.magic,prior.character?.magic || {},['types','patronLinkedType','classPatrons','patrons','rules','mancerAffinity']);
+
   }
 
   async function saveCharacterFromDraft(){
@@ -3927,7 +4040,7 @@
       render();
       return;
     }
-    if(!identityOnly && !affinityRollsComplete(d)){
+    if(!establishedSheet(d) && !affinityRollsComplete(d)){
       activeTab = 'Affinity Rolls';
       persistForgeDraft();
       window.toast?.('Enter and lock affinity rolls for selected magic elements before saving.');
@@ -4114,6 +4227,7 @@
         gmBonusSlots:existingGmBonusMagicSlots,
         rules:magicRules,
         patronLinkedType:d.patronMagicType || '',
+        patronLinkedTypes:{...d.patronMagicTypes},
         classPatrons,
         patrons:classPatrons,
         mancerAffinity,
@@ -4194,6 +4308,9 @@
       gmBonusMagicSlots:existingGmBonusMagicSlots,
       magicRules,
       patronMagicType:d.patronMagicType || '',
+      patronMagicTypes:{...d.patronMagicTypes},
+      startingMagic:{selected:[...d.magicTypes],racial:racialMagicTypes,links:{...d.patronMagicTypes},
+        advantage:d.mancerAdvantageMagicType || '',fixed:racialMagicProfile(d).fixed},
       classPatrons,
       religiousPatrons:classPatrons,
       mancerAffinity,
@@ -4637,6 +4754,13 @@
     });
     if(!state.drafts.characterCreator.pendingCreation){
       Object.assign(state.drafts.characterCreator,{
+        magicTypes:array(character.magicTypes || schema.magic?.types),
+        patronMagicType:character.patronMagicType || schema.magic?.patronLinkedType || '',
+        patronMagicTypes:{...schema.magic?.patronLinkedTypes,...character.patronMagicTypes},
+        mancerAdvantageMagicType:character.mancerAffinity?.advantage || schema.magic?.mancerAffinity?.advantage || '',
+        affinityRolls:JSON.parse(JSON.stringify({magic:{...schema.magic?.affinities,...schema.magicAffinities,
+          ...schema.affinityRolls?.magic,...character.magicAffinities,...character.affinityRolls?.magic},
+          skills:character.affinityRolls?.skills || schema.affinityRolls?.skills || character.skillAffinities || {}})),
         socialClass:character.startingWealth?.socialClass || '',
         originSlug:schema.origin?.slug || character.origin || '',
         backgroundSlug:schema.origin?.slug || character.origin || ''

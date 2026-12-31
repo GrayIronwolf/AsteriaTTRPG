@@ -121,12 +121,16 @@ service cloud.firestore {
         !next.get('character', {}).diff(prior.get('character', {})).affectedKeys().hasAny(keys);
     }
     function samePatrons(next, prior) {
-      let keys = ['classPatrons', 'religiousPatrons', 'patrons'];
+      let keys = ['classPatrons', 'religiousPatrons', 'patrons','startingMagic'];
+      let magic = ['magicTypes','racialMagicTypes','magicAffinities','magicRules','mancerAffinity','patronMagicType','patronMagicTypes','gmGrantedMagicTypes','gmBonusMagicSlots'];
       let a = next.get('character', {});
       let b = prior.get('character', {});
       return !next.diff(prior).affectedKeys().hasAny(keys) &&
         !a.diff(b).affectedKeys().hasAny(keys) &&
-        !a.get('magic', {}).diff(b.get('magic', {})).affectedKeys().hasAny(keys);
+        !a.get('magic', {}).diff(b.get('magic', {})).affectedKeys().hasAny(keys) &&
+        (!('startingMagic' in prior) || (!next.diff(prior).affectedKeys().hasAny(magic) &&
+          next.get('magic',null) == prior.get('magic',null) && a.magic == b.magic && a.magicAffinities == b.magicAffinities &&
+          a.affinityRolls.magic == b.affinityRolls.magic && next.affinityRolls.magic == prior.affinityRolls.magic));
     }
     // BEGIN generated Forge catalogue
     function forgeClassNames() {
@@ -374,7 +378,83 @@ service cloud.firestore {
         validForgePick(ids[4],names[4],progress,novice) &&
         validForgePick(ids[5],names[5],progress,novice);
     }
+    function forgeMagicQuota(classes) {
+      let slots = {"artificer":[4,2],"barbarian":[1,1],"bloodhunter":[2,1],"cleric":[2,1],"creed":[2,1],"druid":[4,2],"duelist":[1,1],"fighter":[1,1],"guardian":[1,1],"inquisitor":[2,1],"mancer":[4,2],"monk":[1,1],"nightstalker":[1,1],"occultist":[4,2],"paladin":[2,1],"phantom":[1,1],"primal":[2,1],"ranger":[1,1],"reaper":[2,1],"rogue":[1,1],"scout":[1,1],"sentinel":[2,1],"shadow-blade":[1,1],"sorcerer":[4,2],"spellblade":[4,2],"summoner":[4,2],"warden":[1,1],"warlock":[4,2],"warrior":[1,1],"wizard":[4,2]};
+      return slots[classes[0]][0] + (classes.size() == 2 ? slots[classes[1]][1] : 0);
+    }
+    function forgeRequiredElements(classes) {
+      let required = {"druid":["Earth Magic"],"bloodhunter":["Blood Magic"],"primal":["Chaos Magic"],"reaper":["Death Magic"]};
+      return required.get(classes[0],[]).concat(classes.size() == 2 ? required.get(classes[1],[]) : []);
+    }
+    function validInnateMagic(m,race) {
+      let profiles = {"abyssborn-undien":[["Water Magic"],{}],"air-pixie":[["Air Magic"],{"Air Magic":100,"Earth Magic":0}],"dark-pixie":[["Dark Magic"],{"Dark Magic":100,"Light Magic":0}],"death-pixie":[["Death Magic"],{"Death Magic":100,"Life Magic":0}],"drownedborn-undien":[["Water Magic"],{}],"earth-pixie":[["Earth Magic"],{"Earth Magic":100,"Air Magic":0}],"fire-pixie":[["Fire Magic"],{"Fire Magic":100,"Water Magic":0}],"flowborn-undien":[["Water Magic"],{}],"frostborn-undien":[["Water Magic"],{}],"life-pixie":[["Life Magic"],{"Life Magic":100,"Death Magic":0}],"light-pixie":[["Light Magic"],{"Light Magic":100,"Dark Magic":0}],"tempestborn-undien":[["Water Magic"],{"Water Magic":100}],"tideborn-undien":[["Water Magic"],{}],"water-pixie":[["Water Magic"],{"Water Magic":100,"Fire Magic":0}]};
+      let data = profiles.get(race,[[],{}]);
+      return m.racial == data[0] && m.fixed == data[1];
+    }
+    function validPatronElement(link,m) {
+      let limits = {};
+      let chosen = m.links[link.classSlug];
+      return chosen in m.selected && chosen in limits.get(link.patronSlug,m.selected);
+    }
+    function validElementAffinities(s) {
+      let m = s.startingMagic;
+      let ids = {"Fire Magic":"fire","Water Magic":"water","Earth Magic":"earth","Air Magic":"air","Life Magic":"life","Death Magic":"death","Light Magic":"light","Dark Magic":"dark","Celestial Magic":"celestial","Infernal Magic":"infernal","Blood Magic":"blood","Chaos Magic":"chaos","Eldritch Magic":"eldritch","Fae Magic":"fae","Fate Magic":"fate","Space Magic":"space","Spirit Magic":"spirit","Time Magic":"time","Abyssal Magic":"abyssal"};
+      let picked = m.selected;
+      let racial = m.racial;
+      let rolls = s.magicAffinities;
+      return request.resource.data == rolls && ids.keys().hasAll(picked) && rolls is map && rolls.size() == picked.concat(racial).toSet().size() &&
+        rolls == s.affinityRolls.magic && rolls == s.character.magic.affinities &&
+        rolls == s.character.magicAffinities && rolls == s.character.affinityRolls.magic &&
+        (picked.size() <= 0 || validElementRoll(picked[0],ids,rolls,m)) &&
+        (picked.size() <= 1 || validElementRoll(picked[1],ids,rolls,m)) &&
+        (picked.size() <= 2 || validElementRoll(picked[2],ids,rolls,m)) &&
+        (picked.size() <= 3 || validElementRoll(picked[3],ids,rolls,m)) &&
+        (picked.size() <= 4 || validElementRoll(picked[4],ids,rolls,m)) &&
+        (picked.size() <= 5 || validElementRoll(picked[5],ids,rolls,m)) &&
+        (racial.size() <= 0 || validElementRoll(racial[0],ids,rolls,m));
+    }
     // END generated Forge catalogue
+    function validElementRoll(name,ids,rolls,m) {
+      let id = ids[name];
+      let r = rolls[id + '-magic'];
+      let fixed = m.fixed.get(name,null);
+      return r.elementId == id && r.locked == true && r.value is int &&
+        (fixed == null ? r.value >= 1 && r.value <= 100 && !r.get('fixed',false) :
+          r.value == fixed && r.fixed == true);
+    }
+    function validMagicLinks(s,m) {
+      let links = m.links;
+      let patrons = s.classPatrons;
+      let first = patrons.size() > 0 ? links[patrons[0].classSlug] : '';
+      return links is map && links.size() == patrons.size() &&
+        (patrons.size() < 1 || validPatronElement(patrons[0],m)) &&
+        (patrons.size() < 2 || validPatronElement(patrons[1],m)) &&
+        links == s.patronMagicTypes && links == s.character.magic.patronLinkedTypes &&
+        first == s.patronMagicType && first == s.character.magic.patronLinkedType;
+    }
+    function validForgeMagic(s,m,uid,id) {
+      let classes = s.classSlugs;
+      let selected = m.selected;
+      let magic = s.character.magic;
+      let required = forgeRequiredElements(classes);
+      let mancer = 'mancer' in classes;
+      let affinity = /databases/$(database)/documents/users/$(uid)/characters/$(id)/forgeGrants/magicAffinities;
+      return m == s.startingMagic && m.keys().hasOnly(['selected','racial','links','advantage','fixed']) &&
+        selected is list && selected.size() == forgeMagicQuota(classes) && selected.size() == selected.toSet().size() &&
+        selected.hasAll(required) && !selected.removeAll(required).hasAny(m.racial) &&
+        validInnateMagic(m,s.character.race.slug) &&
+        selected == s.magicTypes && selected == magic.types && m.racial == s.racialMagicTypes && m.racial == magic.racialTypes &&
+        s.gmGrantedMagicTypes == [] && magic.gmGrantedTypes == [] && s.gmBonusMagicSlots == 0 && magic.gmBonusSlots == 0 &&
+        !s.keys().hasAny(['magic']) && !magic.keys().hasAny(['spells','knownSpells','activeSpells']) &&
+        s.magicRules.slots == selected.size() && s.magicRules.required == required && s.magicRules == magic.rules &&
+        s.magicRules.hasMancer == mancer && s.magicRules.hasPatronRequirement == (s.classPatrons.size() > 0) &&
+        s.mancerAffinity == magic.mancerAffinity &&
+        (mancer ? (m.advantage in selected &&
+          s.mancerAffinity == {'advantage':m.advantage,'disadvantage':selected.removeAll([m.advantage])}) :
+          m.advantage == '' && s.mancerAffinity == null) &&
+        validMagicLinks(s,m) && !exists(affinity) && getAfter(affinity).data == s.magicAffinities;
+    }
+
     function validPatronAt(sheet, position, index, divinities) {
       let record = sheet.classPatrons[index];
       let key = sheet.classSlugs[position];
@@ -478,10 +558,12 @@ service cloud.firestore {
     }
     function initialGrant(uid,characterId,sheet) {
       let marker = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/starting;
+      let magic = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/magic;
       let skills = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/skills;
       return !exists(marker) && (sheet.get('forgeClassVersion',0) == 2 ?
         (sheet.id == characterId && getAfter(marker).data == sheet.startingWealth &&
-          !exists(skills) && getAfter(skills).data == sheet.startingSkills) :
+          !exists(skills) && getAfter(skills).data == sheet.startingSkills &&
+          !exists(magic) && getAfter(magic).data == sheet.startingMagic) :
         !sheet.keys().hasAny(['startingWealth']));
     }
     // The Forge cannot be used to append skills to an established sheet.
@@ -504,7 +586,7 @@ service cloud.firestore {
 
     function validCharacterCreation(sheet) {
       // Older standalone records and character imports may have no Forge schema.
-      let keys = ['startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
+      let keys = ['startingMagic','startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
       return (!sheet.keys().hasAny(keys) && !sheet.get('character', {}).keys().hasAny(keys)) ||
         validNewForge(sheet);
     }
@@ -623,7 +705,15 @@ service cloud.firestore {
             getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data.startingWealth == request.resource.data &&
             validStartingWealth(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
           // A separate immutable receipt gives catalogue validation its own
-          // expression budget. Both receipts and the sheet must be created together.
+          // expression budget. All receipts and the sheet must be created together.
+          allow create: if key == 'magic' && ownsUserData(uid) &&
+            !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            validForgeMagic(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data,request.resource.data,uid,characterId);
+          // Give the per-element D100 checks their own expressions, without
+          // allowing either part of the creation transaction to stand alone.
+          allow create: if key == 'magicAffinities' && ownsUserData(uid) &&
+            !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            validElementAffinities(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
           allow create: if key == 'skills' && ownsUserData(uid) &&
             !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
             getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data.startingSkills == request.resource.data &&

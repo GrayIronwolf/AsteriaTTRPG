@@ -115,12 +115,12 @@ test('local drafts resume the selected stage and protect accounts and storage er
   assert.equal(writes.length,0);
 });
 
-test('the ten numbered stages keep conditional class pages and do not grant Part 2 items',()=>{
+test('the eleven numbered stages keep conditional class pages and do not grant Part 2 items',()=>{
   const {api,click}=runtime();
   click({forgeRaceFamily:'Elf Races'});
   click({phase3Race:'ice-elf'});
   api.goForgeTab(1);
-  assert.equal(api.steps.length,10);
+  assert.equal(api.steps.length,11);
   click({phase3Class:'cleric'});
   assert.ok(api.forgeTabsForDraft(api.draft()).includes('Patron'));
   assert.ok(api.forgeTabsForDraft(api.draft()).includes('Magic'));
@@ -189,7 +189,7 @@ test('a cold gallery edit waits for racial rules and ignores stale draft totals'
     id:'legacy',ownerUid:'owner',coreRevision:2,level:21,name:'Legacy',classSlug:'fighter',
     raceSlug:'flowborn-undien',magicTypes:['Fire Magic'],
     character:{characteristics:{strength:27,agility:20},skills,skillAffinities:recorded},
-    affinityRolls:{magic:{'fire-magic':{value:52,locked:true}}}
+    affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{value:52,locked:true}}}
   };
   window.chars.legacy=structuredClone(character);
   assert.ok(api.editForgedCharacter('legacy'));
@@ -214,7 +214,7 @@ test('a changed character revision takes priority over an old edit draft',async(
   const {api,window,writes}=runtime();
   window.chars.hero={id:'hero',ownerUid:'owner',coreRevision:4,level:9,name:'Old',
     classSlug:'fighter',race:'Flowborn Undien',skills:['Stealth','Survival','Athletics','Archery'],
-    magicTypes:['Fire Magic'],affinityRolls:{magic:{'fire-magic':{locked:true,value:51}}}};
+    magicTypes:['Fire Magic'],affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{locked:true,value:51}}}};
   assert.ok(api.editForgedCharacter('hero'));
   api.draft().details.name='Draft name';
   assert.ok(api.persistForgeDraft());

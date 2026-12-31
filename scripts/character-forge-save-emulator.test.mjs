@@ -82,7 +82,7 @@ test('stale Forge edits cannot overwrite a newer skill rank, training or GM corr
   assert.equal(await api.saveCharacter('a',{...edit,skillProgress:progress},{expectedCoreRevision:2}),true);
 });
 
-import {dualPatronSheet} from './character-forge-runtime.mjs';
+import {dualPatronSheet,startClasses,fillCharacteristics} from './character-forge-runtime.mjs';
 import * as talentSystem from '../src/state/talentModel.mjs';
 
 test('actual two-class Forge payload saves, reloads, permits cosmetic edits and locks aliases',async()=>{
@@ -116,6 +116,8 @@ test('new Forge writes require a valid class list, confirmed patronage and a cle
     batch.set(ref,{...payload,ownerUid:'alice'});
     batch.set(doc(ref,'forgeGrants','starting'),sheet.startingWealth);
     batch.set(doc(ref,'forgeGrants','skills'),payload.startingSkills);
+    batch.set(doc(ref,'forgeGrants','magic'),payload.startingMagic);
+    batch.set(doc(ref,'forgeGrants','magicAffinities'),payload.magicAffinities);
     return batch.commit();
   };
   for(const patch of [{name:''},{name:'    '},{classSlugs:[]},{classSlugs:['cleric','cleric']},{classSlugs:['cleric','paladin','fighter']},
@@ -208,8 +210,8 @@ before(()=>{
 });
 after(async()=>{if(admin)await deleteApp(admin);});
 const invoke=(uid,action,requestId,...args)=>executeAction(adminDb,uid,{action,requestId,args},()=>FieldValue.serverTimestamp());
-async function startWallet(tier){
-  const template=await dualPatronSheet(talentSystem);
+async function startWallet(tier,source){
+  const template=source ?? await dualPatronSheet(talentSystem);
   const id='hero-'+tier;
   const sheet={...template,id,ownerUid:'alice',origin:'custom',originTitle:'Court envoy',
     backstory:{customDescription:'Served at court'},startingWealth:offerFor(tier),coins:initialWallet(tier)};
@@ -229,6 +231,8 @@ test('actual atomic save checks all six tiers and refuses forged balances, repea
     tamper.set(ref,{...sheet,coins:{gold:999}});
     tamper.set(marker,sheet.startingWealth);
     tamper.set(doc(ref,'forgeGrants','skills'),sheet.startingSkills);
+    tamper.set(doc(ref,'forgeGrants','magic'),sheet.startingMagic);
+    tamper.set(doc(ref,'forgeGrants','magicAffinities'),sheet.magicAffinities);
     await assert.rejects(tamper.commit(),e=>e.code==='permission-denied');
     assert.deepEqual(await Promise.all([save(),save()]),[true,true]);
     const saved=(await getDoc(ref)).data();
@@ -366,6 +370,8 @@ test('a direct Forge batch cannot omit a roll, forge racial math or inflate star
     batch.set(ref,changed);
     batch.set(doc(ref,'forgeGrants','starting'),changed.startingWealth);
     if(changed.startingSkills)batch.set(doc(ref,'forgeGrants','skills'),changed.startingSkills);
+    batch.set(doc(ref,'forgeGrants','magic'),changed.startingMagic);
+    batch.set(doc(ref,'forgeGrants','magicAffinities'),changed.magicAffinities);
     await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
   }
   assert.equal((await getDoc(ref)).exists(),false);
@@ -380,6 +386,24 @@ import canonical from '../data/compendium.js';
 import {raceRules,keys,poolFor,finalValue} from '../src/state/forgeCharacteristics.mjs';
 import {diceResult} from '../src/state/diceRollModel.mjs';
 
+import library from '../js/asteria-magic-data.js';
+function setMagicForRace(s,race){
+  const {innate,fixed}=library.raceProfile(race);
+  const types=library.all.map(e=>e.name).filter(n=>!innate.includes(n) && fixed[n]==null).slice(0,3);
+  const links={cleric:types[0],paladin:types[1]};
+  s.startingMagic={selected:types,racial:innate,links,advantage:'',fixed};
+  const sub=s.character.magic;
+  s.magicTypes=sub.types=types;
+  s.racialMagicTypes=sub.racialTypes=innate;
+  s.patronMagicTypes=sub.patronLinkedTypes=links;
+  s.patronMagicType=sub.patronLinkedType=links.cleric;
+  const rolls=Object.fromEntries([...types,...innate].map(name=>{
+    const elementId=library.slugFor(name);
+    return [elementId+'-magic',{value:fixed[name]??42,locked:true,elementId,fixed:fixed[name]!=null}];
+  }));
+  s.magicAffinities=s.affinityRolls.magic=s.character.magicAffinities=s.character.affinityRolls.magic=sub.affinities=rolls;
+}
+
 test('all compiled racial profiles accept a dual religious sheet, including nine digital results',async()=>{
   const seen=new Set();
   const {client,sheet}=await startWallet('upper');
@@ -393,6 +417,7 @@ test('all compiled racial profiles accept a dual religious sheet, including nine
     s.id='stats-'+race.slug;
     s.race=race.title;
     s.character.race={slug:race.slug,title:race.title};
+    setMagicForRace(s,race);
     s.characteristicRules=s.character.characteristic_rules=rules;
     for(const k of keys){
       const formula=rules.statRolls[k],pool=poolFor(formula);
@@ -417,6 +442,8 @@ test('the creation transaction accepts only six canonical picks, exact racial gr
     const batch=writeBatch(client);
     batch.set(ref,sheet);
     batch.set(doc(ref,'forgeGrants','starting'),sheet.startingWealth);
+    batch.set(doc(ref,'forgeGrants','magic'),sheet.startingMagic);
+    batch.set(doc(ref,'forgeGrants','magicAffinities'),sheet.magicAffinities);
     if(receipt)batch.set(marker,receipt);
     await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
     assert.equal((await getDoc(ref)).exists(),false);
@@ -428,6 +455,8 @@ test('the creation transaction accepts only six canonical picks, exact racial gr
     batch.set(ref,changed);
     batch.set(doc(ref,'forgeGrants','starting'),changed.startingWealth);
     if(changed.startingSkills)batch.set(doc(ref,'forgeGrants','skills'),changed.startingSkills);
+    batch.set(doc(ref,'forgeGrants','magic'),changed.startingMagic);
+    batch.set(doc(ref,'forgeGrants','magicAffinities'),changed.magicAffinities);
     await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
     assert.equal((await getDoc(ref)).exists(),false);
   };
@@ -475,4 +504,93 @@ test('every public skill including punctuation round-trips through the compiled 
     const saved=(await getDoc(doc(client,'users/alice/characters/'+next.id))).data();
     assert.deepEqual(saved.startingSkills.selected,picked);
   }
+});
+
+test('atomic magic receipt rejects forged access, broken patron links and altered history',async()=>{
+  const {sheet,client,ref,save}=await startWallet('skilled');
+  const marker=doc(ref,'forgeGrants','magic');
+  for(const tamper of [
+    s=>delete s.startingMagic,
+    s=>s.startingMagic.selected.push('Chaos Magic'),
+    s=>s.startingMagic.selected[1]=s.startingMagic.selected[0],
+    s=>s.startingMagic.selected[2]='Unknown Magic',
+    s=>s.startingMagic.racial.push('Spirit Magic'),
+    s=>s.startingMagic.links.paladin='Dark Magic',
+    s=>delete s.startingMagic.links.cleric,
+    s=>s.startingMagic.advantage='Fire Magic',
+    s=>s.gmGrantedMagicTypes.push('Fate Magic'),
+    s=>s.character.magic.spells=['Fireball'],
+    s=>s.magicAffinities['fire-magic'].value=150,
+    s=>s.character.magic.types=[],
+    s=>s.magicRules.slots=4,
+    s=>s.startingMagic.fixed={'Water Magic':100}
+  ]){
+    const s=structuredClone(sheet);
+    tamper(s);
+    const batch=writeBatch(client);
+    batch.set(ref,s);
+    batch.set(doc(ref,'forgeGrants','starting'),s.startingWealth);
+    batch.set(doc(ref,'forgeGrants','skills'),s.startingSkills);
+    if(s.startingMagic)batch.set(marker,s.startingMagic);
+    batch.set(doc(ref,'forgeGrants','magicAffinities'),s.magicAffinities);
+    await assert.rejects(batch.commit(),e=>e.code==='permission-denied');
+    assert.equal((await getDoc(ref)).exists(),false);
+  }
+  assert.equal(await save(),true);
+  assert.deepEqual((await db.doc(marker.path).get()).data(),sheet.startingMagic);
+  await assert.rejects(deleteDoc(marker),e=>e.code==='permission-denied');
+  for(const patch of [{magicTypes:['Fate Magic']},{character:{magic:{types:[]}}},{gmGrantedMagicTypes:['Time Magic']},
+    {magicAffinities:{'fire-magic':{value:99}}},{startingMagic:{links:{cleric:'Earth Magic'}}}])
+    await assert.rejects(setDoc(ref,patch,{merge:true}),e=>e.code==='permission-denied');
+});
+
+test('maximum Druid and Mancer allocation saves six class elements plus a separate racial affinity',async()=>{
+  const {api,click,writes,messages}=startClasses(talentSystem);
+  click({phase3Class:'druid'});
+  click({phase3ClassMode:'multi'});
+  click({phase3Class:'mancer'});
+  const d=api.draft();
+  d.details.name='Vela';
+  fillCharacteristics(d);
+  Object.assign(d,{socialClass:'skilled',originSlug:'scholar',
+    skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy']});
+  api.navigateForge('Magic');
+  for(const name of ['Light','Fire','Life','Air','Abyssal'])api.toggleMagicType(name+' Magic');
+  api.handleInput({target:{dataset:{phase3MancerAdvantage:''},value:'Fire Magic',closest:()=>null}});
+  const items=api.selectedAffinityItems(api.draft()).filter(i=>i.kind==='magic');
+  assert.equal(items.length,7);
+  for(const {key,mode} of items){
+    for(const [i,v] of (mode?[32,67]:[42]).entries()){
+      api.handleInput({target:{dataset:{phase3AffinityKind:'magic',phase3AffinityKey:key,phase3AffinityValue:String(i)},
+        value:String(v),closest:()=>null}});
+    }
+    api.lockAffinityRoll('magic',key);
+  }
+  await api.saveCharacterFromDraft();
+  assert.equal(writes.length,1,messages.join(' '));
+  const {sheet,ref,save}=await startWallet('skilled',JSON.parse(JSON.stringify(writes[0][1])));
+  assert.equal(sheet.magicAffinities['water-magic'].value,42);
+  assert.equal(sheet.magicAffinities['fire-magic'].value,67);
+  assert.equal(sheet.magicAffinities['earth-magic'].value,32);
+  const missing=sheet.startingMagic.selected.indexOf('Earth Magic');
+  assert.ok(missing>=0);
+  const swap=(from,to)=>{
+    for(const types of [sheet.startingMagic.selected,sheet.magicTypes,sheet.character.magic.types,
+      sheet.mancerAffinity.disadvantage,sheet.character.magic.mancerAffinity.disadvantage]){
+      types[types.indexOf(from+' Magic')]=to+' Magic';
+    }
+    for(const rolls of [sheet.magicAffinities,sheet.affinityRolls.magic,sheet.character.magicAffinities,
+      sheet.character.affinityRolls.magic,sheet.character.magic.affinities]){
+      const old=from.toLowerCase()+'-magic',key=to.toLowerCase()+'-magic';
+      rolls[key]={...rolls[old],key,elementId:to.toLowerCase(),title:to+' Magic'};
+      delete rolls[old];
+    }
+  };
+  swap('Earth','Spirit');
+  await assert.rejects(save(),e=>e.code==='permission-denied');
+  swap('Spirit','Earth');
+  assert.equal(await save(),true);
+  const receipt=doc(ref,'forgeGrants','magicAffinities');
+  await assert.rejects(getDoc(receipt),e=>e.code==='permission-denied');
+  assert.deepEqual((await db.doc(receipt.path).get()).data(),sheet.magicAffinities);
 });

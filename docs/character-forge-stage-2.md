@@ -1,10 +1,10 @@
 # Character Forge · Stage 2
 
-Class & Multiclass uses the ten-stage creation shell. Select a primary card, then use **Add Second Class** or **Change** to choose the slot for the next card. Select an occupied slot to inspect its five talent tiers without changing classes. Use arrow keys, Home and End on the tier tabs. A talent name opens the complete Compendium entry.
+Class & Multiclass uses the eleven-stage creation shell. Select a primary card, then use **Add Second Class** or **Change** to choose the slot for the next card. Select an occupied slot to inspect its five talent tiers without changing classes. Use arrow keys, Home and End on the tier tabs. A talent name opens the complete Compendium entry.
 
 **Choose Patron** opens a conditional panel inside Stage 2. Choose a pantheon, inspect a deity and confirm it for the named class. Unconfirmed choices remain in the account-specific device draft. Two religious classes can serve the same deity or different deities. The preview and Review show confirmed relationships only. Worship is separate from patronage.
 
-**Continue** goes to Identity & Appearance once the class requirements are met. The existing Magic controls are still available within Class. If element selection is outstanding, the Forge requests it before rolling affinities. An element grants no starting spell. Both classes use the same character level and the existing talent purchase checks.
+**Continue** goes to Identity & Appearance once the class requirements are met. Select [Magic Elements](character-forge-magic-elements.md) at Stage 6 after Characteristics. Each religious class links a selected element to its own confirmed patron. An element grants no starting spell. Both classes use the same character level and the existing talent purchase checks.
 
 ## Data and artwork
 

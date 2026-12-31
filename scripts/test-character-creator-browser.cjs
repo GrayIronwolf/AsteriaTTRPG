@@ -108,11 +108,11 @@ async function open(browser,width,height){
       const preview=p.locator('[data-forge-panel=preview]');
       const nav=p.locator('[data-forge-panel=nav]');
       const current=()=>p.evaluate(()=>window.AsteriaGameplay.state().drafts.characterCreator);
-      assert.equal(await p.locator('[data-phase3-step]').count(),10);
+      assert.equal(await p.locator('[data-phase3-step]').count(),11);
       assert.equal(await nav.evaluate(n=>n.open),!touch);
       assert.equal(await preview.evaluate(n=>n.open),!touch);
       assert.ok(await next.isDisabled());
-      assert.ok(await p.locator('[data-phase3-step="9"]').isDisabled());
+      assert.ok(await p.locator('[data-phase3-step="10"]').isDisabled());
       await inspect(p,'families');
       await capture(p,'families-'+label);
       const family='[data-forge-race-family="Undien Races"]';
@@ -300,6 +300,10 @@ async function open(browser,width,height){
         assert.match(await p.locator('[data-forge-live-preview] .forge-resource-hp').textContent(),/190 \/ 190/);
         await inspect(p,'stats');
         await act('[data-phase3-forge-next]');
+        await p.locator('[data-phase3-magic]').first().waitFor();
+        await inspect(p,'magic');
+        await p.locator('[data-phase3-magic]').first().press('Enter');
+        await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-skill]').first().waitFor();
         await inspect(p,'skills');
         for(let i=0;i<6;i++){
@@ -308,10 +312,6 @@ async function open(browser,width,height){
           await card.press('Space');
           await p.locator('.skill-summary li[data-filled=true]').nth(i).waitFor();
         }
-        await act('[data-phase3-forge-next]');
-        await p.locator('[data-phase3-magic]').first().waitFor();
-        await inspect(p,'magic');
-        await p.locator('[data-phase3-magic]').first().press('Enter');
         await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-affinity-value]').fill('53');
         await act('[data-phase3-affinity-lock]');
@@ -347,7 +347,7 @@ async function open(browser,width,height){
         await act('[data-phase3-step="1"]');
         await p.locator('.forge-rule-note').waitFor();
         assert.equal(await p.locator('[data-phase3-class],[data-phase3-class-mode],[data-forge-change]').count(),0);
-        await act('[data-phase3-step="9"]');
+        await act('[data-phase3-step="10"]');
         await p.locator('[data-phase3-detail=name]').fill('Mira Vale');
         assert.equal(await save.textContent(),'Save Character');
         await save.click();

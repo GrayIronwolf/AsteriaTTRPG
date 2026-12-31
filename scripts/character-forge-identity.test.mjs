@@ -64,7 +64,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   click({phase3Class:'fighter'});api.goForgeTab(1);
   const d=api.draft();
   Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],magicTypes:['Fire Magic'],
-    affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
+    affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{value:42,locked:true}}}});
   d.details.name='   ';
   assert.ok(api.forgeRequirement('Appearance',d));
   api.navigateForge('Review');

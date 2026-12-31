@@ -1,4 +1,4 @@
-# Character Forge · Starting skills
+# Character Forge · Starting skills (Stage 7)
 
 New characters choose six distinct public skills. The Forge uses the shared mastery cards, rank definitions, emblems and information window. A gold edge marks a choice independently of the earned rank. Click or tap once to toggle, use Space to toggle from the keyboard, or open Details with Enter, a double click or the Details button. The rank tabs support arrow keys, Home and End. The information window has no gameplay actions in the Forge.
 
@@ -14,7 +14,7 @@ For a published grant, use the race's `metadata.automaticRacialSkills` list with
 
 The creation transaction writes the sheet and immutable receipts at `forgeGrants/starting` and `forgeGrants/skills` under the owner's character. The second receipt holds the `startingSkills.selected` and `startingSkills.racial` ID lists. The rules validate the same post-transaction sheet, including exact ID and name pairs, the race's compiled grants, Novice ranks, empty training and techniques, and the absence of player-supplied affinity rolls. Each receipt has its own Firestore evaluation budget. Any failure rejects the batch. Existing characters need no new receipt. Their earned skills remain read-only in the Forge.
 
-The affinity step receives each skill's ID, acquisition source and any matching historical roll. Removed skills keep their locked rolls in the local draft so reselecting them cannot provide another attempt. Stage 6 never rolls a D100. The existing trusted gameplay path remains responsible for recording skill affinity and training. No Stage 7 redesign is included.
+The affinity step receives each skill's ID, acquisition source and any matching historical roll. Removed skills keep their locked rolls in the local draft so reselecting them cannot provide another attempt. Stage 7 never rolls a D100. The existing trusted gameplay path remains responsible for recording skill affinity and training. Skill & Magic Affinity follows at Stage 8.
 
 ## Verification and release
 

@@ -22,7 +22,7 @@ function ready(grants) {
   const d=api.draft();
   d.details.name='Tara';
   Object.assign(d,{socialClass:'common',originSlug:'guard',magicTypes:['Fire Magic'],
-    affinityRolls:{magic:{'fire-magic':{value:48,locked:true}},skills:{}}});
+    affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{value:48,locked:true}},skills:{}}});
   fillCharacteristics(d);
   api.navigateForge('Skills');
   assert.equal(api.stage(),'Skills');

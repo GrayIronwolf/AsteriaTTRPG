@@ -11,7 +11,7 @@ const sizes=[[390,844],[360,800],[390,844,true],[1920,1080,true],[1920,1080],[14
 const errors=[],reports=[];
 fs.mkdirSync(dest,{recursive:true});
 
-// Build the first five stages with the same draft and roll code as the Forge.
+// Build the first six stages with the same draft and roll code as the Forge.
 async function fixture(){
   const {runtime,fillCharacteristics}=await import('./character-forge-runtime.mjs');
   const {api,click,storage}=runtime();
@@ -89,7 +89,7 @@ async function run(p,width,height,seed,grants=false){
     assert.equal(await picker.locator('.forge-skill-grid [aria-label^="Select Swimming,"]').count(),0);
   }else await picker.getByText(/does not specify automatic skills/).waitFor();
   assert.equal(await picker.locator('.skill-summary li').count(),6);
-  assert.ok(await loc('[data-phase3-step="6"]').isDisabled());
+  assert.ok(await loc('[data-phase3-step="7"]').isDisabled());
   await search.fill('Archery');
   await first.waitFor();
   if(touch)await picker.locator('.forge-skill-grid [data-skill-info]').first().tap();
@@ -208,6 +208,7 @@ async function run(p,width,height,seed,grants=false){
   assert.deepEqual((await current()).skills,picks);
 
   await act('[data-phase3-forge-prev]');
+  await loc('.forge-elements').waitFor();
   assert.deepEqual((await current()).characteristicRolls,history);
   await next.click();
   await first.waitFor();

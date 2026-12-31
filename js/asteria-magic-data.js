@@ -1,6 +1,20 @@
 (function(){
   'use strict';
 
+  const CLASS_MAGIC_CATEGORY_SLOTS = {
+    'rogue-classes':1,
+    'religious-classes':2,
+    'ranger-classes':1,
+    'martial-classes':1,
+    'magical-classes':4,
+    'dark-classes':2
+  };
+  const CLASS_MAGIC_REQUIRED = {
+    druid:['Earth Magic'],
+    bloodhunter:['Blood Magic'],
+    primal:['Chaos Magic'],
+    reaper:['Death Magic']
+  };
   const spellSamples = {
     air:[['Gale Thread','3 MP','Air Magic'],['Feather Step','2 MP','Air Magic']],
     earth:[['Stoneguard','4 MP','Earth Magic'],['Root Grip','5 MP','Earth Magic']],
@@ -24,10 +38,10 @@
   };
 
   const basic = [
-    ['Air Magic','air','#9fdcff','Pale Blue','Soft sky hue; faint wisps of light trail movement.','Areomancer'],
-    ['Earth Magic','earth','#2f8b4a','Green','Deep moss green with earthy undertones.','Geomancer'],
     ['Fire Magic','fire','#d12e23','Red','Bright ember red, occasionally flickers gold at edges.','Pyromancer'],
     ['Water Magic','water','#1e7fff','Blue','Oceanic blue, fluid and reflective with ripple-like shimmer.','Aquamancer'],
+    ['Earth Magic','earth','#2f8b4a','Green','Deep moss green with earthy undertones.','Geomancer'],
+    ['Air Magic','air','#9fdcff','Pale Blue','Soft sky hue; faint wisps of light trail movement.','Areomancer'],
     ['Life Magic','life','#ffd84d','Yellow','Vibrant sun-glow, pulses rhythmically like a heartbeat.','Biomancer'],
     ['Death Magic','death','#5b2c89','Purple','Dark purple with smoky black undertones.','Necromancer'],
     ['Light Magic','light','#fff7de','White','Radiant, glows softly even in daylight.','Auramancer'],
@@ -62,7 +76,7 @@
       colourName,
       mancer,
       cls:`magic-${slug}`,
-      image:symbolSlugs.has(slug) ? `assets/magic-elements/${slug}-spells.png` : '',
+      image:symbolSlugs.has(slug) ? `assets/magic-elements/${slug}-spells.png` : 'assets/magic-elements/abyssal-spells.svg',
       desc:colourName,
       description,
       spells:spellSamples[slug] || []
@@ -74,15 +88,65 @@
     { label:'Higher Elements', elements:higher.map(item => entry(item, 'Higher Elements')) }
   ];
   const all = groups.flatMap(group => group.elements);
+  all.filter(e=>e.image.endsWith('.png')).sort((a,b)=>a.slug.localeCompare(b.slug))
+    .forEach((entry,tile)=>{entry.tile=tile;});
   const bySlug = Object.fromEntries(all.map(item => [item.slug, item]));
 
   function slugFor(value){
     const text = String(value || '').trim().toLowerCase();
     if(!text) return '';
-    if(bySlug[text]) return text;
+    if(Object.hasOwn(bySlug,text)) return text;
     const clean = text.replace(/\s+magic$/i, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    return bySlug[clean] ? clean : '';
+    return Object.hasOwn(bySlug, clean) ? clean : '';
   }
 
-  window.ASTERIA_MAGIC_LIBRARY = { groups, basic:groups[0].elements, higher:groups[1].elements, all, bySlug, slugFor };
+  // The browser and the Compendium rules compiler read the same definitions.
+  function names(values){
+    return [...new Set([values].flat().flatMap(v=>String(v || '').split(/[,;\n]/))
+      .map(value=>bySlug[slugFor(value.replace(/\s+\d+%.*$/, ''))]?.name).filter(Boolean))];
+  }
+
+  function raceProfile(entry){
+    const meta=entry?.metadata || {};
+    const profile=meta.affinityProfile || meta.affinity_profile || {};
+    const innate=names(meta.racialMagicTypes || meta.racial_magic_types || meta.innateMagicTypes || meta.innate_magic_types);
+    const fixed={};
+    function setFixed(element,percent){
+      const name=bySlug[slugFor(element)]?.name;
+      if(name && percent!=null && Number.isInteger(Number(percent)) && percent>=0 && percent<=100)fixed[name]=Number(percent);
+    }
+    setFixed(profile.primary,profile.primaryPercent);
+    setFixed(profile.opposite,profile.oppositePercent);
+    const hints=[meta.magicAffinity || meta.magic_affinity || []].flat();
+    for(const hint of hints){
+      const match=String(hint).match(/^(.+?)\s+(\d+)\s*%$/);
+      if(match)setFixed(match[1],match[2]);
+    }
+    // A descriptive affinity alone (e.g. Polaris Ursa) is not an access grant.
+    const race=String(entry?.slug || entry?.title || '').toLowerCase();
+    if(/\bundien\b/.test(race)){
+      innate.push('Water Magic');
+      if(/\bGain\s+100%\s+Water Magic Affinity\b/i.test((entry.body || '').replace(/\*/g,''))) setFixed('Water',100);
+    }
+    if(/\bpixie\b/.test(race)){
+      const primary=profile.primary || Object.keys(fixed).find(k=>fixed[k]===100) || race.split(/[- ]/)[0];
+      innate.push(...names(primary));
+    }
+    return {innate:[...new Set(innate)],fixed,hints};
+  }
+
+  function patronProfile(entry){
+    const m=entry?.metadata || {};
+    const essence=String(m.divineDomain || m.deityTitle || '').match(/^Essence of (.+)$/i)?.[1];
+    const required=m.requiredMagicTypes || m.requiredMagicType || m.allowedMagicTypes || m.allowedElements;
+    const allowed=names(required);
+    return {associated:names([essence,m.associatedMagic,m.magicalElements,m.elements,m.magicType,allowed].flat()),
+      restricted:required!=null,allowed};
+  }
+
+  const library = { groups, basic:groups[0].elements, higher:groups[1].elements, all, bySlug, slugFor,
+    CLASS_MAGIC_CATEGORY_SLOTS, CLASS_MAGIC_REQUIRED, raceProfile, patronProfile,
+    secondarySlots:category=>category==='magical-classes' ? 2 : 1 };
+  if(typeof window!=='undefined')window.ASTERIA_MAGIC_LIBRARY=library;
+  else if(typeof module!=='undefined')module.exports=library;
 })();

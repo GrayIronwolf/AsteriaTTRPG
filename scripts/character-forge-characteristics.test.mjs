@@ -18,7 +18,7 @@ function stage(){
   const d=api.draft();
   d.details.name='Mira';
   Object.assign(d,{socialClass:'common',originSlug:'guard',skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],
-    magicTypes:['Fire Magic'],affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
+    magicTypes:['Fire Magic'],affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{value:42,locked:true}}}});
   api.goForgeTab(1);
   api.goForgeTab(1);
   assert.equal(api.stage(),'Characteristics');
@@ -106,7 +106,11 @@ test('cards, validation, draft round trip, milestones, resources and the actual 
   api.startNewCharacterForge();
   assert.deepEqual(plain(api.draft().characteristicRolls),snapshot.characteristicRolls);
   api.goForgeTab(1);
+  assert.equal(api.stage(),'Magic');
+  api.goForgeTab(1);
   assert.equal(api.stage(),'Skills');
+  api.goForgeTab(-1);
+  assert.equal(api.stage(),'Magic');
   api.goForgeTab(-1);
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,1);
