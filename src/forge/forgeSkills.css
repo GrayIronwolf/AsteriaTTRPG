@@ -57,7 +57,7 @@
 .racial-card-list {flex:1 0 53%;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 .racial-card-list .forge-skill-choice {width:min(150px,100%);flex:0 1 150px}
 .skill-filters {display:grid;grid-template-columns:1fr 1.1fr auto auto;align-items:end;gap:10px}
-.skill-filters label {display:grid;min-width:0;gap:4px;color:#f7dfb8}
+#phase3GameplayShell .skill-filters label {display:grid;min-width:0;gap:4px;margin:0;color:#f7dfb8}
 #phase3GameplayShell .skill-filters :is(select,input) {
   min-width:0;margin-bottom:0!important;background:#0a1422;color:#fff7e5;border:1px solid #938577;border-radius:5px;
   padding:6px 9px;font-family:inherit;box-shadow:inset 0 2px 7px #000
@@ -88,7 +88,7 @@
 [data-picked]>.forge-skill-rim::before {background:linear-gradient(130deg,#d69624,#fff0ad,#c17d10,#ffcd5b)}
 .forge-skill-rim:has(:focus-visible)::before {background:#cfadff}
 .forge-skill-check {
-  position:absolute;right:-2px;top:-5px;width:27px;height:27px;display:grid;place-items:center;
+  position:absolute;right:0;top:-4px;width:27px;height:27px;display:grid;place-items:center;
   border-radius:100%;background:#080e19;border:2px solid #ffdc85;color:#ffda81;
   font:bold 18px/1 Georgia;pointer-events:none
 }
@@ -106,14 +106,14 @@
 #phase3GameplayShell .forge-skill-picker .skill-summary button.skill-remove {
   flex:1;gap:4px;padding:2px 0;font-size:.89rem;background:none;border:none;box-shadow:none
 }
-.skill-summary .skill-remove>span:last-child {font-size:1.3rem}
+.skill-summary .skill-remove>span:last-child {font-size:1.3rem;flex:none;width:1em}
 .skill-summary .asteria-skill-emblem {width:23px;height:23px;border-width:1px;--mastery-metal:#92999e}
 .skill-rules {margin:0;text-align:center;font-style:italic}
 .forge-skill-picker :is(button,input,select):focus-visible,
 .react-modal-backdrop:has([data-forge-preview]) :is(button,summary):focus-visible {
   outline:2px solid #d6adff!important;outline-offset:2px!important
 }
-@container (max-width:1020px) {
+@container (max-width:970px) {
   .skill-summary ol {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container (max-width:630px) {

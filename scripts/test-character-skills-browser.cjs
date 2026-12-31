@@ -7,7 +7,7 @@ const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?
 require('./local-static-server.js');
 const site='http://127.0.0.1:'+(process.argv[2]||8674);
 const dest=process.env.FORGE_SCREENSHOT_DIR || '/tmp/asteria-skills';
-const sizes=[[1440,1000],[1920,1080],[1366,768],[1024,768],[768,1024],[844,390],[390,844],[360,800]];
+const sizes=[[390,844],[360,800],[390,844,true],[1920,1080,true],[1920,1080],[1440,1000],[1366,768],[1024,768],[768,1024],[844,390]];
 const errors=[],reports=[];
 fs.mkdirSync(dest,{recursive:true});
 
@@ -55,6 +55,7 @@ async function run(p,width,height,seed,grants=false){
 
   await p.addInitScript(({key,value})=>{if(!localStorage.getItem(key))localStorage.setItem(key,value);},seed);
   if(grants)await p.route('**/data/compendium-parts/race-*.json*',async route=>{
+    assert.equal(new URL(route.request().url()).origin,site);
     const response=await route.fetch();
     const body=await response.json();
     const race=body.entries.find(entry=>entry.slug==='flowborn-undien');
@@ -116,6 +117,12 @@ async function run(p,width,height,seed,grants=false){
     await first.press('Space');
   }
   await counted(1);
+  if(!touch){
+    await first.click();
+    await counted(0);
+    await first.click();
+    await counted(1);
+  }
   assert.equal(await first.getAttribute('aria-pressed'),'true');
   assert.equal(await first.locator('.asteria-mastery-modifier').innerText(),'-2');
   assert.equal(await first.evaluate(el=>el.style.getPropertyValue('--skill-rank-color')),'#92999E');
@@ -141,6 +148,10 @@ async function run(p,width,height,seed,grants=false){
   });
   await search.evaluate(node=>node.blur());
   await snap(p,'Skills-'+label);
+  if(width<=390 || height<=480){
+    await picker.locator('.forge-skill-grid').evaluate(grid=>grid.scrollIntoView({block:'center',behavior:'instant'}));
+    await snap(p,'Grid-'+label);
+  }
   const geometrySkills=await picker.evaluate(root=>{
     const rect=node=>{const {top,bottom,left,right,width,height}=node.getBoundingClientRect();return {top,bottom,left,right,width,height};};
     const get=sel=>[...root.querySelectorAll(sel)].filter(n=>n.getBoundingClientRect().width);
@@ -148,9 +159,10 @@ async function run(p,width,height,seed,grants=false){
       .filter(node=>node.scrollWidth>node.clientWidth+1 || node.scrollHeight>node.clientHeight+1).map(n=>n.innerText);
     return {cards:get('.asteria-mastery-card').map(rect),controls:get('button,input,select,.asteria-mastery-card').map(rect),
       parts:get('.asteria-mastery-card').map(node=>['.asteria-mastery-name','.asteria-skill-emblem','.asteria-mastery-footer'].map(s=>rect(node.querySelector(s)))),
+      widths:[document.documentElement.scrollWidth,innerWidth,root.scrollWidth,root.clientWidth],
       overflow:document.documentElement.scrollWidth>innerWidth || root.scrollWidth>root.clientWidth+1,clipped};
   });
-  assert.equal(geometrySkills.overflow,false,label);
+  assert.equal(geometrySkills.overflow,false,label+' overflow '+geometrySkills.widths);
   assert.deepEqual(geometrySkills.clipped,[],label+' clipped items');
   for(const c of geometrySkills.cards)assert.ok(Math.abs(c.width/c.height-.7)<.01,label+' card proportion '+JSON.stringify(c));
   for(const [,plate] of geometrySkills.parts)assert.ok(Math.abs(plate.width-plate.height)<1,label+' distorted rune plate '+JSON.stringify(plate));
@@ -210,7 +222,7 @@ async function run(p,width,height,seed,grants=false){
   const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
   try{
     const seed=await fixture();
-    for(const [width,height,grants] of [...sizes,[1920,1080,true],[390,844,true]]){
+    for(const [width,height,grants] of sizes){
       const page=await browser.newPage({viewport:{width,height},isMobile:width<=1100,hasTouch:width<=1100,reducedMotion:width===1440?'no-preference':'reduce'});
       try{await run(page,width,height,seed,grants);}
       catch(e){console.error(await page.locator('.forge-note').allTextContents());await page.screenshot({path:path.join(dest,'failure.png')});throw e;}
