@@ -563,6 +563,11 @@ service cloud.firestore {
       let rolls = seal.rolls;
       return seal.race == s.character.race.slug && seal.classes == s.classSlugs &&
         seal.startingSkills == s.startingSkills && seal.startingMagic == s.startingMagic &&
+        seal.languages == s.languages && seal.startingLanguages == s.startingLanguages &&
+        seal.worship == ordinaryWorship(s) && seal.worship == ordinaryWorship(s.character) &&
+        seal.worship == s.character.origin.get('data', {}).get('worship', null) &&
+        !s.character.keys().hasAny(languageFields()) &&
+        !s.keys().hasAny(['knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining']) &&
         s.affinityRolls == rolls && s.character.affinityRolls == rolls &&
         s.skillAffinities == rolls.skills && s.character.skillAffinities == rolls.skills &&
         s.get('skillAffinityResults', {}) == {} && s.magicAffinities == rolls.magic;
@@ -576,6 +581,29 @@ service cloud.firestore {
           !exists(skills) && getAfter(skills).data == sheet.startingSkills &&
           !exists(magic) && getAfter(magic).data == sheet.startingMagic) :
         !sheet.keys().hasAny(['startingWealth']));
+    }
+    function ordinaryWorship(sheet) {
+      let story = sheet.get('backstory', {});
+      return story is map ? story.get('worship',null) : null;
+    }
+    function validWorshipEdit(next,prior) {
+      let faith = ordinaryWorship(next);
+      return faith == ordinaryWorship(prior) || faith == null ||
+        (faith is map && faith.keys().hasOnly(['relationship','pantheon','deityId','deityName']) &&
+          (faith.relationship == 'none' ?
+            (faith.deityId == '' && faith.pantheon == '' && faith.deityName == '') :
+            (faith.relationship in ['worshipper','devotee'] && faith.deityId is string &&
+              faith.deityId.size() > 0 && faith.pantheon is string && faith.pantheon.size() > 0)));
+    }
+    function languageFields() {
+      return ['languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining'];
+    }
+    // Gameplay and GM grants are server writes. This includes older characters
+    // with a list or map of languages and no Forge version.
+    function sameLanguages(next,prior) {
+      let keys = languageFields();
+      return !next.diff(prior).affectedKeys().hasAny(keys) &&
+        !next.get('character',{}).diff(prior.get('character',{})).affectedKeys().hasAny(keys);
     }
     // The Forge cannot be used to append skills to an established sheet.
     // Gameplay grants and training use trusted server transactions.
@@ -597,7 +625,7 @@ service cloud.firestore {
 
     function validCharacterCreation(sheet) {
       // Older standalone records and character imports may have no Forge schema.
-      let keys = ['startingMagic','startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
+      let keys = ['languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining','startingMagic','startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
       return (!sheet.keys().hasAny(keys) && !sheet.get('character', {}).keys().hasAny(keys)) ||
         validNewForge(sheet);
     }
@@ -706,6 +734,9 @@ service cloud.firestore {
           (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
           sameStartingWealth(request.resource.data, resource.data) &&
           sameForgeSkills(request.resource.data, resource.data) &&
+          sameLanguages(request.resource.data, resource.data) &&
+          validWorshipEdit(request.resource.data, resource.data) &&
+          validWorshipEdit(request.resource.data.get('character',{}), resource.data.get('character',{})) &&
           sameClasses(request.resource.data, resource.data) && samePatrons(request.resource.data, resource.data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(resource.data) &&
           request.resource.data.ownerUid == uid && matchingLinkedOwner(request.resource.data, characterId, uid);
@@ -1006,6 +1037,7 @@ service cloud.firestore {
           (isCampaignGM(campaignId) && !request.resource.data.keys().hasAny(['startingWealth'])) || (
           sameStartingWealth(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           sameForgeSkills(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
+          sameLanguages(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           sameClasses(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           samePatrons(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
@@ -1020,7 +1052,9 @@ service cloud.firestore {
           request.resource.data.get('status','linked') == 'linked' &&
           sameStartingWealth(request.resource.data, resource.data) &&
           sameForgeSkills(request.resource.data, resource.data) &&
-          ((isCampaignGM(campaignId) && sameCharacterIdentity() && sameClasses(request.resource.data, resource.data)) || safeCharacterEdit(campaignId));
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['startingLanguages']) &&
+          ((isCampaignGM(campaignId) && sameCharacterIdentity() && sameClasses(request.resource.data, resource.data)) ||
+            (safeCharacterEdit(campaignId) && validWorshipEdit(request.resource.data, resource.data)));
         allow delete: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && isCampaignGM(campaignId);
       }
 

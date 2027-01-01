@@ -230,7 +230,8 @@ async function confirmSheet(s){
     const faces=(previous?.dice || [previous?.value??64]).slice(0,item.mode?2:1).map(Number);
     await submit({op:'confirm',kind:item.kind,key:item.key,method:'manual',faces});
   }
-  const {rolls}=await submit({op:'finish'});
+  const {rolls,languages,startingLanguages}=await submit({op:'finish',additionalLanguage:s.startingLanguages?.additional,worship:s.backstory?.worship});
+  Object.assign(s,{languages,startingLanguages});
   s.character.affinityRolls=s.affinityRolls=rolls;
   s.character.magic.affinities=s.character.magicAffinities=s.magicAffinities=rolls.magic;
   s.character.skillAffinities=s.skillAffinities=rolls.skills;
@@ -743,4 +744,40 @@ test('Air Pixie fixed Air and opposing Earth resolve to 100 and 0 without rollin
     assert.deepEqual(r.dice,[]);
     assert.equal(r.rollId,undefined);
   }
+});
+
+test('Stage 9 verifies canonical grants at creation and forbids extra or duplicate languages on player writes',async()=>{
+  const h=await startWallet('common');
+  const build=selections(h.sheet);
+  const finish=extra=>invoke('alice','forgeAffinity',randomUUID(),'personal',h.id,{op:'finish',build,...extra});
+  for(const additionalLanguage of ['common','missing',['ursan','sprite']])
+    await assert.rejects(finish({additionalLanguage}),/language/);
+  await assert.rejects(finish({worship:{relationship:'divinePatron'}}),/deity/);
+  await assert.rejects(finish({worship:{relationship:'devotee',deityId:'absent',pantheon:'absent'}}),/deity/);
+  h.sheet.startingLanguages.additional='sprite';
+  await confirmSheet(h.sheet);
+  assert.deepEqual(h.sheet.languages,['common','aquatic','sprite']);
+  const api=forgeSaveApi(h.client);
+  const attacks=[{languages:['common','aquatic','sprite','ursan']},{languages:['common','common']},
+    {startingLanguages:{racial:['ursan'],additional:'sprite'}},{gmGrantedLanguages:['ursan']},
+    {knownLanguages:['ursan']},{character:{...h.sheet.character,languages:['ursan']}}];
+  for(const patch of attacks){
+    await assert.rejects(api.saveCharacter(h.id,{...h.sheet,...patch},{throwOnError:true,initialForge:true}),e=>e.code==='permission-denied');
+  }
+  assert.equal(await h.save(),true);
+  for(const patch of attacks)await assert.rejects(setDoc(h.ref,patch,{merge:true}),e=>e.code==='permission-denied');
+  const faith={relationship:'worshipper',deityId:'religion:content-theology-ignaros-index',deityName:'Ignaros',pantheon:'Pantheon of Elements'};
+  await setDoc(h.ref,{backstory:{worship:faith}},{merge:true});
+  await assert.rejects(setDoc(h.ref,{backstory:{worship:{relationship:'divinePatron'}}},{merge:true}),e=>e.code==='permission-denied');
+  const {shared}=await linkWallet(h);
+  await assert.rejects(setDoc(doc(h.client,shared.path),{gmGrantedLanguages:['ursan']},{merge:true}),e=>e.code==='permission-denied');
+  await setDoc(doc(user('gm'),shared.path),{gmGrantedLanguages:['ursan']},{merge:true});
+  assert.deepEqual((await shared.get()).data().gmGrantedLanguages,['ursan']);
+  const ref=db.doc('users/alice/characters/a');
+  await ref.set({ownerUid:'alice',languages:['ursan','aquatic','common','sprite'],languageTraining:{dragmirian:4}});
+  const legacy=doc(h.client,'users/alice/characters/a');
+  await assert.rejects(setDoc(legacy,{languages:['ursan']},{merge:true}),e=>e.code==='permission-denied');
+  await setDoc(legacy,{backstory:{ideals:'Protect the coast'}},{merge:true});
+  assert.equal((await getDoc(legacy)).data().languages.length,4);
+  assert.equal((await getDoc(legacy)).data().languageTraining.dragmirian,4);
 });

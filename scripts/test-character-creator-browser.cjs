@@ -330,7 +330,10 @@ async function open(browser,width,height){
         }
         assert.ok(await next.isEnabled());
         await act('[data-phase3-forge-next]');
-        await p.locator('[data-forge-scroll=stage] .forge-facts').waitFor();
+        await p.locator('[data-forge-scroll=stage] .forge-language-stage').waitFor();
+        assert.equal(await p.locator('[data-forge-belief]').count(),6);
+        assert.equal(await p.locator('[data-forge-language=""]').getAttribute('aria-pressed'),'true');
+        assert.ok(await next.isEnabled());
         await inspect(p,'languages');
         await act('[data-phase3-forge-next]');
         await act('[data-phase3-pack=explorer-pack]');
@@ -350,6 +353,8 @@ async function open(browser,width,height){
         const first=await stored();
         assert.deepEqual(first.talents,{});assert.deepEqual(first.spells,[]);assert.equal(first.level,0);assert.equal(first.backstory.backstory,'North coast');
         assert.deepEqual(first.coins,{silver:30});
+        assert.deepEqual(first.languages,first.startingLanguages.racial);
+        assert.equal(first.startingLanguages.additional,'');
         assert.equal(first.originTitle,'Scholar');
         await p.evaluate(id=>{window.chars[id].level=17;window.chars[id].coins={silver:33};},forgedId);
         await act(`[data-forge-character-id="${forgedId}"] summary`);

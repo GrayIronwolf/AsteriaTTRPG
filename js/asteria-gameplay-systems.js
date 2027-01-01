@@ -1231,7 +1231,7 @@
     unmountForgeSkills=null;
     const forgeDomains={Race:[],Class:['talent','religion'],Patron:['religion'],Appearance:[],Languages:['religion'],Origin:['origin','location'],Characteristics:[],Magic:['spell','religion'],Skills:['skill'],'Affinity Rolls':['spell','skill'],Equipment:['item'],Review:['talent','religion','origin','spell','skill','item']};
     const systemDomains={characterSheet:['race','class','talent','skill','spell','item'],appearanceBuilder:['race'],talentTree:['class','talent'],encounterBuilder:['creature'],lootGenerator:['item'],craftingSystem:['item','profession'],professionSystem:['profession','item']};
-    const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(dHasSkills() ? ['skill'] : []),...(forgeDomains[activeTab] || []),...(Object.keys(state.drafts?.characterCreator?.classPatrons || {}).length ? ['religion'] : [])]) : (systemDomains[activeSystem] || []);
+    const dependencies=activeSystem==='characterCreator' ? (forgeMode==='hub'?[]:['race','class',...(dHasSkills() ? ['skill'] : []),...(forgeDomains[activeTab] || []),...(state.drafts?.characterCreator?.origin?.worship?.deityId || Object.keys(state.drafts?.characterCreator?.classPatrons || {}).length ? ['religion'] : [])]) : (systemDomains[activeSystem] || []);
     // A delayed content callback must not reactivate a workspace after
     // the user has returned to Home.
     const refreshIfStillVisible = () => {
@@ -1330,6 +1330,7 @@
     if(tab === 'Magic') return !magicSelectionIssues(d).length;
     if(tab === 'Skills') return !forgeSkills(d).issue;
     if(tab === 'Affinity Rolls') return !!establishedSheet(d) || (!forgeSkills(d).issue && !religiousPatronIssues(d).length && !magicSelectionIssues(d).length && affinityRollsComplete(d));
+    if(tab === 'Languages') return !languageView(d).issue && !religiousPatronIssues(d).length;
     if(tab === 'Appearance') return !identityIssue(d);
     if(tab === 'Origin') return !originIssue(d);
     if(tab === 'Characteristics') return !characteristicIssue(d);
@@ -1340,6 +1341,7 @@
   function forgeRequirement(tab,d){
     if(tab === 'Race' && !forgeRaceFamilyReady(d)) return 'Choose a family and an individual race.';
     if(tab === 'Appearance') return identityIssue(d);
+    if(tab === 'Languages') return languageView(d).issue || religiousPatronIssues(d)[0] || '';
     if(tab === 'Origin') return originIssue(d);
     if(tab === 'Characteristics') return characteristicIssue(d);
     if(tab === 'Class') return classSelectionIssue(d);
@@ -1362,7 +1364,8 @@
       (index>1 && Boolean(classSelectionIssue(d) || religiousPatronIssues(d).length)) ||
       (index>2 && !!identityIssue(d)) || (index>3 && !!originIssue(d)) ||
       (index>4 && !!characteristicIssue(d)) || (index>5 && !!magicSelectionIssues(d).length) ||
-      (index>6 && !!forgeSkills(d).issue) || (index>7 && !forgeTabComplete('Affinity Rolls',d));
+      (index>6 && !!forgeSkills(d).issue) || (index>7 && !forgeTabComplete('Affinity Rolls',d)) ||
+      (index>8 && !forgeTabComplete('Languages',d));
   }
 
   function navigateForge(tab){
@@ -1889,9 +1892,14 @@
       .map(([coin,amount]) => `${amount} ${titleCase(coin)}`).join(', ') || 'Unavailable';
   }
 
-  function forgeLanguages(d,race,existing){
-    return forgeNames([...array(race?.metadata?.languages),...array(d.languages),
-      ...array(existing?.languages || existing?.character?.languages)]);
+  function languageContext(d){
+    return {race:entryBySlug('race',d.raceSlug),races:forgeDatabaseEntries('race'),saved:establishedSheet(d),
+      groups:patronGroups(),classes:classRows(d),patrons:classPatronRecordsForDraft(d),
+      esc,illustration:forgeIllustration,emblem:forgeEmblem,domains:deityDomains,title:patronTitleLine,info:forgeCompendiumButton};
+  }
+  function languageView(d){
+    return window.AsteriaForgeOrigin?.languages?.view(d,languageContext(d)) ||
+      {issue:'Loading languages…',rows:[]};
   }
 
   function forgeResource(stat,existing,key){
@@ -1927,7 +1935,7 @@
       ['Birthplace',d.origin.birthplace || 'Unspecified'],
       ['Starting wealth',wealth ? wealth.value+(wealth.locked?' · Locked':d.editCharacterId?' · Issued':' · At forging') : forgeWealth(existing?.startingWealth)],
       ...(wealth?[['Approval',wealth.status]]:[]),
-      ['Languages',forgeLanguages(d,race,existing).join(', ') || (race ? 'Unavailable' : '—')],
+      ...(race || existing ? languageView(d).rows : [['Languages','—']]),
       [existing ? 'Learned skills' : 'Starting skills ('+forgeSkills(d).selected.length+'/6)',skillNames(d)],
       ...(activeTab==='Skills' && race ? [['Automatic racial skills',racialSkillSummary(d)]] : [])
     ];
@@ -2202,17 +2210,8 @@
   }
 
   function renderForgeLanguages(d){
-    const race = entryBySlug('race',d.raceSlug);
-    const existing = window.chars?.[d.editCharacterId];
-    const patrons = classPatronRecordsForDraft(d);
-    return renderForgeFacts('Recorded information',[
-      ['Racial languages',forgeNames(race?.metadata?.languages).join(', ')],
-      ['Recorded languages',forgeLanguages(d,race,existing).join(', ')],
-      ['Patrons',patrons.map(record => record.patronName).join(', ') || 'None selected'],
-      ['Beliefs',existing?.beliefs || existing?.religion || 'Not recorded']
-    ]) + (religiousClassSelections(d).length ? '<button type="button" class="forge-secondary" data-forge-tab="Patron">Review patron</button>' : '');
+    return window.AsteriaForgeOrigin?.languages?.render(d,languageContext(d)) || 'Loading languages…';
   }
-
 
   function renderForgeHeading(title,description){
     return `<header class="forge-stage-heading"><h2 class="forge-stage-title forge-divider" tabindex="-1">${esc(title)}</h2><p>${esc(description)}</p></header>`;
@@ -2240,7 +2239,7 @@
         'Roll once digitally or enter your physical dice total with the pencil. Racial modifiers apply automatically.',
       Skills:establishedSheet(d) ? 'Learned skills are read-only here. Use your character dashboard for training.' : 'Choose six starting skills. Racial skills are granted automatically.',
       'Affinity Rolls':'Roll for each skill and element. Skill caps limit training. New skills start at Novice.',
-      Languages:'Review the languages and beliefs recorded for this character.',
+      Languages:'Define your character’s known languages, religious affiliation and personal beliefs.',
       Equipment:d.editCharacterId ? 'Review the items on your character sheet.' : 'Review the available starting packs.',
       Review:'Check your choices before saving the character.'
     };
@@ -2271,7 +2270,7 @@
       <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">
         <div class="forge-panel-scroll" data-forge-scroll="stage">
           <div id="forgeDraftStatus" role="status">${esc(notice)}${notice && !d.editCharacterId ? '<button type="button" data-forge-start-over>Start over</button>' : ''}</div>
-          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
+          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls','Languages'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
           ${stage === 'Class' ? `<div class="forge-substeps" role="group" aria-label="Class requirements">${tabs.filter(key => forgeStage(key) === 'Class').map(key =>
             `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && !forgeTabComplete('Class',d) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
           ${renderForgeTab(activeTab)}
@@ -2291,7 +2290,7 @@
           hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab==='Characteristics' ? (establishedSheet(d) ? 'Saved values preserved.' : 'All nine characteristics recorded.') : activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
         ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
-          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : activeTab==='Affinity Rolls' ? 'Continue to Languages &amp; Beliefs' : 'Continue'} &nbsp; ›</button>`}
+          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : activeTab==='Affinity Rolls' ? 'Continue to Languages &amp; Beliefs' : activeTab==='Languages' ? 'Continue to Equipment &amp; Currency' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
     </section>`;
@@ -3042,6 +3041,12 @@
       if(!result?.ok)throw Error(result?.error || 'Could not verify the affinity. Retry to recover your result.');
       if(action.op==='finish'){
         if(JSON.stringify(build)!==JSON.stringify(affinityBuild(d)))throw Error('Selections changed. Review your affinities.');
+        const expected=languageView(d).grants;
+        if(!expected || JSON.stringify(result.languages)!==JSON.stringify(expected.languages) ||
+          result.startingLanguages?.additional!==expected.startingLanguages.additional ||
+          JSON.stringify(result.startingLanguages?.racial)!==JSON.stringify(expected.startingLanguages.racial) ||
+          JSON.stringify(action.worship)!==JSON.stringify(d.origin.worship))
+          throw Error('The language or worship selection changed. Review Languages & Beliefs.');
         return result.rolls;
       }
       d.affinityRequests=result.requests || {};
@@ -3260,6 +3265,7 @@
           </dl>
         </article>
         ${window.AsteriaForgeOrigin?.review(d,{esc,entries:originEntries(),saved:window.chars?.[d.editCharacterId]}) || ''}
+        ${window.AsteriaForgeOrigin?.languages?.review(d,languageContext(d)) || ''}
         ${renderClassTalentsReview()}
         <article class="phase3-card">
           <h2>Profession Slots</h2>
@@ -3584,6 +3590,15 @@
     const target = event.target;
     if(target.closest?.('[data-forge-skills],[data-forge-affinities]'))return; // React owns the filters and persists their draft state.
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && updateAppearance(target,byId('phase3GameplayShell'),state.drafts.characterCreator)) return;
+    if(activeSystem==='characterCreator' && activeTab==='Languages'){
+      const d=draft();
+      const update=window.AsteriaForgeOrigin.languages.input(d,target.dataset.forgeWorshipDeity!==undefined?languageContext(d):null,target);
+      if(update){
+        persistForgeDraft();
+        if(update==='render')render();
+        return;
+      }
+    }
     if(target.dataset.forgeFind !== undefined){
       const d = state.drafts.characterCreator;
       d.forgeSearch.race = target.value;
@@ -3739,6 +3754,15 @@
     const target = event.target.closest('button,article,label');
     if(!target) return;
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && appearanceAction(target)) return;
+    if(activeSystem==='characterCreator' && activeTab==='Languages' &&
+      ['forgeLanguage','forgeWorshipGroup','forgeRelationship','forgeAllPantheons'].some(key=>target.dataset[key]!==undefined)){
+      const d=draft();
+      if(window.AsteriaForgeOrigin.languages.action(d,languageContext(d),target.dataset)){
+        persistForgeDraft();
+        render();
+      }
+      return;
+    }
     if(activeTab==='Characteristics' && target.dataset.statRoll)return requestCharacteristic(draft(),target.dataset.statRoll);
     if(activeTab==='Characteristics' && target.dataset.statReplay){
       const d=draft();
@@ -3868,6 +3892,7 @@
         identity.setPortrait(d.appearance,identity.artwork(race)[0] || '','race');
       }
       d.raceSlug = race.slug;
+      if(!establishedSheet(d) && window.AsteriaForgeOrigin?.languages?.racialIds(race).includes(d.additionalLanguage))d.additionalLanguage='';
       window.AsteriaForgeStats.reconcile(d,raceCharacteristicRulesFor(race));
       reconcileSkills(d);
       statState(d).errors.clear();
@@ -4116,6 +4141,13 @@
       render();
       return false;
     }
+    const language=languageView(d);
+    if(language.issue){
+      activeTab=d.activeTab='Languages';
+      window.toast?.(language.issue);
+      render();
+      return false;
+    }
     const storyError=originIssue(d);
     if(storyError){
       activeTab=d.activeTab='Origin';
@@ -4171,7 +4203,7 @@
           if(item.kind==='skills')throw Error('Recover the original skill roll before saving.');
           legacy[item.kind][item.key]=(r.dice || [r.value]).slice(0,item.mode?2:1).map(Number);
         }
-        const verified=await affinityAction(d,{op:'finish',legacy});
+        const verified=await affinityAction(d,{op:'finish',legacy,additionalLanguage:language.additional,...(story.worship ? {worship:story.worship} : {})});
         if(!verified || !selectedAffinityItems(d).every(i=>{
           const row=verified[i.kind]?.[i.key];
           const prior=affinityRolls[i.kind][i.key];
@@ -4384,6 +4416,7 @@
       racialBonuses:racialInfo.bonusesMarkdown,
       ...(existingCharacter?.skillAffinityResults ? {skillAffinityResults:existingCharacter.skillAffinityResults} : {}),
       ...(starter ? {startingSkills:starter.startingSkills} : {}),
+      ...(creating ? language.grants : {}),
       skills:savedSkills,
       skillProgress:savedSkillProgress,
       affinityRolls,
@@ -4755,6 +4788,14 @@
   function classAction(data){
     const d = draft();
     if(data.forgeCodex){
+      if(activeTab==='Languages' && data.forgeCodex.startsWith('language:')){
+        const row=languageView(d).index.get(data.forgeCodex.slice('language:'.length));
+        if(row){
+          forgeDetailEntry=window.AsteriaForgeOrigin.languages.detail(row);
+          render();
+        }
+        return;
+      }
       const domain = activeTab === 'Class' ? ['class','talent'] : ['religion'];
       const entry = domain.flatMap(name => name === 'class' ? forgeDatabaseEntries(name) : databaseEntries(name))
         .find(record => record.id === data.forgeCodex && isPublicPlayerEntry(record));

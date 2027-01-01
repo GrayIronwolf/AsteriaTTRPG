@@ -8,6 +8,7 @@ const goodRevision=x=>Number.isSafeInteger(x)&&x>=1;
 const MAX_PENDING=100;
 const sharedFields=Object.freeze([
   'name','initial','pronouns','age','appearance','origin','originTitle','startingWealth','backstory','family_tree',
+  'languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining',
   'biography','description','race','klass','class','classes','level','xp','xpMax','cp','tp',
   'hp','sp','mp','bp','zp','resources','resourceDefinitions','resourceState',
   'characteristics','skills','selectedSkills','skillProgress','skillAffinityResults','skillAffinities','skillAffinityCorrections','spells',

@@ -1630,16 +1630,16 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
 #phase3GameplayShell .forge-element-preview small{color:var(--forge-gold)}
 #phase3GameplayShell .forge-element-preview p{margin:4px 0;font-size:.9rem}
 @media(min-width:1101px){
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-portrait{height:clamp(100px,12dvh,180px)}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-summary{
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-live-portrait{height:clamp(100px,12dvh,180px)}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-live-summary{
     padding:6px;gap:1px;margin-bottom:6px;font-size:clamp(.89rem,.97vw,.98rem);line-height:1.15
   }
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-stats{margin:5px 0;gap:3px}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-stats>div{padding-block:3px}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-resources{padding-top:5px;gap:2px}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-resources>div{font-size:.94rem}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-element-preview{margin-top:0;font-size:.95rem}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-creation-stepper button{min-height:clamp(33px,3.6dvh,50px);padding-block:2px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-live-stats{margin:5px 0;gap:3px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-live-stats>div{padding-block:3px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-live-resources{padding-top:5px;gap:2px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-live-resources>div{font-size:.94rem}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-element-preview{margin-top:0;font-size:.95rem}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities],.forge-language-stage) .forge-creation-stepper button{min-height:clamp(33px,3.6dvh,50px);padding-block:2px}
 }
 @media (min-width:1500px) and (max-height:1199px){
   #phase3GameplayShell .forge-creation-main:has(.forge-elements) .forge-stage-heading h2{font-size:2rem!important}
@@ -1675,4 +1675,131 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
   #phase3GameplayShell .element-grid[data-element-group="11"] .phase3-magic-card{font-size:.75rem!important;padding-inline:3px;padding-top:18px}
   #phase3GameplayShell .element-grid[data-element-group="11"] .phase3-magic-card b{padding-inline:0;letter-spacing:-.03em}
   #phase3GameplayShell .element-grid[data-element-group="11"] .phase3-magic-card small{font-size:.71rem}
+}
+
+/* Languages & Beliefs lives inside the existing scrollable Forge panel. */
+#phase3GameplayShell .forge-language-stage{
+  --lb-edge:linear-gradient(135deg,#fff1bd,#95622e 14%,#e7c589 27%,#514137 42%,#e5bc6b 60%,#715544 79%,#f7dc99);
+  --lb-stone:linear-gradient(#080d188c,#030711cc),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+  line-height:1.25;font-size:clamp(.95rem,1.55cqi,1.1rem);
+  & :is(.lb-frame,.lb-card,.lb-class){
+    position:relative;isolation:isolate;clip-path:var(--forge-cut);background:var(--lb-edge)!important;
+    border:none!important;border-radius:0!important;
+  }
+  & :is(.lb-frame,.lb-card,.lb-class)::before{
+    content:"";position:absolute;inset:2px;z-index:-2;clip-path:var(--forge-cut);background:var(--lb-stone);pointer-events:none;
+  }
+  & :is(h3,h4){color:#ffdc87!important}
+  & .lb-frame{padding:9px 13px 13px;container:belief-panel / inline-size}
+  & .lb-frame::after{
+    content:"";position:absolute;inset:5px;z-index:-1;border:1px solid #daa86088;clip-path:var(--forge-cut);
+    background:
+      linear-gradient(135deg,transparent 10px,#ffde8e 11px,#a3753f 13px,transparent 14px) left top,
+      linear-gradient(225deg,transparent 10px,#ffde8e 11px,#a3753f 13px,transparent 14px) right top,
+      linear-gradient(45deg,transparent 10px,#ffde8e 11px,#a3753f 13px,transparent 14px) left bottom,
+      linear-gradient(315deg,transparent 10px,#ffde8e 11px,#a3753f 13px,transparent 14px) right bottom;
+    background-size:24px 24px;background-repeat:no-repeat;pointer-events:none;
+  }
+  & :is(h3,h4){display:flex;align-items:center;gap:9px;margin:0;color:#ffde8b;font-family:var(--forge-display);font-weight:700;letter-spacing:.035em;text-transform:uppercase}
+  & h3{font-size:1.14em;padding:2px 8px 5px;border-bottom:1px solid #bd9966}
+  & h4{font-size:.97em;padding:5px 10px;margin:7px 0 5px;background:linear-gradient(92deg,#170b2bcc,#572382b8,#0d071c);border-block:1px solid #9a73b4}
+  & output,& h3 small{margin-left:auto;color:#fff;flex:none}
+  & p{margin:6px 3px 8px;font-size:.96em;color:#e3e4ec;text-align:center}
+  & .lb-alert{color:#ffdb9f;grid-column:1/-1}
+  & small{display:block;color:#e3e1ef;font-size:.93em;font-weight:400;text-transform:none;letter-spacing:normal}
+  & svg{flex:none;stroke:var(--forge-gold);filter:drop-shadow(0 2px 2px #000)}
+  & :is(.lb-locked,.lb-deity,.lb-story label,.lb-clear){
+    display:flex;align-items:center;gap:8px;padding:5px 9px;border:1px solid #b59b71;border-radius:8px;background:#070b15c9;
+  }
+  & .lb-locked + .lb-locked,& .lb-deity{margin-top:5px}
+  & .lb-locked>span,& .lb-deity>div{flex:1}
+  & .lb-locked>svg:first-child{height:35px;width:42px;stroke:#b2d9ff}
+  & .lb-locked>svg:last-child{width:20px}
+  & .lb-filter{display:grid;grid-template-columns:1.2fr 1fr;gap:6px;margin-bottom:7px}
+  & :is(input,select,textarea){
+    display:block;width:100%;max-width:100%;min-height:38px;margin:0;color:#fff;background:#080d18;
+    border:1px solid #c4a679;border-radius:6px;padding:6px 8px;font:inherit;line-height:1.25;color-scheme:dark;
+  }
+  & :is(input,textarea)::placeholder{color:#ccbfc0}
+  & :is(.lb-options,.lb-gods,.lb-relationships){display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  & .lb-options>div{position:relative;isolation:isolate}
+  & .lb-options>p{grid-column:1/-1}
+  & button{font:inherit;white-space:normal;overflow-wrap:anywhere;text-transform:none;letter-spacing:normal;color:#fff;text-shadow:0 2px 3px #000}
+  & :is(.lb-class,button.lb-card){
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    width:100%;height:100%;min-height:76px;padding:7px 4px;gap:4px;line-height:1.1;box-shadow:none;
+    font-size:.94em;font-weight:600;background:var(--forge-metal)!important;
+  }
+  & .lb-card::after{
+    content:"";position:absolute;inset:5px;clip-path:var(--forge-cut);border:1px solid #ebcd9652;pointer-events:none;
+  }
+  & .lb-options .lb-card{padding:12px 5px 9px;min-height:99px}
+  & .lb-options .lb-card svg{height:42px;width:42px;filter:drop-shadow(0 2px 3px #000) drop-shadow(0 0 6px #cf842975)}
+  & [data-forge-language="fae-tongue"] svg{stroke:#a1e856}
+  & [data-forge-language="aquatic"] svg{stroke:#55caff}
+  & [data-forge-language="sprite"] svg{stroke:#d8b3ff}
+  & [data-forge-language="dragmirian"] svg{stroke:#ffc18f}
+  & button.lb-info{
+    color:var(--forge-gold);border:1px solid #c3a573;background:#0c1120;display:grid;place-items:center;
+    padding:0;min-height:0;border-radius:50%;height:26px;width:26px;font:bold 16px Georgia,serif;
+  }
+  & .lb-options .lb-info{position:absolute;right:3px;top:4px}
+  & button.lb-clear{width:100%;margin-top:8px;min-height:38px;justify-content:flex-start;padding-inline:12px}
+  & .lb-clear::before{content:"";display:block;width:16px;height:16px;border-radius:50%;border:2px solid #ebd19e;flex:none}
+  & .lb-clear[aria-pressed=true]::before{background:radial-gradient(#ffd573 43%,transparent 52%)}
+  & :is(.lb-clear,.lb-info):is(:focus-visible,:hover,[aria-pressed=true]){border-color:#ffd470;color:#ffdb93;box-shadow:inset 0 0 9px #bc80244d}
+  & .lb-card:is(:hover,:focus-visible,[aria-pressed=true]):enabled{background:linear-gradient(145deg,#ffefb3,#ffb126,#fbec91)!important;color:#ffe39a}
+  & .lb-card[aria-pressed=true]::after{border-color:#ffd873;box-shadow:inset 0 0 19px #e79a2066}
+  & .lb-card[aria-pressed=true]::before{inset:3px}
+  & .lb-options .lb-card[aria-pressed=true] span::before{content:"✓";color:#ffe45d;position:absolute;left:8px;top:8px;font-weight:800}
+  & .lb-card:disabled,& .lb-class{color:#bfc1d1;opacity:.75}
+  & button.lb-card:focus-visible::after{border:3px solid white;box-shadow:inset 0 0 11px #ab69ff}
+  & .lb-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0;color:var(--forge-gold)}
+  & .lb-heading button{margin:0;min-height:32px;padding:4px 10px;border:1px solid #ae9368;border-radius:6px;background:#160d23}
+  & .lb-gods{grid-template-columns:repeat(3,minmax(0,1fr))}
+  & .lb-gods .lb-card{min-height:110px;padding:52px 6px 9px;justify-content:flex-end;font-size:1em}
+  & .lb-gods .forge-emblem{position:absolute;left:8px;top:8px;width:25px;height:25px;font-size:.82em}
+  & .lb-gods .forge-illustration::after{background:linear-gradient(transparent 25%,#060b139e 49%,#070a12 68%)}
+  & .lb-worship label{display:block;color:var(--forge-gold);margin:8px 0 3px}
+  & .lb-worship select{margin-top:4px}
+  & .lb-portrait{display:block;isolation:isolate;position:relative;width:54px;aspect-ratio:1;flex:none;background:var(--forge-metal);clip-path:var(--forge-cut)}
+  & .lb-portrait .forge-emblem{position:absolute;right:3px;bottom:3px;width:22px;height:22px;font-size:.76em}
+  & .lb-deity{padding:6px}
+  & .lb-deity button{max-width:29%;font-size:.93em;padding:5px 7px}
+  & .lb-story{grid-column:1/-1}
+  & .lb-story>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:7px}
+  & .lb-story label{margin:0;padding:4px 5px;color:#ffdf99;line-height:1.12;font-size:.94em}
+  & .lb-story label span{width:25%;flex:none}
+  & textarea{flex:1;resize:vertical;min-height:54px;padding:5px;font-size:1.05em}
+}
+#phase3GameplayShell .lb-review dd{white-space:pre-wrap}
+@container forge-content (max-width:715px){
+  #phase3GameplayShell .forge-language-stage{grid-template-columns:1fr}
+}
+@container belief-panel (max-width:630px){
+  #phase3GameplayShell .forge-language-stage .lb-story>div{grid-template-columns:1fr}
+}
+@container belief-panel (max-width:390px){
+  #phase3GameplayShell .forge-language-stage :is(.lb-options,.lb-relationships){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #phase3GameplayShell .forge-language-stage .lb-story label{display:grid;grid-template-columns:26px 1fr;padding:7px}
+  #phase3GameplayShell .forge-language-stage .lb-story label span{width:auto}
+  #phase3GameplayShell .forge-language-stage textarea{grid-column:1/-1}
+  #phase3GameplayShell .forge-language-stage h3{font-size:1em}
+  #phase3GameplayShell .forge-language-stage .lb-gods .lb-card{font-size:.9em}
+}
+@container belief-panel (max-width:330px){
+  #phase3GameplayShell .forge-language-stage h3 small{display:none}
+  #phase3GameplayShell .forge-language-stage .lb-filter{grid-template-columns:1fr}
+}
+@media (pointer:coarse){
+  #phase3GameplayShell .forge-language-stage :is(button,input,select){min-height:44px}
+  #phase3GameplayShell .forge-language-stage button.lb-info{width:34px;height:34px;min-height:34px}
+}
+@media(prefers-reduced-motion:reduce){
+  #phase3GameplayShell .forge-language-stage *{animation:none!important;transition:none!important}
+}
+#phase3GameplayShell .forge-creation-shell:has(.forge-language-stage) .forge-creation-footer button.primary{
+  white-space:normal!important;font-size:clamp(.83rem,1.06vw,1rem)!important;line-height:1.1!important;text-wrap:balance;
+  min-height:54px!important;height:auto!important;padding-inline:clamp(14px,2.6vw,48px)!important;
 }

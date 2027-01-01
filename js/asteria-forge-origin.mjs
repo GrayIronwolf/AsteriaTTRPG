@@ -1,3 +1,4 @@
+import * as languages from './asteria-forge-languages.mjs';
 import * as model from '../src/state/forgeOrigin.mjs';
 import {worldCatalogue,choices,setBirthplace,TIERS,LABELS} from '../src/state/forgeBirthplace.mjs';
 const symbols=[
@@ -144,5 +145,7 @@ function input(d,target,nodes){
   return birth && birth!=='custom'?`[data-birth="${birth}"]`:'';
 }
 
-export const forgeOrigin={...model,worldCatalogue,summary,render,review,action,input};
+export const forgeOrigin={...model,languages,worldCatalogue,summary,render,review,action,input,
+  storyFrom:sheet=>({...languages.legacyBeliefs(sheet),...model.storyFrom(sheet)})
+};
 if(typeof window!=='undefined')window.AsteriaForgeOrigin=forgeOrigin;

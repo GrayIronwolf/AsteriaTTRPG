@@ -1,3 +1,4 @@
+import {verifyStarting} from '../src/state/forgeLanguages.mjs';
 import {randomInt} from 'node:crypto';
 import library from '../js/asteria-magic-data.js';
 import {catalogue, selection, affinityItems} from '../src/state/forgeSkills.mjs';
@@ -126,9 +127,10 @@ export async function forgeAffinity(db,uid,args,requestId,catalog,stamp,die=side
       // Acknowledgement lost after the character transaction committed.
       // The browser's existing initialForge retry verifies identity and name.
       if(sheet && sheet.startingMagic && sheet.affinityRolls && ledger.seal)
-        return {ok:true,rolls:sheet.affinityRolls};
+        return {ok:true,rolls:sheet.affinityRolls,languages:sheet.languages,startingLanguages:sheet.startingLanguages};
       if(!build)throw Error('An established character cannot be forged again.');
       const {items,...selection}=build;
+      const grants=verifyStarting(catalog,build,input.additionalLanguage,input.worship);
       const rolls={skills:{},magic:{}};
       for(const item of items){
         const bucket=ledger[item.kind];
@@ -142,9 +144,9 @@ export async function forgeAffinity(db,uid,args,requestId,catalog,stamp,die=side
         if(!validRecord(item,record))throw Error('Confirm the affinity for '+item.title+'.');
         rolls[item.kind][item.key]=record;
       }
-      ledger.seal={...selection,rolls};
+      ledger.seal={...selection,rolls,...grants,worship:input.worship ?? null};
       tx.set(ref,ledger);
-      return {ok:true,rolls};
+      return {ok:true,rolls,...grants};
     }
     if(!['skills','magic'].includes(kind))throw Error('Choose a skill or element.');
     safe(key);
