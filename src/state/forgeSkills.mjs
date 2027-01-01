@@ -114,3 +114,5 @@ export function initialSkills(snapshot) {
     skillProgress:sheet.skillProgress
   };
 }
+
+export * as affinity from './forgeAffinity.mjs';

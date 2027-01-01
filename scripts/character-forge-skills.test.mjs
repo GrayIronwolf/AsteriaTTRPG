@@ -4,7 +4,7 @@ import canonical from '../data/compendium.js';
 import {catalogue, filter, racialSkills, selection, initialSkills} from '../src/state/forgeSkills.mjs';
 import {earnedSkillRank} from '../src/state/skillProgressionModel.mjs';
 import {skillEmblemArtwork,temporarySkillEmblem} from '../src/art/skillEmblems.mjs';
-import {runtime, fillCharacteristics} from './character-forge-runtime.mjs';
+import {runtime, fillSkills, fillCharacteristics} from './character-forge-runtime.mjs';
 
 const index=catalogue(canonical.entries);
 const names=['Archery','Stealth','Survival','Alchemy','Tracking','Shield Use'];
@@ -107,6 +107,12 @@ test('automatic grants use canonical IDs, never cost slots, reach affinity and s
   assert.match(api.renderAffinityRolls(),/Swimming · Racial skill/);
   assert.deepEqual(plain(d.affinityRolls.skills),{});
   assert.match(api.renderCharacterReview(),/Acrobatics, Swimming/);
+  assert.equal(await api.saveCharacterFromDraft(),false);
+  assert.equal(writes.length,0);
+  await fillSkills(api,d,100);
+  assert.equal(api.affinityRollsComplete(d),true);
+  assert.equal(d.affinityRolls.skills.swimming.source,'racial');
+  assert.equal(d.affinityRolls.skills.swimming.rank,'Grandmaster');
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,1,messages.join(' '));
   const sheet=writes[0][1];

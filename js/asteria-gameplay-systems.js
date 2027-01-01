@@ -113,27 +113,8 @@
     }
   ];
   const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster'];
-  // Preserve the established magic affinity mapping. Skill affinity is a
-  // separate eight-rank distribution, approved for Milestone 1.1.
-  const AFFINITY_RANKS = [
-    { label:'Novice', min:1, max:9, range:'01-09', modifier:-2 },
-    { label:'Initiate', min:10, max:24, range:'10-24', modifier:-1 },
-    { label:'Apprentice', min:25, max:44, range:'25-44', modifier:0 },
-    { label:'Journeyman', min:45, max:69, range:'45-69', modifier:1 },
-    { label:'Adept', min:70, max:84, range:'70-84', modifier:2 },
-    { label:'Master', min:85, max:97, range:'85-97', modifier:3 },
-    { label:'Grandmaster', min:98, max:100, range:'98-100', modifier:4 }
-  ];
-  const SKILL_AFFINITY_RANKS = [
-    { label:'Novice', min:1, max:10, range:'01-10', modifier:-2 },
-    { label:'Initiate', min:11, max:25, range:'11-25', modifier:-1 },
-    { label:'Apprentice', min:26, max:45, range:'26-45', modifier:0 },
-    { label:'Journeyman', min:46, max:70, range:'46-70', modifier:1 },
-    { label:'Adept', min:71, max:85, range:'71-85', modifier:2 },
-    { label:'Expert', min:86, max:93, range:'86-93', modifier:3 },
-    { label:'Master', min:94, max:98, range:'94-98', modifier:4 },
-    { label:'Grandmaster', min:99, max:100, range:'99-100', modifier:5 }
-  ];
+  // The shared AFFINITY_RANKS are also used by the trusted Forge action.
+  const AFFINITY_RANKS = kind=>window.AsteriaForgeSkills.affinity.charts[kind];
 
   let state = loadState();
   let activeSystem = 'characterCreator';
@@ -1069,18 +1050,12 @@
   }
 
   function affinityRankForValue(value, kind='skills'){
-    const numeric = Number(value);
-    if(!Number.isFinite(numeric) || numeric < 1) return { label:'Unrolled', range:'-', modifier:0 };
-    const score = Math.max(1, Math.min(100, Math.round(numeric)));
-    const ranks = kind === 'magic' ? AFFINITY_RANKS : SKILL_AFFINITY_RANKS;
-    return ranks.find(rank => score >= rank.min && score <= rank.max) || ranks[0];
+    const n=cleanAffinityValue(value);
+    return AFFINITY_RANKS(kind).find(row=>n>=row.min && n<=row.max) || {label:'Unrolled',range:'-',modifier:0};
   }
 
   function cleanAffinityValue(value){
-    if(value === '' || value === null || value === undefined) return '';
-    const numeric = Math.round(Number(value));
-    if(!Number.isFinite(numeric)) return '';
-    return Math.max(1, Math.min(100, numeric));
+    return window.AsteriaForgeSkills.affinity.d100(value);
   }
 
   function selectedAffinityItems(d){
@@ -1104,6 +1079,10 @@
   }
 
   function normaliseAffinityRecord(raw, item){
+    if(raw?.rollId && Array.isArray(raw.dice) && item.fixed==null && !(item.kind==='skills' && raw.affinityVersion===1)){
+      const {mode,patronClasses,source,racial,...saved}=raw;
+      return window.AsteriaForgeSkills.affinity.project(item,saved);
+    }
     if(item.kind==='magic'){
       const fixed=item.fixed!=null;
       const history=raw?.locked && !raw.fixed && (raw.value!=null || raw.roll!=null);
@@ -1167,12 +1146,17 @@
     selectedAffinityItems(d).forEach(item => {
       const bucket = source[item.kind] || {};
       const found = bucket[item.key] || bucket[slug(item.title)] || source[item.key] || {};
+      if(establishedSheet(d)){
+        const saved=Object.keys(found).length?found:Object.entries(bucket).find(([k])=>slug(k)===item.key)?.[1];
+        if(saved)output[item.kind][item.key]=saved;
+        return;
+      }
       if(item.kind==='skills'){
         if(found.value!=null || found.roll!=null)output.skills[item.key]={...found,...normaliseAffinityRecord(found,item)};
       }else {
         const prior=found.fixed ? found.previousRoll || {} : found;
         const record=normaliseAffinityRecord(prior,item);
-        if(record.fixed && prior.locked)record.previousRoll=prior;
+        if(record.fixed && (prior.locked || prior.rollId || prior.dice?.some(Boolean)))record.previousRoll=prior;
         output.magic[item.key]=record;
       }
     });
@@ -1193,12 +1177,11 @@
   }
 
   function affinityRollsComplete(d = draft()){
-    const items = selectedAffinityItems(d).filter(item => item.kind === 'magic');
-    const rolls = normalizeAffinityRolls(d.affinityRolls, d);
-    return items.every(item => {
-      const record = rolls[item.kind]?.[item.key];
-      return record?.locked && (item.fixed!=null ? record.fixed && record.value===item.fixed :
-        Number.isInteger(Number(record.value)) && Number(record.value)>=1 && Number(record.value)<=100);
+    const rolls=normalizeAffinityRolls(d.affinityRolls,d);
+    return selectedAffinityItems(d).every(item=>{
+      const record=rolls[item.kind]?.[item.key];
+      if(item.kind==='skills' && !record?.rollId)return false;
+      return window.AsteriaForgeSkills.affinity.validRecord(item,record);
     });
   }
 
@@ -1268,7 +1251,8 @@
         const redirect = classSelectionIssue(d) ? 'Class' : religiousPatronIssues(d).length ? 'Patron' :
           index>2 && identityIssue(d) ? 'Appearance' : index>3 && originIssue(d) ? 'Origin' :
           index>4 && characteristicIssue(d) ? 'Characteristics' : index>5 && magicSelectionIssues(d).length ? 'Magic' :
-          index>6 && forgeSkills(d).issue ? 'Skills' : '';
+          index>6 && forgeSkills(d).issue ? 'Skills' :
+          index>7 && !forgeTabComplete('Affinity Rolls',d) ? 'Affinity Rolls' : '';
         if(redirect && redirect !== activeTab){
           activeTab = d.activeTab = redirect;
           return render();
@@ -1300,6 +1284,7 @@
         restoreForgeView(root, previous);
         if(activeTab==='Appearance') bindPortrait(root);
         if(activeTab==='Skills') bindForgeSkills(root,d);
+        if(activeTab==='Affinity Rolls')bindForgeAffinities(root,d);
       }
       return;
     }
@@ -1344,7 +1329,7 @@
     if(tab === 'Patron') return !religiousPatronIssues(d).length;
     if(tab === 'Magic') return !magicSelectionIssues(d).length;
     if(tab === 'Skills') return !forgeSkills(d).issue;
-    if(tab === 'Affinity Rolls') return !!establishedSheet(d) || (!magicSelectionIssues(d).length && affinityRollsComplete(d));
+    if(tab === 'Affinity Rolls') return !!establishedSheet(d) || (!forgeSkills(d).issue && !religiousPatronIssues(d).length && !magicSelectionIssues(d).length && affinityRollsComplete(d));
     if(tab === 'Appearance') return !identityIssue(d);
     if(tab === 'Origin') return !originIssue(d);
     if(tab === 'Characteristics') return !characteristicIssue(d);
@@ -1361,7 +1346,7 @@
     if(tab === 'Patron') return religiousPatronIssues(d)[0] || '';
     if(tab === 'Magic') return magicSelectionIssues(d)[0] || '';
     if(tab === 'Skills') return forgeSkills(d).issue;
-    if(tab === 'Affinity Rolls' && !forgeTabComplete(tab,d)) return 'Complete Magic and lock each magic affinity roll.';
+    if(tab === 'Affinity Rolls' && !forgeTabComplete(tab,d)) return 'Confirm each outstanding skill and magic roll.';
     if(tab === 'Review'){
       for(const step of forgeTabsForDraft(d)){
         if(step === 'Review') break;
@@ -1377,7 +1362,7 @@
       (index>1 && Boolean(classSelectionIssue(d) || religiousPatronIssues(d).length)) ||
       (index>2 && !!identityIssue(d)) || (index>3 && !!originIssue(d)) ||
       (index>4 && !!characteristicIssue(d)) || (index>5 && !!magicSelectionIssues(d).length) ||
-      (index>6 && !!forgeSkills(d).issue);
+      (index>6 && !!forgeSkills(d).issue) || (index>7 && !forgeTabComplete('Affinity Rolls',d));
   }
 
   function navigateForge(tab){
@@ -1951,6 +1936,7 @@
       </div>
       <dl class="forge-live-summary">${rows.map(([label,value,entry]) => `<div><dt>${esc(label)}</dt><dd>${entry ? forgeEmblem(entry) : label==='Starting wealth' && wealth ? `<img width="20" height="20" alt="" src="assets/currency/${window.AsteriaForgeOrigin.coinArt[wealth.group.key]}.png"> ` : ''}${esc(value)}</dd></div>`).join('')}</dl>
       ${d.classSlug && (activeTab==='Magic' || d.magicTypes.length || racialMagicTypesForDraft(d).length)?renderMagicPreview(d):''}
+      ${activeTab==='Affinity Rolls'?affinityPreview(d):''}
       <h3 class="forge-divider">Characteristics</h3>
       <div class="forge-live-stats">${FORGE_CHARACTERISTICS.map(key => `<div><span>${FORGE_STAT_LABELS[key]}</span><b>${race && stats[key]!=null ? esc(stats[key]) : '—'}</b></div>`).join('')}</div>
       ${window.AsteriaForgeStats.resourceBars(race ? statResources(stats,existing) : {})}
@@ -2253,7 +2239,7 @@
       Characteristics:establishedSheet(d) ? 'Saved characteristics are read-only. Spend points through character progression.' :
         'Roll once digitally or enter your physical dice total with the pencil. Racial modifiers apply automatically.',
       Skills:establishedSheet(d) ? 'Learned skills are read-only here. Use your character dashboard for training.' : 'Choose six starting skills. Racial skills are granted automatically.',
-      'Affinity Rolls':'Review the rank limits and lock your magic rolls.',
+      'Affinity Rolls':'Roll for each skill and element. Skill caps limit training. New skills start at Novice.',
       Languages:'Review the languages and beliefs recorded for this character.',
       Equipment:d.editCharacterId ? 'Review the items on your character sheet.' : 'Review the available starting packs.',
       Review:'Check your choices before saving the character.'
@@ -2305,7 +2291,7 @@
           hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab==='Characteristics' ? (establishedSheet(d) ? 'Saved values preserved.' : 'All nine characteristics recorded.') : activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
         ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
-          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : 'Continue'} &nbsp; ›</button>`}
+          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : activeTab==='Affinity Rolls' ? 'Continue to Languages &amp; Beliefs' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
     </section>`;
@@ -2985,74 +2971,156 @@
     }
   }
 
-  function renderAffinityRollCard(item, record){
-    const readOnly=!!establishedSheet(state.drafts.characterCreator) || record.locked;
-    const mode=record.locked ? record.mode : item.mode;
-    const inputs=Array.from({length:mode ? 2 : 1},(_,i)=>`<input type="number" min="1" max="100" step="1"
-      aria-label="${esc(item.title)} D100 ${i+1}" inputmode="numeric" value="${esc(record.dice?.[i] ?? record.value)}"
-      ${readOnly?'disabled':''} data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-key="${esc(item.key)}" data-phase3-affinity-value="${i}">`).join('');
-
-    return `
-      <article class="phase3-affinity-card ${record.locked ? 'locked' : ''}" style="--affinity-color:${esc(item.colour || 'var(--asteria-accent,#26d9ff)')}" data-phase3-affinity-card="${esc(item.kind)}:${esc(item.key)}">
-        <span class="phase3-affinity-type">${esc(item.type)}</span>
-        <h3>${esc(item.title)}</h3>
-        ${record.fixed ? `<strong>Fixed racial affinity · ${record.value}%</strong>` :
-          `${mode?`<small>Mancer ${mode} · keep the ${mode==='advantage'?'higher':'lower'} D100</small>`:''}
-          ${inputs}
-          <button type="button" class="${readOnly?'':'primary'}" data-phase3-affinity-kind="${esc(item.kind)}" data-phase3-affinity-lock="${esc(item.key)}" ${readOnly?'disabled':''}>${readOnly?'Recorded':'Confirm / Lock'}</button>`}
-        <b class="phase3-affinity-rank">${mode && record.value!==''?esc(record.value)+' · ':''}${esc(record.rank)}</b>
-        ${item.kind === 'skills' && record.migrationReview?.status === 'gm-review-required' ? `<p class="muted smallnote" role="status">Historical cap preserved. Option B would give ${esc(record.migrationReview.proposedRank)}; GM review required before changing this cap.</p>` : ''}
-        <dl class="phase3-affinity-lines">
-          <div><dt>${item.kind === 'magic' ? 'Magic Affinity Rank' : 'Skill Rank Cap'}</dt><dd>${esc(record.rank)}</dd></div>
-          <div><dt>Affinity Range</dt><dd>${esc(record.affinityRange)}</dd></div>
-          <div><dt>Rank Modifier</dt><dd>${esc(signed(record.rankModifier))}</dd></div>
-        </dl>
-      </article>
-    `;
-  }
-
-  function renderAffinityRollGroup(title, items, rolls){
-    return `
-      <section class="phase3-affinity-group">
-        <h3>${esc(title)}</h3>
-        <div class="phase3-affinity-grid">
-          ${items.length ? items.map(item => renderAffinityRollCard(item, rolls[item.kind]?.[item.key] || normaliseAffinityRecord({}, item))).join('') : '<p class="muted smallnote">No selections yet.</p>'}
-        </div>
-      </section>
-    `;
-  }
-
   function renderAffinityRolls(){
-    const d = draft();
-    const items = selectedAffinityItems(d);
-    const rolls = normalizeAffinityRolls(d.affinityRolls, d);
-    const magicItems = items.filter(item => item.kind === 'magic');
+    const items=selectedAffinityItems(draft());
+    return `<div data-forge-affinities>
+      <p role="status">Loading affinity controls…</p>
+      <ul>${items.filter(i=>i.kind==='skills').map(i=>`<li>${esc(i.title)} · ${i.source==='racial'?'Racial skill':'Selected skill'}</li>`).join('')}</ul>
+    </div>`;
+  }
 
-    return `
-      <section class="phase3-card phase3-affinity-rolls">
-        <div class="phase3-panel-head">
-          <div>
-            <h2>Affinity Rolls</h2>
-            <p>Record each required magic affinity. Fixed racial affinities are already locked.</p>
-          </div>
-          <span>${magicItems.filter(item => rolls.magic?.[item.key]?.locked).length}/${magicItems.length} magic rolls locked</span>
-        </div>
-        ${!items.length ? '<article class="phase3-race-rule-card"><h3>Choose Magic and Skills First</h3><p>Affinity roll cards appear here after magic access and starting skills are selected.</p></article>' : ''}
-        ${renderAffinityRollGroup('Magic Elements', magicItems, rolls)}
-        <p>Starting skills begin at Novice. Open a learned skill on your character sheet to roll its D100 affinity.</p>
-        <ul class="forge-affinity-handoff">${items.filter(item=>item.kind==='skills').map(item=>
-          `<li data-skill-id="${esc(item.catalogId)}" data-source="${item.source}">${esc(item.title)} · ${item.source==='racial'?'Racial skill':item.source==='learned'?'Learned':'Selected'}${rolls.skills[item.key]?.locked?' · D100 '+esc(rolls.skills[item.key].value):''}</li>`).join('')}</ul>
-        <article class="phase3-affinity-reference">
-          <h3>Skill Affinity Rank Reference</h3>
-          <table>
-            <thead><tr><th>Skill Rank Cap</th><th>Affinity Range</th><th>Rank Modifier</th></tr></thead>
-            <tbody>
-              ${SKILL_AFFINITY_RANKS.map(rank => `<tr><td>${esc(rank.label)}</td><td>${esc(rank.range)}</td><td>${esc(signed(rank.modifier))}</td></tr>`).join('')}
-            </tbody>
-          </table>
-        </article>
-      </section>
-    `;
+  function affinityCampaign(d){
+    const sheet=establishedSheet(d);
+    if(sheet)return sheet.sharedCampaignId || array(sheet.linkedCampaignIds)[0] || Object.keys(sheet.campaignCharacterIds||{})[0] || '';
+    let pending=window.AsteriaPendingCampaignJoin;
+    if(!pending)try{pending=JSON.parse(localStorage.getItem('asteriaPendingCampaignJoin') || '{}');}catch{ /* No linked campaign. */ }
+    return pending?.campaignId || '';
+  }
+
+  function affinityBuild(d){
+    return {race:d.raceSlug,classes:classSlugsFromDraft(d),skills:forgeSkills(d).selected.map(r=>r.id),
+      selected:[...d.magicTypes],links:{...d.patronMagicTypes},advantage:d.mancerAdvantageMagicType || ''};
+  }
+
+  function affinityCompleteForView(item,record,existing){
+    const model=window.AsteriaForgeSkills.affinity;
+    // Old sheets predate server reservations. Show their saved outcomes as
+    // recorded, even when the original chart or racial profile differs.
+    if(existing)return !!record?.locked && (record.fixed || !!(record.rank && model.d100(record.value ?? record.roll)));
+    return (item.kind!=='skills' || !!record?.rollId) && model.validRecord(item,record);
+  }
+
+  function affinityView(d){
+    const sheet=establishedSheet(d),snapshot=forgeSkills(d);
+    const rows=snapshot.learned || [...snapshot.selected,...snapshot.racial.rows];
+    const classes=classMagicRulesForDraft(d).classes;
+    const patrons=classPatronRecordsForDraft(d);
+    const rolls=normalizeAffinityRolls(d.affinityRolls,d);
+    const items=selectedAffinityItems(d).map(item=>{
+      const skill=item.kind==='skills';
+      const saved=rolls[item.kind]?.[item.key] || {};
+      const record=sheet && saved.value==null && saved.roll!=null?{...saved,value:saved.roll}:saved;
+      return {...item,record,complete:affinityCompleteForView(item,record,!!sheet),
+        row:skill?rows.find(r=>r.id===item.catalogId):null,
+        magic:skill?null:magicInfoByName(item.title),
+        required:skill?[]:classes.filter(c=>CLASS_MAGIC_REQUIRED[c.slug]?.includes(item.title)).map(c=>c.title),
+        patrons:skill?[]:patrons.filter(p=>item.patrons.includes(p.classSlug)),
+        request:skill?d.affinityRequests?.[item.key]:null};
+    });
+    return {items,existing:!!sheet,campaign:affinityCampaign(d),race:entryBySlug('race',d.raceSlug)?.title,
+      initial:d.affinityView || {},inputs:d.affinityInputs || {}};
+  }
+
+  const affinityBusy=new WeakSet();
+  async function affinityAction(d,action){
+    const owner=forgeOwner(),api=window.AsteriaFirebase;
+    if(affinityBusy.has(d))throw Error('Wait for the previous roll to finish.');
+    if(!api?.forgeAffinity || !owner || owner!==api.getUser?.()?.uid || (draftOwner && draftOwner!==owner))
+      throw Error('Sign in to verify affinities.');
+    const sheet=establishedSheet(d);
+    const id=d.editCharacterId || (d.originCreationId ||= window.crypto.randomUUID());
+    if(draftOwner && !persistForgeDraft())throw Error('Save your draft before rolling.');
+    const item=selectedAffinityItems(d).find(i=>i.kind===action.kind && i.key===action.key);
+    const campaign=affinityCampaign(d);
+    const build=sheet?null:affinityBuild(d);
+    const input={...action,name:d.details.name,build};
+    if(item?.kind==='skills' && action.approval)input.approval=d.affinityRequests?.[item.key]?.id;
+    affinityBusy.add(d);
+    try{
+      const result=await api.forgeAffinity(campaign || 'personal',id,input);
+      if(owner!==forgeOwner() || d!==state.drafts.characterCreator)throw Error('The active character changed.');
+      if(!result?.ok)throw Error(result?.error || 'Could not verify the affinity. Retry to recover your result.');
+      if(action.op==='finish'){
+        if(JSON.stringify(build)!==JSON.stringify(affinityBuild(d)))throw Error('Selections changed. Review your affinities.');
+        return result.rolls;
+      }
+      d.affinityRequests=result.requests || {};
+      d.affinityRolls=normalizeAffinityRolls(d.affinityRolls,d);
+      for(const current of selectedAffinityItems(d)){
+        const raw=result.bank?.[current.kind]?.[current.key];
+        if(!raw)continue;
+        const record=window.AsteriaForgeSkills.affinity.project({...current,fixed:undefined},raw);
+        if(sheet && !(current.kind==='skills' && record.history?.length))continue;
+        d.affinityRolls[current.kind][current.key]=record;
+        if(record.locked && d.affinityInputs)delete d.affinityInputs[current.kind+':'+current.key];
+      }
+      d.affinityRolls=normalizeAffinityRolls(d.affinityRolls,d);
+      if(sheet && action.op==='confirm' && action.approval){
+        // Receive the server's new revision without replacing the rest of the local edit.
+        const next=result.updatedSheet;
+        if(next && next.coreRevision===Number(sheet.coreRevision||0)+1){
+          Object.assign(sheet,next);
+          d.sourceRevision=next.coreRevision;
+        }
+      }
+      if(draftOwner)persistForgeDraft();
+      return affinityView(d);
+    }finally{affinityBusy.delete(d);}
+  }
+
+  async function bindForgeAffinities(root,d){
+    const host=root.querySelector('[data-forge-affinities]');
+    const current=()=>host?.isConnected && activeTab==='Affinity Rolls' && d===state.drafts.characterCreator;
+    if(!host)return;
+    try{
+      const dispose=await window.mountForgeAffinities(host,{
+        initial:affinityView(d),
+        remember(view,inputs){
+          if(!current())return;
+          d.affinityView=view;
+          d.affinityInputs=inputs;
+          persistForgeDraft();
+        },
+        async act(action){
+          if(!current())throw Error('Reopen the current character.');
+          const view=await affinityAction(d,action);
+          if(!current())return view;
+          root.querySelector('[data-forge-live-preview]').innerHTML=renderForgeLivePreview(d);
+          const issue=forgeRequirement('Affinity Rolls',d);
+          root.querySelector('[data-phase3-forge-next]').disabled=!!issue;
+          root.querySelector('.forge-note').textContent=issue || 'All required affinities recorded.';
+          for(const button of qsa('[data-phase3-step]',root)){
+            const i=Number(button.dataset.phase3Step);
+            if(i>7)button.disabled=stageBlocked(i,d);
+            if(i!==7)continue;
+            button.classList.toggle('done',!issue);
+            const check=button.querySelector('.forge-step-check');
+            if(issue)check?.remove();
+            else if(!check)button.insertAdjacentHTML('beforeend','<span class="forge-step-check" aria-label="Complete">✓</span>');
+          }
+          return view;
+        }
+      });
+      if(current())unmountForgeSkills=dispose;
+      else dispose?.();
+    }catch(error){
+      if(current())host.textContent='Affinity controls could not load. Your draft is retained. Reload to try again.';
+      console.warn('Forge affinities',error);
+    }
+  }
+
+  function affinityPreview(d){
+    const items=selectedAffinityItems(d);
+    const sheet=establishedSheet(d);
+    const rolls=normalizeAffinityRolls(d.affinityRolls,d);
+    const complete=i=>affinityCompleteForView(i,rolls[i.kind]?.[i.key],!!sheet);
+    const rows=['skills','magic'].map(kind=>{
+      const list=items.filter(i=>i.kind===kind);
+      return `<span>${kind==='skills'?'Skills':'Magic'} ${list.filter(complete).length}/${list.length}</span>`;
+    });
+    const caps=items.filter(i=>i.kind==='skills' && complete(i)).map(i=>esc(i.title)+' · '+esc(rolls.skills[i.key].rank));
+    return `<h3 class="forge-divider">Affinity Progress</h3><div class="af-preview">${rows.join(' · ')}
+      ${caps.length?`<details><summary>Confirmed skill caps</summary>${caps.join('<br>')}</details>`:''}</div>`;
   }
 
   function renderStartingEquipment(){
@@ -3514,7 +3582,7 @@
 
   function handleInput(event){
     const target = event.target;
-    if(target.closest?.('[data-forge-skills]'))return; // React owns the filters and persists their draft state.
+    if(target.closest?.('[data-forge-skills],[data-forge-affinities]'))return; // React owns the filters and persists their draft state.
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && updateAppearance(target,byId('phase3GameplayShell'),state.drafts.characterCreator)) return;
     if(target.dataset.forgeFind !== undefined){
       const d = state.drafts.characterCreator;
@@ -3547,7 +3615,7 @@
       const key = target.dataset.phase3AffinityKey;
       const item = selectedAffinityItems(d).find(entry => entry.kind === kind && entry.key === key);
       if(item){
-        if(establishedSheet(d) || d.affinityRolls?.[kind]?.[item.key]?.locked || item.fixed!=null)return;
+        if(establishedSheet(d) || d.affinityRolls?.[kind]?.[item.key]?.locked || d.affinityRolls?.[kind]?.[item.key]?.rollId || item.fixed!=null)return;
         const previous = d.affinityRolls?.[kind]?.[key] || {};
         const dice=[...(previous.dice || ['',''])];
         dice[target.dataset.phase3AffinityValue==='1'?1:0]=target.value;
@@ -3657,6 +3725,7 @@
   });
 
   function handleClick(event){
+    if(event.target.closest('[data-forge-affinities]'))return;
     if(event.target.closest('.forge-card-menu')) {
       const action = event.target.closest('button');
       if(!action) return;
@@ -4043,9 +4112,9 @@
     if(!establishedSheet(d) && !affinityRollsComplete(d)){
       activeTab = 'Affinity Rolls';
       persistForgeDraft();
-      window.toast?.('Enter and lock affinity rolls for selected magic elements before saving.');
+      window.toast?.('Confirm every skill and magical affinity before saving.');
       render();
-      return;
+      return false;
     }
     const storyError=originIssue(d);
     if(storyError){
@@ -4091,7 +4160,30 @@
     const characteristicRules = raceCharacteristicRulesFor(raceEntry);
     const racialInfo = raceInfoPayloadForEntry(raceEntry);
     const characteristics = finalForgeCharacteristics(d);
-    const affinityRolls = finalAffinityRolls(d);
+    let affinityRolls = finalAffinityRolls(d);
+    if(creating){
+      try{
+        d.originCreationId=id;
+        const legacy={magic:{}};
+        for(const item of selectedAffinityItems(d)){
+          const r=affinityRolls[item.kind][item.key];
+          if(r.fixed || r.rollId)continue;
+          if(item.kind==='skills')throw Error('Recover the original skill roll before saving.');
+          legacy[item.kind][item.key]=(r.dice || [r.value]).slice(0,item.mode?2:1).map(Number);
+        }
+        const verified=await affinityAction(d,{op:'finish',legacy});
+        if(!verified || !selectedAffinityItems(d).every(i=>{
+          const row=verified[i.kind]?.[i.key];
+          const prior=affinityRolls[i.kind][i.key];
+          return window.AsteriaForgeSkills.affinity.validRecord(i,row) && row.value===Number(prior.value) &&
+            row.rank===prior.rank && (!prior.rollId || row.rollId===prior.rollId);
+        }))throw Error('A recorded roll changed. Reopen affinity to recover the recorded result.');
+        affinityRolls=verified;
+      }catch(error){
+        window.toast?.(error.message);
+        return false;
+      }
+    }
     // Preserve learned skills and authoritative progression when editing a sheet.
     // Affinity records are caps, never a source of earned ranks.
     const oldSkillSource = existingCharacter?.skills ?? existingCharacter?.selectedSkills ?? existingCharacter?.character?.skills ?? {};
@@ -4101,10 +4193,11 @@
     const starter=creating ? window.AsteriaForgeSkills.initialSkills(skillView) : null;
     const savedSkills = Object.fromEntries(oldSkillRows.filter(([skill]) => typeof skill === 'string' && skill.trim()));
     const savedSkillProgress = Object.assign({}, existingCharacter?.skillProgress || {});
-    affinityRolls.skills = {};
+    if(!creating)affinityRolls.skills = {};
     const historicalRolls = Object.assign({}, existingCharacter?.character?.skillAffinities, existingCharacter?.skillAffinities, existingCharacter?.character?.affinityRolls?.skills, existingCharacter?.affinityRolls?.skills);
     for(const [name, record] of Object.entries(historicalRolls)){
       const key = slug(name);
+      if(creating && record?.rollId)continue; // The retry uses the current verified selections.
       if(record?.locked || !affinityRolls.skills[key]) affinityRolls.skills[key] = record;
     }
     if(starter){
@@ -4125,7 +4218,7 @@
       for(const [name,rank] of Object.entries(starter.skills))savedSkills[name] ??= rank;
       for(const [key,progress] of Object.entries(starter.skillProgress))savedSkillProgress[key] ??= progress;
     }
-    affinityRolls.magic = {...affinityRolls.magic,...existingCharacter?.character?.magic?.affinities,...existingCharacter?.character?.magicAffinities,
+    if(!creating)affinityRolls.magic = {...affinityRolls.magic,...existingCharacter?.character?.magic?.affinities,...existingCharacter?.character?.magicAffinities,
       ...existingCharacter?.character?.affinityRolls?.magic,...existingCharacter?.magicAffinities,...existingCharacter?.affinityRolls?.magic};
     const magicRules = classMagicRulesForDraft(d);
     const classPatrons = classPatronRecordsForDraft(d);
@@ -4330,7 +4423,7 @@
     };
     window.AsteriaCharacterDashboards = window.AsteriaCharacterDashboards || {};
     window.AsteriaCharacterDashboards[id] = window.ensureCharacterDashboardLink?.(id) || dashboard;
-    if(existingCharacter) preserveEstablishedClasses(window.chars[id],existingCharacter);
+    if(existingCharacter && !creating) preserveEstablishedClasses(window.chars[id],existingCharacter);
     if(window.AsteriaTalents && !identityOnly) window.chars[id]=window.AsteriaTalents.prepareForgeTalents(existingCharacter,window.chars[id],window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
     if(existingCharacter){
       // Rebuilding a starter pack or recalculating a talent must never replace owned state.
@@ -4760,7 +4853,7 @@
         mancerAdvantageMagicType:character.mancerAffinity?.advantage || schema.magic?.mancerAffinity?.advantage || '',
         affinityRolls:JSON.parse(JSON.stringify({magic:{...schema.magic?.affinities,...schema.magicAffinities,
           ...schema.affinityRolls?.magic,...character.magicAffinities,...character.affinityRolls?.magic},
-          skills:character.affinityRolls?.skills || schema.affinityRolls?.skills || character.skillAffinities || {}})),
+          skills:{...schema.skillAffinities,...schema.affinityRolls?.skills,...character.skillAffinities,...character.affinityRolls?.skills,...character.skillAffinityResults}})),
         socialClass:character.startingWealth?.socialClass || '',
         originSlug:schema.origin?.slug || character.origin || '',
         backgroundSlug:schema.origin?.slug || character.origin || ''

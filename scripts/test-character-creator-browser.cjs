@@ -302,6 +302,8 @@ async function open(browser,width,height){
         await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-magic]').first().waitFor();
         await inspect(p,'magic');
+        const {bindTestAffinity}=await import('./forge-affinity-fixture.mjs');
+        await bindTestAffinity(p);
         await p.locator('[data-phase3-magic]').first().press('Enter');
         await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-skill]').first().waitFor();
@@ -313,10 +315,20 @@ async function open(browser,width,height){
           await p.locator('.skill-summary li[data-filled=true]').nth(i).waitFor();
         }
         await act('[data-phase3-forge-next]');
-        await p.locator('[data-phase3-affinity-value]').fill('53');
-        await act('[data-phase3-affinity-lock]');
-        await inspect(p,'affinity');
+        await p.locator('.forge-affinity-handoff').waitFor();
         assert.equal(await p.locator('.forge-affinity-handoff [data-source=selected]').count(),6);
+        assert.ok(await next.isDisabled());
+        for(const kind of ['skills','magic']){
+          await act('#af-tab-'+kind);
+          for(const card of await p.locator('.af-card').all()){
+            if(await card.getAttribute('data-locked')==='true')continue;
+            for(const field of await card.locator('[data-phase3-affinity-value]').all())await field.fill('53');
+            await card.locator('[data-phase3-affinity-lock]').click();
+            await card.locator('[data-phase3-affinity-lock]').waitFor({state:'detached'});
+          }
+          await inspect(p,'affinity-'+kind);
+        }
+        assert.ok(await next.isEnabled());
         await act('[data-phase3-forge-next]');
         await p.locator('[data-forge-scroll=stage] .forge-facts').waitFor();
         await inspect(p,'languages');

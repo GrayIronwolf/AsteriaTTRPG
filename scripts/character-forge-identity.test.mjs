@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import canonical from '../data/compendium.js';
-import {fillCharacteristics,runtime,startClasses} from './character-forge-runtime.mjs';
+import {fillSkills,fillCharacteristics,runtime,startClasses} from './character-forge-runtime.mjs';
 
 const races=canonical.entries.filter(e=>e.domain==='race' && e.metadata.playable && !e.gmOnly);
 const race=slug=>races.find(e=>e.slug===slug);
@@ -77,6 +77,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   Object.assign(d.appearance,{distinguishing_features:'Old scar',hair_colour:'#eeaa44'});
   model.setPortrait(d.appearance,'https://example.org/upload.webp','upload');
   model.frame(d.appearance,{x:72,y:34,zoom:210});
+  await fillSkills(api,d);
   const before=copy(d);
   assert.ok(api.persistForgeDraft());
   api.openCharacterForgeHub();api.startNewCharacterForge();

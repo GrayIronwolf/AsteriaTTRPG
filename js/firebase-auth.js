@@ -2078,6 +2078,12 @@ const firebasePublicApi = {
   refreshCharacterTalents: (...args) => callTrustedAction('refreshCharacterTalents', args),
   recordSkillSuccess: (...args) => callTrustedAction('recordSkillSuccess', args),
   chooseSkillTechnique: (...args) => callTrustedAction('chooseSkillTechnique', args),
+  forgeAffinity: (...args) => callTrustedAction('forgeAffinity',args),
+  subscribeAffinityRequests: function(campaignId,notify){
+    if(!db || !currentUser || !campaignId)return ()=>{};
+    return onSnapshot(query(collection(db,'campaigns',campaignId,'affinityRequests'),where('status','==','requested')),
+      snap=>notify(snap.docs.map(d=>d.data())),error=>reportSyncError('affinity-requests-listener',error,{campaignId}));
+  },
   rollSkillAffinity: (...args) => callTrustedAction('rollSkillAffinity', args),
   rollSkillTraining: (...args) => callTrustedAction('rollSkillTraining', args),
   requestStartingWealth: (...args) => callTrustedAction('requestStartingWealth', args),

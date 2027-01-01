@@ -82,13 +82,14 @@ test('stale Forge edits cannot overwrite a newer skill rank, training or GM corr
   assert.equal(await api.saveCharacter('a',{...edit,skillProgress:progress},{expectedCoreRevision:2}),true);
 });
 
-import {dualPatronSheet,startClasses,fillCharacteristics} from './character-forge-runtime.mjs';
+import {dualPatronSheet,startClasses,fillSkills,fillCharacteristics} from './character-forge-runtime.mjs';
 import * as talentSystem from '../src/state/talentModel.mjs';
 
 test('actual two-class Forge payload saves, reloads, permits cosmetic edits and locks aliases',async()=>{
   const client=user('alice'),api=forgeSaveApi(client);
   const sheet=await dualPatronSheet(talentSystem);
   sheet.ownerUid='alice';
+  await confirmSheet(sheet);
   const ref=doc(client,'users/alice/characters/'+sheet.id);
   assert.equal(await api.saveCharacter(sheet.id,sheet,{throwOnError:true}),true);
   const persisted=(await getDoc(ref)).data();
@@ -111,6 +112,7 @@ test('new Forge writes require a valid class list, confirmed patronage and a cle
   const sheet=await dualPatronSheet(talentSystem);
   const client=user('alice');
   const ref=doc(client,'users/alice/characters/vela');
+  await confirmSheet({...sheet,id:'vela'});
   const attempt=payload=>{
     const batch=writeBatch(client);
     batch.set(ref,{...payload,ownerUid:'alice'});
@@ -145,6 +147,7 @@ test('owner can still edit an older character without replacing historical class
 test('identity-only saves are revision checked and cannot write an old inventory, currency or HP',async()=>{
   const client=user('alice'),api=forgeSaveApi(client);
   const sheet=await dualPatronSheet(talentSystem);
+  await confirmSheet(sheet);
   const dest=doc(client,'users/alice/characters/'+sheet.id);
   const before={...sheet,ownerUid:'alice',coreRevision:4,coins:{gold:2},hp:[16,130],inventory:[{id:'current'}]};
   // This fixture represents a progressed character, not a new starting wallet.
@@ -210,6 +213,30 @@ before(()=>{
 });
 after(async()=>{if(admin)await deleteApp(admin);});
 const invoke=(uid,action,requestId,...args)=>executeAction(adminDb,uid,{action,requestId,args},()=>FieldValue.serverTimestamp());
+import {randomUUID} from 'node:crypto';
+import {resolveBuild} from '../functions/forgeAffinity.mjs';
+function selections(s){
+  return {race:s.character.race.slug,classes:s.classSlugs,skills:s.startingSkills.selected,
+    selected:s.magicTypes,links:s.patronMagicTypes,advantage:s.startingMagic.advantage};
+}
+// Run the real callable for every allowed creation fixture. Never seed a
+// permission marker directly, even for the catalogue and racial matrix.
+async function confirmSheet(s){
+  const build=selections(s);
+  const submit=payload=>invoke('alice','forgeAffinity',randomUUID(),'personal',s.id,{...payload,build});
+  for(const item of resolveBuild(canonical.entries,build).items){
+    if(item.fixed!=null)continue;
+    const previous=s.affinityRolls[item.kind][item.key];
+    const faces=(previous?.dice || [previous?.value??64]).slice(0,item.mode?2:1).map(Number);
+    await submit({op:'confirm',kind:item.kind,key:item.key,method:'manual',faces});
+  }
+  const {rolls}=await submit({op:'finish'});
+  s.character.affinityRolls=s.affinityRolls=rolls;
+  s.character.magic.affinities=s.character.magicAffinities=s.magicAffinities=rolls.magic;
+  s.character.skillAffinities=s.skillAffinities=rolls.skills;
+  // Independent aliases, as in the serialized browser payload.
+  Object.assign(s,JSON.parse(JSON.stringify(s)));
+}
 async function startWallet(tier,source){
   const template=source ?? await dualPatronSheet(talentSystem);
   const id='hero-'+tier;
@@ -219,6 +246,7 @@ async function startWallet(tier,source){
   const client=user('alice'),api=forgeSaveApi(client);
   const ref=doc(client,'users/alice/characters/'+id);
   const options={throwOnError:true,initialForge:true};
+  await confirmSheet(sheet);
   const save=()=>api.saveCharacter(id,structuredClone(sheet),options);
   return {id,sheet,ref,save,client};
 }
@@ -429,6 +457,7 @@ test('all compiled racial profiles accept a dual religious sheet, including nine
       s.characteristics[k]=s.character.characteristics[k]=finalValue(value,rules,k);
     }
     for(const [id,k] of [['hp','constitution'],['sp','endurance'],['mp','wisdom']])s[id]=Array(2).fill(10+10*s.characteristics[k]);
+    await confirmSheet(s);
     assert.equal(await api.saveCharacter(s.id,s,{throwOnError:true,initialForge:true}),true,race.slug);
     assert.deepEqual((await getDoc(doc(client,'users/alice/characters/'+s.id))).data().characteristics,s.characteristics);
   }
@@ -500,6 +529,7 @@ test('every public skill including punctuation round-trips through the compiled 
     const picked=Array.from({length:6},(_,i)=>index.rows[(start+i)%index.rows.length].id);
     const data=initialSkills(selection({skills:picked},race,index));
     const next={...sheet,id:'catalogue-'+start,...data,character:{...sheet.character,skills:Object.keys(data.skills)}};
+    await confirmSheet(next);
     assert.equal(await api.saveCharacter(next.id,next,{throwOnError:true,initialForge:true}),true);
     const saved=(await getDoc(doc(client,'users/alice/characters/'+next.id))).data();
     assert.deepEqual(saved.startingSkills.selected,picked);
@@ -566,6 +596,7 @@ test('maximum Druid and Mancer allocation saves six class elements plus a separa
     }
     api.lockAffinityRoll('magic',key);
   }
+  await fillSkills(api,d);
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,1,messages.join(' '));
   const {sheet,ref,save}=await startWallet('skilled',JSON.parse(JSON.stringify(writes[0][1])));
@@ -593,4 +624,123 @@ test('maximum Druid and Mancer allocation saves six class elements plus a separa
   const receipt=doc(ref,'forgeGrants','magicAffinities');
   await assert.rejects(getDoc(receipt),e=>e.code==='permission-denied');
   assert.deepEqual((await db.doc(receipt.path).get()).data(),sheet.magicAffinities);
+});
+
+test('Stage 8 reserves digital draws across concurrent submissions and validates every alias at creation',async()=>{
+  const h=await startWallet('common');
+  const build=selections(h.sheet);
+  const action=args=>invoke('alice','forgeAffinity',randomUUID(),'personal','reserved',{build,...args});
+  const spec={kind:'skills',key:'archery',method:'digital'};
+  const [a,b]=await Promise.all([action({...spec,op:'draw'}),action({...spec,op:'draw'})]);
+  const roll=a.bank.skills.archery;
+  assert.deepEqual(roll,b.bank.skills.archery);
+  assert.equal(roll.dice.length,1);
+  assert.equal(roll.locked,false);
+  assert.equal(roll.originalD100,roll.roll.results[0].faces[0]);
+  await assert.rejects(action({...spec,op:'confirm',method:'manual',faces:[100]}),/digital/);
+  await assert.rejects(action({...spec,op:'confirm',rollId:'wrong'}),/digital/);
+  await action({...spec,op:'confirm',rollId:roll.rollId});
+  const repeat=await action({...spec,op:'draw'});
+  assert.equal(repeat.bank.skills.archery.rollId,roll.rollId);
+  assert.equal(repeat.bank.skills.archery.locked,true);
+  await assert.rejects(action({op:'finish'}),/Confirm/);
+  for(const value of [0,101,3.4,'12',null])await assert.rejects(action({op:'confirm',kind:'skills',key:'stealth',method:'manual',faces:[value]}));
+  const privateRef=doc(h.client,'forgeAffinityDrafts/alice/characters/'+h.id);
+  await assert.rejects(getDoc(privateRef),e=>e.code==='permission-denied');
+  await assert.rejects(setDoc(privateRef,{seal:{}}),e=>e.code==='permission-denied');
+  const forged=structuredClone(h.sheet);
+  for(const bucket of [forged.affinityRolls.skills,forged.character.affinityRolls.skills,forged.skillAffinities,forged.character.skillAffinities]){
+    Object.assign(bucket.archery,{value:100,dice:[100],rank:'Grandmaster',rankModifier:5,affinityRange:'99-100'});
+  }
+  await assert.rejects(forgeSaveApi(h.client).saveCharacter(h.id,forged,{throwOnError:true,initialForge:true}),e=>e.code==='permission-denied');
+  assert.equal(await h.save(),true);
+  await assert.rejects(setDoc(h.ref,{skillAffinities:{archery:{value:100}}},{merge:true}),e=>e.code==='permission-denied');
+});
+
+test('GM approval binds one skill to its owner and campaign and updates all records without training',async()=>{
+  const h=await startWallet('common');
+  await h.save();
+  const {source,shared}=await linkWallet(h);
+  const before=(await source.get()).data();
+  const act=(uid,op,extra={},cid='coast')=>invoke(uid,'forgeAffinity',randomUUID(),cid,h.id,{kind:'skills',key:'archery',op,...extra});
+  await assert.rejects(act('alice','request',{},'personal'));
+  await assert.rejects(act('alice','request',{kind:'magic',key:'fire-magic'}));
+  const ask=async()=> (await act('alice','request',{reason:'Physical die fell off the table'})).requests.archery.id;
+  const decide=(uid,token,decision)=>act(uid,'review',{token,ownerUid:'alice',decision});
+  let token=await ask();
+  const req='campaigns/coast/affinityRequests/'+token;
+  assert.equal((await getDoc(doc(user('gm'),req))).data().previous.rank,before.skillAffinities.archery.rank);
+  await assert.rejects(getDoc(doc(user('bob'),req)),e=>e.code==='permission-denied');
+  await assert.rejects(setDoc(doc(user('gm'),req),{status:'approved'},{merge:true}),e=>e.code==='permission-denied');
+  for(const uid of ['alice','bob'])await assert.rejects(decide(uid,token,'approved'));
+  await decide('gm',token,'declined');
+  await assert.rejects(act('alice','confirm',{approval:token,method:'manual',faces:[90]}));
+  token=await ask();
+  await decide('gm',token,'approved');
+  await assert.rejects(decide('gm',token,'approved'));
+  const payload={approval:token,method:'manual',faces:[99]};
+  await assert.rejects(act('alice','confirm',{...payload,key:'stealth'}));
+  await assert.rejects(act('alice','confirm',payload,'other'));
+  const attempts=await Promise.allSettled([act('alice','confirm',payload),act('alice','confirm',payload)]);
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  for(const ref of [source,shared]){
+    const row=(await ref.get()).data();
+    const record=row.skillAffinityResults.archery;
+    assert.equal(record.rank,'Grandmaster');
+    assert.equal(record.history[0].value,before.skillAffinities.archery.value);
+    assert.equal(record.history[0].approvedBy,'gm');
+    for(const bucket of [row.affinityRolls.skills,row.character.affinityRolls.skills,row.skillAffinities,row.character.skillAffinities])assert.deepEqual(bucket.archery,record);
+    assert.deepEqual(row.skillProgress,before.skillProgress);
+    assert.deepEqual(row.magicAffinities,before.magicAffinities);
+    assert.deepEqual(row.coins,before.coins);
+  }
+  assert.equal((await adminDb.doc('campaigns/coast/events/affinity-'+token).get()).data().targetOwnerUid,'alice');
+  await assert.rejects(act('alice','confirm',payload));
+});
+
+test('draft approvals preserve the original lock until the authorised digital replacement is confirmed',async()=>{
+  const h=await startWallet('common');
+  await adminDb.doc('campaigns/north').set({ownerUid:'gm',roles:{alice:'player'}});
+  const build=selections(h.sheet);
+  const act=(uid,op,extra={})=>invoke(uid,'forgeAffinity',randomUUID(),'north',h.id,
+    {op,build,kind:'skills',key:'archery',...extra});
+  const pending=await act('alice','request',{name:'Vela'});
+  const approval=pending.requests.archery.id;
+  const original=h.sheet.skillAffinities.archery;
+  assert.deepEqual((await act('alice','finish')).rolls.skills.archery,original);
+  await act('gm','review',{token:approval,decision:'approved',ownerUid:'alice'});
+  const spec={approval,method:'digital'};
+  const reserved=(await act('alice','draw',spec)).requests.archery.replacement;
+  assert.deepEqual((await act('alice','draw',spec)).requests.archery.replacement,reserved);
+  assert.deepEqual((await act('alice','finish')).rolls.skills.archery,original);
+  await act('alice','confirm',{...spec,rollId:reserved.rollId});
+  await assert.rejects(h.save(),e=>e.code==='permission-denied');
+  const current=(await act('alice','finish')).rolls.skills.archery;
+  assert.equal(current.history[0].rollId,original.rollId);
+  assert.equal(current.value,reserved.originalD100);
+  await assert.rejects(act('alice','draw',spec));
+  await confirmSheet(h.sheet);
+  assert.equal(await h.save(),true);
+});
+
+test('Air Pixie fixed Air and opposing Earth resolve to 100 and 0 without rolling or consuming extra slots',async()=>{
+  const build={race:'air-pixie',classes:['fighter'],selected:['Earth Magic'],
+    skills:['Archery','Survival','Stealth','Athletics','Shield Use','Alchemy']};
+  const execute=input=>invoke('alice','forgeAffinity',randomUUID(),'personal','fixed',{build,...input});
+  for(const i of resolveBuild(canonical.entries,build).items){
+    if(i.kind==='skills')await execute({op:'confirm',kind:i.kind,key:i.key,method:'manual',faces:[45]});
+    else {
+      await assert.rejects(execute({op:'draw',kind:i.kind,key:i.key,method:'digital'}),/cannot be rolled/);
+      await assert.rejects(execute({op:'confirm',kind:i.kind,key:i.key,method:'manual',faces:[67]}),/cannot be rolled/);
+    }
+  }
+  const {magic}= (await execute({op:'finish'})).rolls;
+  assert.deepEqual(Object.keys(magic).sort(),['air-magic','earth-magic']);
+  assert.equal(magic['air-magic'].value,100);
+  assert.equal(magic['earth-magic'].value,0);
+  for(const r of Object.values(magic)){
+    assert.ok(r.locked && r.fixed);
+    assert.deepEqual(r.dice,[]);
+    assert.equal(r.rollId,undefined);
+  }
 });

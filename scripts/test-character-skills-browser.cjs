@@ -213,6 +213,8 @@ async function run(p,width,height,seed,grants=false){
   await next.click();
   await first.waitFor();
   await counted(6);
+  const {bindTestAffinity}=await import('./forge-affinity-fixture.mjs');
+  await bindTestAffinity(p);
   await next.click();
   await loc('.forge-affinity-handoff').waitFor();
   assert.equal(await loc('.forge-affinity-handoff [data-source=selected]').count(),6);

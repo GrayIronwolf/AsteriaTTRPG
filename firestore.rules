@@ -556,6 +556,17 @@ service cloud.firestore {
         sheet.coins == (locked ? {} : (unit == 'copper' ? {'copper':amount} : {'silver':amount})) &&
         validForgeStats(sheet);
     }
+    // Only asteriaAction can create an affinity seal. Bind every selected ID,
+    // source, outcome and alias to the exact owner and prospective character.
+    function sealedAffinities(uid,id,s) {
+      let seal = get(/databases/$(database)/documents/forgeAffinityDrafts/$(uid)/characters/$(id)).data.seal;
+      let rolls = seal.rolls;
+      return seal.race == s.character.race.slug && seal.classes == s.classSlugs &&
+        seal.startingSkills == s.startingSkills && seal.startingMagic == s.startingMagic &&
+        s.affinityRolls == rolls && s.character.affinityRolls == rolls &&
+        s.skillAffinities == rolls.skills && s.character.skillAffinities == rolls.skills &&
+        s.get('skillAffinityResults', {}) == {} && s.magicAffinities == rolls.magic;
+    }
     function initialGrant(uid,characterId,sheet) {
       let marker = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/starting;
       let magic = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/magic;
@@ -688,7 +699,8 @@ service cloud.firestore {
         allow create: if ownsUserData(uid) && request.resource.data.ownerUid == uid &&
           validCharacterCreation(request.resource.data) &&
           initialGrant(uid,characterId,request.resource.data) &&
-          skillAffinityFields(request.resource.data) == [{},{},{},{},{}] &&
+          (request.resource.data.get('forgeClassVersion',0) == 2 ||
+            skillAffinityFields(request.resource.data) == [{},{},{},{},{}]) &&
           matchingLinkedOwner(request.resource.data, characterId, uid);
         allow update: if ownsUserData(uid) && resource.data.ownerUid == uid &&
           (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
@@ -717,6 +729,7 @@ service cloud.firestore {
           allow create: if key == 'skills' && ownsUserData(uid) &&
             !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
             getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data.startingSkills == request.resource.data &&
+            sealedAffinities(uid,characterId,getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data) &&
             validForgeSkills(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
           allow read, update, delete: if false;
         }
@@ -828,8 +841,7 @@ service cloud.firestore {
     }
 
     match /campaignMemberProjections/{uid} {
-
-    match /campaigns/{campaignId} {
+      match /campaigns/{campaignId} {
         allow read: if ownsUserData(uid);
         allow write: if false;
       }
@@ -860,6 +872,11 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid && isCampaignOwner(sharedCampaign(request.resource.data.campaignId)) && sharedCampaign(request.resource.data.campaignId).get('membershipSchemaVersion', 1) == 1;
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.campaignId == resource.data.campaignId && sharedCampaign(resource.data.campaignId).get('membershipSchemaVersion', 1) == 1;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid && sharedCampaign(resource.data.campaignId).get('membershipSchemaVersion', 1) == 1;
+    }
+
+    match /campaigns/{campaignId}/affinityRequests/{token} {
+      allow read: if isCampaignGM(campaignId);
+      allow write: if false;
     }
 
     match /campaigns/{campaignId} {

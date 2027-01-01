@@ -4,7 +4,7 @@ import canonical from '../data/compendium.js';
 import {forgeOrigin as origin} from '../js/asteria-forge-origin.mjs';
 import {choices,setBirthplace} from '../src/state/forgeBirthplace.mjs';
 import {characterCurrencyCopper} from '../src/state/shopTransactionModel.mjs';
-import {fillCharacteristics,startClasses} from './character-forge-runtime.mjs';
+import {fillSkills,fillCharacteristics,startClasses} from './character-forge-runtime.mjs';
 
 const entries=canonical.entries.filter(e=>e.domain==='origin');
 function ready(){
@@ -32,6 +32,7 @@ test('exact denominations use the existing wallet conversion, locked funds never
 });
 test('a social class and compatible background are required even for direct saves, no preview effects',async()=>{
   const {api,click,d,writes,window}=ready();
+  await fillSkills(api,d);
   const stats=api.finalForgeCharacteristics(d);
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,0);
@@ -74,6 +75,7 @@ test('custom narrative, multi-member family and birthplace survive resume, revie
   assert.equal(origin.familySummary(restored.family_tree.siblings),'Rin\nCato');
   assert.match(api.renderCharacterReview(true),/North &lt;Harbour&gt;/);
   assert.match(api.renderCharacterReview(true),/Raised abroad/);
+  await fillSkills(api,restored);
   await api.saveCharacterFromDraft();
   const [id,sheet]=writes[0];
   assert.deepEqual(sheet.coins,{});

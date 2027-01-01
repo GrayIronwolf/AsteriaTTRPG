@@ -12,12 +12,12 @@ For a published grant, use the race's `metadata.automaticRacialSkills` list with
 
 ## Saving and affinity
 
-The creation transaction writes the sheet and immutable receipts at `forgeGrants/starting` and `forgeGrants/skills` under the owner's character. The second receipt holds the `startingSkills.selected` and `startingSkills.racial` ID lists. The rules validate the same post-transaction sheet, including exact ID and name pairs, the race's compiled grants, Novice ranks, empty training and techniques, and the absence of player-supplied affinity rolls. Each receipt has its own Firestore evaluation budget. Any failure rejects the batch. Existing characters need no new receipt. Their earned skills remain read-only in the Forge.
+The creation transaction writes the sheet and immutable receipts at `forgeGrants/starting` and `forgeGrants/skills` under the owner's character. The second receipt holds the `startingSkills.selected` and `startingSkills.racial` ID lists. The rules validate the same post-transaction sheet, including exact ID and name pairs, the race's compiled grants, Novice ranks, empty training and techniques, and agreement with server-confirmed affinity rolls. Each receipt has its own Firestore evaluation budget. Any failure rejects the batch. Existing characters need no new receipt. Their earned skills remain read-only in the Forge.
 
-The affinity step receives each skill's ID, acquisition source and any matching historical roll. Removed skills keep their locked rolls in the local draft so reselecting them cannot provide another attempt. Stage 7 never rolls a D100. The existing trusted gameplay path remains responsible for recording skill affinity and training. Skill & Magic Affinity follows at Stage 8.
+The affinity step receives each skill's ID, acquisition source and any matching historical roll. Removed skills keep their locked rolls in the local draft so reselecting them cannot provide another attempt. Stage 7 never rolls a D100. [Stage 8](character-forge-affinity.md) records the starting rolls through the trusted action. The existing gameplay system handles later training.
 
 ## Verification and release
 
 Run `npm run build`, then `npm test` and `npm run test:firebase`. Run `node scripts/test-character-skills-browser.cjs 8674` with Playwright against the built site. Set `FORGE_SCREENSHOT_DIR` to capture the canonical and clearly labelled fixture runs. The full creator browser test also checks the handoff, final save and subsequent edit.
 
-Coordinate the reviewed website and Firestore rules releases. The existing rules do not accept the new skills receipt and the updated rules require it for a new Forge sheet. Refresh open Forge tabs at cutover. This change adds no Cloud Function and changes no deployment workflow.
+Coordinate the reviewed website, asteriaAction and Firestore rules releases. The existing rules do not accept the new skills receipt and the updated rules require it for a new Forge sheet. Refresh open Forge tabs at cutover. The existing callable gains an action. Deployment workflows are unchanged.

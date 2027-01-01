@@ -32,6 +32,10 @@ function loadActiveDashboard(){
 window.addEventListener('hashchange',loadActiveDashboard);
 document.documentElement.dataset.asteriaLiveCharacterDashboard = 'active';
 window.AsteriaForgeSkills = forgeSkills;
+window.mountForgeAffinities = async (host,props) => {
+  const {mountAffinities}=await import('./forge/mountAffinities.jsx');
+  if(host.isConnected)return mountAffinities(host,props);
+};
 window.mountForgeSkills = async (host, props) => {
   const {mountForgeSkills} = await import('./forge/mountForgeSkills.jsx');
   if (host.isConnected) return mountForgeSkills(host, props);
@@ -94,10 +98,10 @@ loadActiveDashboard();
 window.dispatchEvent(new CustomEvent('asteria:react-ready'));
 
 // Load the existing 3D tray only when the player inspects a recorded roll.
-window.AsteriaShowForgeRoll=async record=>{
+window.AsteriaShowForgeRoll=async (record,outcome)=>{
   try{
     const {showForgeRoll}=await import('./dice/mountForgeDice.jsx');
-    showForgeRoll(record);
+    showForgeRoll(record,outcome);
   }catch{
     window.toast?.('The dice viewer could not load. Your roll is still recorded.');
   }

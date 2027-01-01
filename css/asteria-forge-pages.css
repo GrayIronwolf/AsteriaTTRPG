@@ -1630,16 +1630,16 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
 #phase3GameplayShell .forge-element-preview small{color:var(--forge-gold)}
 #phase3GameplayShell .forge-element-preview p{margin:4px 0;font-size:.9rem}
 @media(min-width:1101px){
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-live-portrait{height:clamp(100px,12dvh,180px)}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-live-summary{
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-portrait{height:clamp(100px,12dvh,180px)}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-summary{
     padding:6px;gap:1px;margin-bottom:6px;font-size:clamp(.89rem,.97vw,.98rem);line-height:1.15
   }
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-live-stats{margin:5px 0;gap:3px}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-live-stats>div{padding-block:3px}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-live-resources{padding-top:5px;gap:2px}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-live-resources>div{font-size:.94rem}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-element-preview{margin-top:0;font-size:.95rem}
-  #phase3GameplayShell .forge-creation-shell:has(.forge-elements) .forge-creation-stepper button{min-height:clamp(33px,3.6dvh,50px);padding-block:2px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-stats{margin:5px 0;gap:3px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-stats>div{padding-block:3px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-resources{padding-top:5px;gap:2px}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-live-resources>div{font-size:.94rem}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-element-preview{margin-top:0;font-size:.95rem}
+  #phase3GameplayShell .forge-creation-shell:has(.forge-elements,[data-forge-affinities]) .forge-creation-stepper button{min-height:clamp(33px,3.6dvh,50px);padding-block:2px}
 }
 @media (min-width:1500px) and (max-height:1199px){
   #phase3GameplayShell .forge-creation-main:has(.forge-elements) .forge-stage-heading h2{font-size:2rem!important}

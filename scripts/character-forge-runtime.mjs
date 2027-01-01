@@ -1,3 +1,4 @@
+import {fixtureAffinity} from './forge-affinity-fixture.mjs';
 import * as forgeSkills from '../src/state/forgeSkills.mjs';
 import {forgeStats} from '../js/asteria-forge-characteristics.mjs';
 import {forgeOrigin} from '../js/asteria-forge-origin.mjs';
@@ -11,7 +12,7 @@ export function runtime(talents,registry=canonical){
   const messages=[], writes=[], storage=new Map();
   const window={AsteriaForgeSkills:forgeSkills,AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,
     chars:{}, session:{uid:'owner'}, AsteriaTalents:talents, ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:registry,
-    AsteriaFirebase:{getUser:()=>({uid:window.session.uid}),isReady:()=>true,
+    AsteriaFirebase:{forgeAffinity:fixtureAffinity(registry.entries),getUser:()=>({uid:window.session.uid}),isReady:()=>true,
       saveCharacter:async(id,character)=>{writes.push([id,character]);return true;}},
     toast:message=>messages.push(message),
     addEventListener(){}, dispatchEvent(){},
@@ -30,7 +31,7 @@ export function runtime(talents,registry=canonical){
   }
   vm.runInContext(js.replace(/\}\)\(\);\s*$/,`render=()=>{};
     window.test={startNewCharacterForge,editForgedCharacter,saveCharacterFromDraft,
-      toggleSkill,forgeSkills,toggleMagicType,magicSelectionIssues,renderMagicSelection,classMagicRulesForDraft,finalAffinityRolls,affinityRollsComplete,restoreForgeSequence,selectedAffinityItems,renderAffinityRolls,lockAffinityRoll,skillCatalogue,
+      affinityAction,affinityView,affinityBuild,toggleSkill,forgeSkills,toggleMagicType,magicSelectionIssues,renderMagicSelection,classMagicRulesForDraft,finalAffinityRolls,affinityRollsComplete,restoreForgeSequence,selectedAffinityItems,renderAffinityRolls,lockAffinityRoll,skillCatalogue,
       draft,renderCharacterCreator,renderForgeLivePreview,finalForgeCharacteristics,forgeRaceFamily,forgeRaceFamilies,
       forgeDatabaseEntries,forgeRaceFamilyReady,forgeTabsForDraft,forgeRequirement,forgeTabComplete,
       classSelectionIssue,renderClassSelection,renderCharacterReview,patronGroups,patronRestriction,validPatron,religiousClassSelections,religiousPatronIssues,activePatronClass,handleInput,goForgeTab,persistForgeDraft,handleClick,navigateForge,openCharacterForgeHub,
@@ -75,7 +76,14 @@ export async function dualPatronSheet(talentSystem){
   d.details.name='Vela';
   fillCharacteristics(d);
   Object.assign(d,{socialClass:'skilled',originSlug:'scholar'});
+  await fillSkills(api,d);
   await api.saveCharacterFromDraft();
   if(!writes.length) throw Error(messages.join(' '));
   return JSON.parse(JSON.stringify(writes[0][1]));
+}
+
+export async function fillSkills(api,d,value=73){
+  for(const item of api.selectedAffinityItems(d).filter(i=>i.kind==='skills')){
+    await api.affinityAction(d,{op:'confirm',kind:'skills',key:item.key,method:'manual',faces:[value]});
+  }
 }

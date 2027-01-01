@@ -1,3 +1,4 @@
+import {AffinityRequests} from './AffinityRequests.jsx';
 import {WealthRequests} from './StartingWealth.jsx';
 import { CampaignInformationWorkspace } from './CampaignInformationWorkspace.jsx';
 import { PCInventory } from './PCInventory.jsx';
@@ -528,6 +529,7 @@ function PlayerManagementTools({ campaignId, characters }) {
     <div className="react-recipient-actions"><button onClick={()=>setSelected(Object.keys(characters))}>Select All</button><button onClick={()=>setSelected([])}>Clear</button><span>{selected.length} selected</span></div>
     <div className="react-recipient-grid">{Object.values(characters).map(character=><label key={character.id}><input type="checkbox" checked={selected.includes(character.id)} onChange={event=>setSelected(ids=>event.target.checked?[...new Set([...ids,character.id])]:ids.filter(id=>id!==character.id))}/>{character.name}</label>)}</div>
     <div className="react-gm-grant-grid"><section><h3>Grant Player Title</h3><label>Title<input value={title} onChange={event=>setTitle(event.target.value)} placeholder="e.g. Hero of Elarion"/></label><button className="primary" disabled={busy||!selected.length||!title.trim()} onClick={async()=>{const result=await run(()=>firebaseService.grantTitle(campaignId,selected,title),'Title granted to selected characters.');if(result?.ok)setTitle('');}}>Grant Title</button></section><section><h3>Grant Storage Slots</h3><label>Additional Slots<ManualNumberInput min="1" max="10" value={slots} onChange={event=>setSlots(event.target.value)}/></label><button className="primary" disabled={busy||!selected.length} onClick={()=>{if(!isManualNumber(slots,{min:1,max:10}))return setMessage('Enter a whole slot amount from 1 to 10.');return run(()=>firebaseService.grantStorageSlots(campaignId,selected,manualNumber(slots)),'Storage slots granted.');}}>Grant Slots</button></section></div>
+    <AffinityRequests campaignId={campaignId} key={campaignId}/>
     <WealthRequests campaignId={campaignId} characters={characters}/>
     <section className="react-title-manager"><h3>New Skill Requests</h3>
       {outstandingSkillRequests.map(request=><article key={request.characterId+':'+request.id}>
