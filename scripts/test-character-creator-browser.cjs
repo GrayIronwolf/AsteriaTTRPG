@@ -336,7 +336,17 @@ async function open(browser,width,height){
         assert.ok(await next.isEnabled());
         await inspect(p,'languages');
         await act('[data-phase3-forge-next]');
-        await act('[data-phase3-pack=explorer-pack]');
+        // The catalogue is lazy-loaded on entry. Wait for the actual grants before checking for a fixed size.
+        await p.locator('.eq-universal').waitFor();
+        const meals=p.locator('[data-forge-gear-field=ration]');
+        if(await meals.count()){
+          assert.ok(await next.isDisabled());
+          await meals.selectOption({label:'Medium'});
+          assert.match(await p.locator('.eq-universal').textContent(),/Medium Food Ration ×3/);
+        }
+        await act('[data-forge-gear="pack|"]');
+        assert.ok(await next.isEnabled());
+        assert.equal(await p.locator('[data-forge-gear="pack|"][aria-pressed=true]').count(),1);
         await inspect(p,'equipment');
         await act('[data-phase3-forge-next]');
         const save=p.locator('[data-phase3-save-character]');
@@ -353,6 +363,10 @@ async function open(browser,width,height){
         const first=await stored();
         assert.deepEqual(first.talents,{});assert.deepEqual(first.spells,[]);assert.equal(first.level,0);assert.equal(first.backstory.backstory,'North coast');
         assert.deepEqual(first.coins,{silver:30});
+        assert.equal(first.startingEquipment.spent,0);
+        assert.equal(first.startingEquipment.pack,null);
+        assert.ok(first.inventory.some(i=>i.catalogId==='waterskin' && i.qty===1));
+        assert.ok(first.inventory.some(i=>i.catalogId.endsWith('food-ration') && i.qty===3));
         assert.deepEqual(first.languages,first.startingLanguages.racial);
         assert.equal(first.startingLanguages.additional,'');
         assert.equal(first.originTitle,'Scholar');

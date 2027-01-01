@@ -75,43 +75,6 @@
     { slug:'outcast', title:'Outcast', tags:['street','shadow'], skills:['Stealth'] },
     { slug:'scholar', title:'Scholar', tags:['study','lore'], skills:['Arcana'] }
   ];
-  const EQUIPMENT_PACKS = [
-    {
-      slug:'adventurer-pack',
-      title:'Adventurer Pack',
-      category:'General',
-      summary:'A balanced kit for travel, ruins, and first expeditions.',
-      items:['Iron Rations','Health Potion','Longsword','Wooden Shield']
-    },
-    {
-      slug:'scholar-pack',
-      title:'Scholar Pack',
-      category:'Knowledge',
-      summary:'A research-focused kit for lore, notes, and careful travel.',
-      items:['Mana Potion','Health Potion']
-    },
-    {
-      slug:'explorer-pack',
-      title:'Explorer Pack',
-      category:'Travel',
-      summary:'Supplies for wilderness routes, scouting, and difficult terrain.',
-      items:['Iron Rations','Stamina Potion','Longbow']
-    },
-    {
-      slug:'soldier-pack',
-      title:'Soldier Pack',
-      category:'Martial',
-      summary:'Simple frontline equipment for a new martial character.',
-      items:['Longsword','Wooden Shield','Health Potion']
-    },
-    {
-      slug:'hunter-pack',
-      title:'Hunter Pack',
-      category:'Ranged',
-      summary:'A practical kit for tracking, archery, and field survival.',
-      items:['Longbow','Stamina Potion','Iron Rations']
-    }
-  ];
   const SKILL_RANKS = ['Novice','Initiate','Apprentice','Journeyman','Adept','Expert','Master','Grandmaster'];
   // The shared AFFINITY_RANKS are also used by the trusted Forge action.
   const AFFINITY_RANKS = kind=>window.AsteriaForgeSkills.affinity.charts[kind];
@@ -436,36 +399,13 @@
     };
   }
 
-  function forgeInventoryItem(entry, fallbackSlug){
-    const metadata=Object.assign({},entry?.metadata||{});
-    const snapshot=entry?.id ? window.AsteriaInventory?.itemSnapshot?.(entry,1) : null;
-    const definition=JSON.parse(JSON.stringify(entry||{}));
-    const id=snapshot?.id||entry?.slug||fallbackSlug||slug(entry?.title||entry?.name||'item');
-    return Object.assign({},metadata,definition,snapshot||{}, {
-      id,
-      catalogId:id,
-      name:entry?.title||entry?.name||titleCase(fallbackSlug),
-      title:entry?.title||entry?.name||titleCase(fallbackSlug),
-      qty:1,
-      equipped:false,
-      equippedSlot:'',
-      raw:Object.assign({},metadata,definition)
-    });
-  }
-
   function armourPreviewForDraft(d = draft()){
     const raceEntry=entryBySlug('race',d.raceSlug);
-    if(d.editCharacterId && window.chars?.[d.editCharacterId] && window.AsteriaArmour?.calculateCharacterAC){
+    if(establishedSheet(d) && window.AsteriaArmour?.calculateCharacterAC){
       return window.AsteriaArmour.calculateCharacterAC({...window.chars[d.editCharacterId],race:raceEntry});
     }
     const naturalAC=raceInfoPayloadForEntry(raceEntry).naturalAC;
-    const pack=EQUIPMENT_PACKS.find(value=>value.slug===d.equipmentPackSlug);
-    const inventory=(pack?resolveEquipmentPack(pack):[]).map(entry=>forgeInventoryItem(entry,entry.slug));
-    inventory.forEach(item=>{
-      const piece=window.AsteriaArmour?.resolveArmourPiece?.(item);
-      if(piece){item.equipped=true;item.equippedSlot=piece.location;item.slot=piece.location;}
-    });
-    const character={race:raceEntry,naturalAC,raceData:raceInfoPayloadForEntry(raceEntry),inventory,equipment:{}};
+    const character={race:raceEntry,naturalAC,raceData:raceInfoPayloadForEntry(raceEntry),inventory:[],equipment:{}};
     return window.AsteriaArmour?.calculateCharacterAC?.(character)||{naturalAC,armourAC:0,armourTypeSetBonus:0,modifierTotal:0,rawAC:naturalAC,finalAC:naturalAC,validation:{errors:[],warnings:[]}};
   }
 
@@ -1252,7 +1192,9 @@
           index>2 && identityIssue(d) ? 'Appearance' : index>3 && originIssue(d) ? 'Origin' :
           index>4 && characteristicIssue(d) ? 'Characteristics' : index>5 && magicSelectionIssues(d).length ? 'Magic' :
           index>6 && forgeSkills(d).issue ? 'Skills' :
-          index>7 && !forgeTabComplete('Affinity Rolls',d) ? 'Affinity Rolls' : '';
+          index>7 && !forgeTabComplete('Affinity Rolls',d) ? 'Affinity Rolls' :
+          index>8 && !forgeTabComplete('Languages',d) ? 'Languages' :
+          index>9 && !forgeTabComplete('Equipment',d) ? 'Equipment' : '';
         if(redirect && redirect !== activeTab){
           activeTab = d.activeTab = redirect;
           return render();
@@ -1334,13 +1276,14 @@
     if(tab === 'Appearance') return !identityIssue(d);
     if(tab === 'Origin') return !originIssue(d);
     if(tab === 'Characteristics') return !characteristicIssue(d);
-    if(tab === 'Equipment' && (d.editCharacterId || d.equipmentPackSlug)) return true;
+    if(tab === 'Equipment')return !equipmentView(d).issue;
     return d.visited.includes(tab);
   }
 
   function forgeRequirement(tab,d){
     if(tab === 'Race' && !forgeRaceFamilyReady(d)) return 'Choose a family and an individual race.';
     if(tab === 'Appearance') return identityIssue(d);
+    if(tab === 'Equipment')return equipmentView(d).issue;
     if(tab === 'Languages') return languageView(d).issue || religiousPatronIssues(d)[0] || '';
     if(tab === 'Origin') return originIssue(d);
     if(tab === 'Characteristics') return characteristicIssue(d);
@@ -1365,7 +1308,7 @@
       (index>2 && !!identityIssue(d)) || (index>3 && !!originIssue(d)) ||
       (index>4 && !!characteristicIssue(d)) || (index>5 && !!magicSelectionIssues(d).length) ||
       (index>6 && !!forgeSkills(d).issue) || (index>7 && !forgeTabComplete('Affinity Rolls',d)) ||
-      (index>8 && !forgeTabComplete('Languages',d));
+      (index>8 && !forgeTabComplete('Languages',d)) || (index>9 && !forgeTabComplete('Equipment',d));
   }
 
   function navigateForge(tab){
@@ -1933,7 +1876,7 @@
       ['Social class',wealth?.group.name || 'Unselected'],
       ['Background',title || origin?.title || existing?.originTitle || existing?.character?.origin?.title || 'Unselected'],
       ['Birthplace',d.origin.birthplace || 'Unspecified'],
-      ['Starting wealth',wealth ? wealth.value+(wealth.locked?' · Locked':d.editCharacterId?' · Issued':' · At forging') : forgeWealth(existing?.startingWealth)],
+      ['Starting wealth',wealth ? wealth.value+(wealth.locked?' · Locked':existing?' · Issued':' · At forging') : forgeWealth(existing?.startingWealth)],
       ...(wealth?[['Approval',wealth.status]]:[]),
       ...(race || existing ? languageView(d).rows : [['Languages','—']]),
       [existing ? 'Learned skills' : 'Starting skills ('+forgeSkills(d).selected.length+'/6)',skillNames(d)],
@@ -1943,6 +1886,7 @@
         <h3 class="forge-live-name">${esc(d.details.name || 'Unnamed Character')}</h3>
       </div>
       <dl class="forge-live-summary">${rows.map(([label,value,entry]) => `<div><dt>${esc(label)}</dt><dd>${entry ? forgeEmblem(entry) : label==='Starting wealth' && wealth ? `<img width="20" height="20" alt="" src="assets/currency/${window.AsteriaForgeOrigin.coinArt[wealth.group.key]}.png"> ` : ''}${esc(value)}</dd></div>`).join('')}</dl>
+      ${equipmentPreview(d)}
       ${d.classSlug && (activeTab==='Magic' || d.magicTypes.length || racialMagicTypesForDraft(d).length)?renderMagicPreview(d):''}
       ${activeTab==='Affinity Rolls'?affinityPreview(d):''}
       <h3 class="forge-divider">Characteristics</h3>
@@ -2240,7 +2184,7 @@
       Skills:establishedSheet(d) ? 'Learned skills are read-only here. Use your character dashboard for training.' : 'Choose six starting skills. Racial skills are granted automatically.',
       'Affinity Rolls':'Roll for each skill and element. Skill caps limit training. New skills start at Novice.',
       Languages:'Define your character’s known languages, religious affiliation and personal beliefs.',
-      Equipment:d.editCharacterId ? 'Review the items on your character sheet.' : 'Review the available starting packs.',
+      Equipment:establishedSheet(d) ? 'Review the items on your character sheet.' : 'Choose your gear, plan purchases and keep unspent currency.',
       Review:'Check your choices before saving the character.'
     };
     const notice = forgeNotice;
@@ -2270,7 +2214,7 @@
       <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">
         <div class="forge-panel-scroll" data-forge-scroll="stage">
           <div id="forgeDraftStatus" role="status">${esc(notice)}${notice && !d.editCharacterId ? '<button type="button" data-forge-start-over>Start over</button>' : ''}</div>
-          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls','Languages'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
+          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls','Languages','Equipment'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
           ${stage === 'Class' ? `<div class="forge-substeps" role="group" aria-label="Class requirements">${tabs.filter(key => forgeStage(key) === 'Class').map(key =>
             `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && !forgeTabComplete('Class',d) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
           ${renderForgeTab(activeTab)}
@@ -2290,7 +2234,7 @@
           hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab==='Characteristics' ? (establishedSheet(d) ? 'Saved values preserved.' : 'All nine characteristics recorded.') : activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
         ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
-          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : activeTab==='Affinity Rolls' ? 'Continue to Languages &amp; Beliefs' : activeTab==='Languages' ? 'Continue to Equipment &amp; Currency' : 'Continue'} &nbsp; ›</button>`}
+          `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : activeTab==='Affinity Rolls' ? 'Continue to Languages &amp; Beliefs' : activeTab==='Languages' ? 'Continue to Equipment &amp; Currency' : activeTab==='Equipment' ? 'Continue to Review &amp; Forge' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
     </section>`;
@@ -3047,6 +2991,11 @@
           JSON.stringify(result.startingLanguages?.racial)!==JSON.stringify(expected.startingLanguages.racial) ||
           JSON.stringify(action.worship)!==JSON.stringify(d.origin.worship))
           throw Error('The language or worship selection changed. Review Languages & Beliefs.');
+        if(action.plan){
+          if(!window.AsteriaForgeOrigin.equipment.verified(equipmentView(d),result.purchase))
+            throw Error('The equipment or prices changed. Review Equipment & Currency before saving.');
+          return result;
+        }
         return result.rolls;
       }
       d.affinityRequests=result.requests || {};
@@ -3128,42 +3077,43 @@
       ${caps.length?`<details><summary>Confirmed skill caps</summary>${caps.join('<br>')}</details>`:''}</div>`;
   }
 
-  function renderStartingEquipment(){
-    const d = draft();
-    if(d.editCharacterId){
-      const existing = window.chars?.[d.editCharacterId];
-      return renderForgeFacts('Equipped items',[
-        ['Equipment',forgeNames(Object.values(existing?.equipment || {})).join(', ') || 'None equipped'],
-        ['Inventory',forgeNames(existing?.inventory).join(', ') || 'No items listed'],
-        ['Currency',forgeWealth(existing?.coins)]
-      ]) + '<p>Manage equipment on the character sheet. Saving this edit keeps your current gear and currency.</p>';
-    }
-    const {wealth}=originSummary(d);
-    const selectedPack = EQUIPMENT_PACKS.find(pack => pack.slug === d.equipmentPackSlug);
-    const resolved = selectedPack ? resolveEquipmentPack(selectedPack) : [];
-    const armour = armourPreviewForDraft(d);
-    return `
-      <section class="phase3-card">
-        <div class="phase3-panel-head"><div><h2>Starting Equipment</h2><p>Available at forging · ${esc(wealth?.available || 'None')}${wealth?.locked?' · Locked '+esc(wealth.value):''}</p><p>Choose one equipment pack. Pack items resolve against the Item Compendium when matching entries exist.</p></div><span>${esc(selectedPack?.title || 'No pack selected')}</span></div>
-        <div class="phase3-card-grid compact">
-          ${EQUIPMENT_PACKS.map(pack => `<article class="phase3-pick-card ${d.equipmentPackSlug === pack.slug ? 'selected' : ''}" data-phase3-pack="${esc(pack.slug)}"><span>${esc(pack.category)}</span><h3>${esc(pack.title)}</h3><p>${esc(pack.summary)}</p><small>${esc(resolveEquipmentPack(pack).map(item => item.title).join(', ') || 'Item links pending')}</small></article>`).join('')}
-        </div>
-        <div class="phase3-mini-list phase3-pack-preview">
-          <h3>Selected Pack Items</h3>
-          ${resolved.length ? resolved.map(item => `<article><span>${esc(item.category || item.filters?.rarity || 'Item')}</span><b>${esc(item.title)}</b><small>${esc(item.source === 'fallback' ? 'Compendium link pending' : 'Linked to Item Compendium')}</small></article>`).join('') : '<p class="muted smallnote">Select a pack to preview starting equipment.</p>'}
-        </div>
-        <article class="phase3-forge-armour-summary"><div><span>Natural AC</span><strong>${esc(armour.naturalAC)}</strong></div><div><span>Armour Pieces</span><strong>${esc(Number(armour.armourAC||0).toFixed(2).replace(/\.00$/,''))}</strong></div><div><span>Type Set</span><strong>${esc(signed(armour.armourTypeSetBonus||0))}</strong></div><div><span>Starting AC</span><strong>${esc(armour.finalAC)}</strong></div>${array(armour.validation?.warnings).length?`<p>${esc(armour.validation.warnings[0])}</p>`:''}</article>
-      </section>
-    `;
+  function equipmentView(d){
+    const model=window.AsteriaForgeOrigin?.equipment;
+    if(!model)return {issue:'Loading equipment…'};
+    if(establishedSheet(d))return {issue:''};
+    const items=databaseEntries('item');
+    if(!items.length)return {issue:'Loading equipment…'};
+    return model.view(d,[...items,entryBySlug('race',d.raceSlug),...classEntriesFromDraft(d)].filter(Boolean),classSlugsFromDraft(d));
   }
 
-  function resolveEquipmentPack(pack){
-    const items = databaseEntries('item').filter(item => !item.metadata?.custom);
-    return array(pack?.items).map(name => {
-      const key = slug(name);
-      const entry = items.find(item => item.slug === key || slug(item.title) === key || slug(item.name) === key);
-      return entry ? Object.assign({ source:'compendium' }, entry) : { slug:key, title:name, category:'Item', source:'fallback' };
-    });
+  function equipmentContext(d,state){
+    const inventory=window.AsteriaInventory;
+    const record=establishedSheet(d) || {characteristics:finalForgeCharacteristics(d)};
+    const capacity=inventory?.capacityFor?.(record);
+    const weight=state.q?.weight;
+    const load=capacity && weight!=null ? inventory.assessLoad(weight,capacity).state : '';
+    return {armour:armourPreviewForDraft(d),capacity,load,illustration:forgeIllustration,emblem:forgeEmblem,
+      assessLoad:inventory?.assessLoad,inferSlots:inventory?.inferSlots,itemCard:window.AsteriaItemEcosystem?.itemCard};
+  }
+
+  function renderStartingEquipment(){
+    const d=draft(), state=equipmentView(d),ctx=equipmentContext(d,state);
+    const model=window.AsteriaForgeOrigin.equipment;
+    return establishedSheet(d)?model.owned(establishedSheet(d),ctx):model.render(d,state,ctx);
+  }
+
+  function equipmentPreview(d){
+    if(!['Equipment','Review'].includes(activeTab) || establishedSheet(d))return '';
+    const state=equipmentView(d);
+    return window.AsteriaForgeOrigin.equipment.preview(state,equipmentContext(d,state));
+  }
+
+  function updateEquipment(field,value){
+    const d=draft();
+    if(establishedSheet(d) || forgeSaving)return;
+    window.AsteriaForgeOrigin.equipment.interact(d,equipmentView(d),field,value);
+    persistForgeDraft();
+    render();
   }
 
   function renderClassTalentsReview(){
@@ -3224,7 +3174,8 @@
     const d = draft();
     const race = raceNameFromDraft(d) || 'Unselected Race';
     const klass = classDisplayNameFromDraft(d) || 'Unselected Class';
-    const equipment = d.equipment.map(slugValue => entryBySlug('item', slugValue)?.title || slugValue);
+    const outfit=equipmentView(d);
+    const equipment=outfit.q?.inventory.map(({item,qty})=>item.name+' ×'+qty) || [];
     const originEntry = window.AsteriaForgeOrigin?.selectedBackground(d,originEntries()) || entryBySlug('origin', d.originSlug) || FALLBACK_BACKGROUNDS.find(bg => bg.slug === d.originSlug || bg.slug === d.backgroundSlug);
     const raceEntry = entryBySlug('race', d.raceSlug);
     const finalCharacteristics = finalForgeCharacteristics(d);
@@ -3258,7 +3209,7 @@
             <div><dt>${establishedSheet(d)?'Learned skills':'Starting skills'}</dt><dd>${esc(skillNames(d))}</dd></div>
             <div><dt>Automatic racial skills</dt><dd>${esc(racialSkillSummary(d))}</dd></div>
             <div><dt>Affinity Rolls</dt><dd>${esc(affinitySummary.join(', ') || 'Not locked yet')}</dd></div>
-            <div><dt>Equipment</dt><dd>${esc(d.editCharacterId ? 'Current gear retained' : equipment.join(', ') || 'None selected')}</dd></div>
+            <div><dt>Equipment</dt><dd>${esc(establishedSheet(d) ? 'Current gear retained' : equipment.join(', ') || 'None selected')}</dd></div>
             <div><dt>Characteristics</dt><dd>${esc(FORGE_CHARACTERISTICS.map(key => `${FORGE_STAT_LABELS[key]} ${finalCharacteristics[key] ?? '—'}`).join(', '))}</dd></div>
             <div><dt>Starting Armour Class</dt><dd>${esc(armour.finalAC)} (Natural ${esc(armour.naturalAC)} + Armour ${esc(Number(armour.armourAC||0).toFixed(2).replace(/\.00$/,''))} + Set ${esc(signed(armour.armourTypeSetBonus||0))})</dd></div>
             <div><dt>Backstory</dt><dd>${esc(d.origin.backstory || d.origin.history || 'No backstory entered yet.')}</dd></div>
@@ -3266,6 +3217,7 @@
         </article>
         ${window.AsteriaForgeOrigin?.review(d,{esc,entries:originEntries(),saved:window.chars?.[d.editCharacterId]}) || ''}
         ${window.AsteriaForgeOrigin?.languages?.review(d,languageContext(d)) || ''}
+        ${window.AsteriaForgeOrigin.equipment.review(outfit)}
         ${renderClassTalentsReview()}
         <article class="phase3-card">
           <h2>Profession Slots</h2>
@@ -3590,6 +3542,10 @@
     const target = event.target;
     if(target.closest?.('[data-forge-skills],[data-forge-affinities]'))return; // React owns the filters and persists their draft state.
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && updateAppearance(target,byId('phase3GameplayShell'),state.drafts.characterCreator)) return;
+    if(activeSystem==='characterCreator' && activeTab==='Equipment' && target.dataset.forgeGearField){
+      updateEquipment(target.dataset.forgeGearField,target.value);
+      return;
+    }
     if(activeSystem==='characterCreator' && activeTab==='Languages'){
       const d=draft();
       const update=window.AsteriaForgeOrigin.languages.input(d,target.dataset.forgeWorshipDeity!==undefined?languageContext(d):null,target);
@@ -3754,6 +3710,10 @@
     const target = event.target.closest('button,article,label');
     if(!target) return;
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && appearanceAction(target)) return;
+    if(activeSystem==='characterCreator' && activeTab==='Equipment' && target.dataset.forgeGear){
+      updateEquipment(target.dataset.forgeGear);
+      return;
+    }
     if(activeSystem==='characterCreator' && activeTab==='Languages' &&
       ['forgeLanguage','forgeWorshipGroup','forgeRelationship','forgeAllPantheons'].some(key=>target.dataset[key]!==undefined)){
       const d=draft();
@@ -3891,6 +3851,7 @@
       if(oldArt && previous?.slug!==race.slug && !d.appearance.portrait){
         identity.setPortrait(d.appearance,identity.artwork(race)[0] || '','race');
       }
+      if(d.raceSlug!==race.slug && d.equipmentPlan && race.metadata?.size)d.equipmentPlan.ration='';
       d.raceSlug = race.slug;
       if(!establishedSheet(d) && window.AsteriaForgeOrigin?.languages?.racialIds(race).includes(d.additionalLanguage))d.additionalLanguage='';
       window.AsteriaForgeStats.reconcile(d,raceCharacteristicRulesFor(race));
@@ -3905,8 +3866,6 @@
       const focus=window.AsteriaForgeOrigin.action(draft(),target,originEntries());
       if(focus){ forgeFocus=focus; persistForgeDraft(); render(); return; }
     }
-    if(target.dataset.phase3Pack){ selectEquipmentPack(target.dataset.phase3Pack); }
-    if(target.dataset.phase3Equipment) toggleEquipment(target.dataset.phase3Equipment);
     if(target.dataset.phase3Prev !== undefined || target.dataset.phase3ForgePrev !== undefined){ goForgeTab(-1); }
     if(target.dataset.phase3Next !== undefined || target.dataset.phase3ForgeNext !== undefined){ goForgeTab(1); }
     if(target.dataset.phase3CloseDetail !== undefined){ closeForgeDetails(); return; }
@@ -3973,16 +3932,6 @@
     navigateForge(tabs[tabIndex(activeTab,d) + delta]);
   }
 
-  function selectEquipmentPack(packSlug){
-    const pack = EQUIPMENT_PACKS.find(item => item.slug === packSlug);
-    if(!pack) return;
-    const d = draft();
-    d.equipmentPackSlug = pack.slug;
-    d.equipment = resolveEquipmentPack(pack).map(item => item.id || item.slug || slug(item.title));
-    persistForgeDraft();
-    render();
-  }
-
   function toggleSkill(d,id){
     const index=skillCatalogue(), view=forgeSkills(d);
     if(view.locked || !index || d!==state.drafts.characterCreator || draftOwner!==forgeOwner())return view;
@@ -4031,14 +3980,6 @@
       enforceMagicRules(d);
       persistForgeDraft();
     }
-    render();
-  }
-
-  function toggleEquipment(slugValue){
-    const d = draft();
-    if(d.equipment.includes(slugValue)) d.equipment = d.equipment.filter(item => item !== slugValue);
-    else d.equipment.push(slugValue);
-    persistForgeDraft();
     render();
   }
 
@@ -4193,7 +4134,15 @@
     const racialInfo = raceInfoPayloadForEntry(raceEntry);
     const characteristics = finalForgeCharacteristics(d);
     let affinityRolls = finalAffinityRolls(d);
+    let purchase;
     if(creating){
+      const outfit=equipmentView(d);
+      if(outfit.issue){
+        activeTab=d.activeTab='Equipment';
+        window.toast?.(outfit.issue);
+        render();
+        return false;
+      }
       try{
         d.originCreationId=id;
         const legacy={magic:{}};
@@ -4203,7 +4152,10 @@
           if(item.kind==='skills')throw Error('Recover the original skill roll before saving.');
           legacy[item.kind][item.key]=(r.dice || [r.value]).slice(0,item.mode?2:1).map(Number);
         }
-        const verified=await affinityAction(d,{op:'finish',legacy,additionalLanguage:language.additional,...(story.worship ? {worship:story.worship} : {})});
+        const result=await affinityAction(d,{op:'finish',legacy,additionalLanguage:language.additional,
+          socialClass:d.socialClass,plan:outfit.plan,...(story.worship ? {worship:story.worship} : {})});
+        purchase=result.purchase;
+        const verified=result.rolls;
         if(!verified || !selectedAffinityItems(d).every(i=>{
           const row=verified[i.kind]?.[i.key];
           const prior=affinityRolls[i.kind][i.key];
@@ -4276,12 +4228,7 @@
       created,
       updated
     };
-    const selectedPack = EQUIPMENT_PACKS.find(pack => pack.slug === d.equipmentPackSlug);
-    const inventory = editingId ? [] : d.equipment.map(slugValue => forgeInventoryItem(entryBySlug('item',slugValue),slugValue));
-    inventory.forEach(item=>{
-      const piece=window.AsteriaArmour?.resolveArmourPiece?.(item);
-      if(piece){item.equipped=true;item.equippedSlot=piece.location;item.slot=piece.location;}
-    });
+    const inventory=creating ? purchase.inventory : existingCharacter?.inventory || [];
     const previous = existingCharacter?.character || {};
     const identityFields={nickname:d.details.nickname || '',gender:d.details.gender || '',age:d.details.age ?? '',pronouns:d.details.pronouns || ''};
     const art=d.appearance;
@@ -4363,10 +4310,7 @@
       affinityRolls,
       magicAffinities:affinityRolls.magic,
       skillAffinities:affinityRolls.skills,
-      equipment:previous.equipment || {
-        pack:selectedPack ? { slug:selectedPack.slug, title:selectedPack.title } : null,
-        items:inventory.slice()
-      },
+      equipment:creating ? {} : previous.equipment || {},
       family_tree:Object.assign({}, d.family_tree),
       backstory:{...story},
       dashboard,
@@ -4440,8 +4384,8 @@
       classPatrons,
       religiousPatrons:classPatrons,
       mancerAffinity,
-      inventory,
-      equipment:Object.fromEntries(inventory.filter(item=>item.equipped&&item.equippedSlot).map(item=>[item.equippedSlot,item])),
+      inventory:creating?[]:inventory,
+      equipment:existingCharacter?.equipment || {},
       bags:array(existingCharacter?.bags),
       coins:Object.assign({}, existingCharacter?.coins || {}),
       conditions:array(existingCharacter?.conditions),
@@ -4509,7 +4453,8 @@
         return false;
       }
       const grant=creating ? {startingWealth:window.AsteriaForgeOrigin.offerFor(d.socialClass),
-        coins:window.AsteriaForgeOrigin.initialWallet(d.socialClass)} : {};
+        character:{...window.chars[id].character,equipment:{pack:purchase.startingEquipment.pack,items:inventory.slice()}},
+        coins:purchase.coins,startingEquipment:purchase.startingEquipment,inventory,equipment:{},bags:[]} : {};
       const submission={...window.chars[id],...grant};
       if(firebase && !await firebase.saveCharacter(id, submission, { throwOnError:true, initialForge:creating, identityOnly, storyDirty:Boolean(d.storyDirty), expectedCoreRevision:existingCharacter ? Number(existingCharacter.coreRevision || 0) : undefined })) {
         window.toast?.('Character kept locally, but Firebase could not save it. Check the connection and retry Save.');
@@ -4796,7 +4741,7 @@
         }
         return;
       }
-      const domain = activeTab === 'Class' ? ['class','talent'] : ['religion'];
+      const domain = activeTab === 'Equipment' ? ['item'] : activeTab === 'Class' ? ['class','talent'] : ['religion'];
       const entry = domain.flatMap(name => name === 'class' ? forgeDatabaseEntries(name) : databaseEntries(name))
         .find(record => record.id === data.forgeCodex && isPublicPlayerEntry(record));
       if(entry){

@@ -82,7 +82,7 @@ test('stale Forge edits cannot overwrite a newer skill rank, training or GM corr
   assert.equal(await api.saveCharacter('a',{...edit,skillProgress:progress},{expectedCoreRevision:2}),true);
 });
 
-import {dualPatronSheet,startClasses,fillSkills,fillCharacteristics} from './character-forge-runtime.mjs';
+import {dualPatronSheet,startClasses,fillSkills,fillCharacteristics,chooseMeals} from './character-forge-runtime.mjs';
 import * as talentSystem from '../src/state/talentModel.mjs';
 
 test('actual two-class Forge payload saves, reloads, permits cosmetic edits and locks aliases',async()=>{
@@ -221,7 +221,7 @@ function selections(s){
 }
 // Run the real callable for every allowed creation fixture. Never seed a
 // permission marker directly, even for the catalogue and racial matrix.
-async function confirmSheet(s){
+async function confirmSheet(s,plan=chooseMeals(s.character.race.slug)){
   const build=selections(s);
   const submit=payload=>invoke('alice','forgeAffinity',randomUUID(),'personal',s.id,{...payload,build});
   for(const item of resolveBuild(canonical.entries,build).items){
@@ -230,8 +230,9 @@ async function confirmSheet(s){
     const faces=(previous?.dice || [previous?.value??64]).slice(0,item.mode?2:1).map(Number);
     await submit({op:'confirm',kind:item.kind,key:item.key,method:'manual',faces});
   }
-  const {rolls,languages,startingLanguages}=await submit({op:'finish',additionalLanguage:s.startingLanguages?.additional,worship:s.backstory?.worship});
-  Object.assign(s,{languages,startingLanguages});
+  const {rolls,languages,startingLanguages,purchase}=await submit({op:'finish',socialClass:s.startingWealth.socialClass,plan,additionalLanguage:s.startingLanguages?.additional,worship:s.backstory?.worship});
+  Object.assign(s,{languages,startingLanguages,...purchase});
+  s.character.equipment={pack:purchase.startingEquipment.pack,items:purchase.inventory};
   s.character.affinityRolls=s.affinityRolls=rolls;
   s.character.magic.affinities=s.character.magicAffinities=s.magicAffinities=rolls.magic;
   s.character.skillAffinities=s.skillAffinities=rolls.skills;
@@ -780,4 +781,47 @@ test('Stage 9 verifies canonical grants at creation and forbids extra or duplica
   await setDoc(legacy,{backstory:{ideals:'Protect the coast'}},{merge:true});
   assert.equal((await getDoc(legacy)).data().languages.length,4);
   assert.equal((await getDoc(legacy)).data().languageTraining.dragmirian,4);
+});
+
+test('Stage 10 binds actual purchases and inventory to the same one-time wallet, including a lost acknowledgement',async()=>{
+  const h=await startWallet('common'), s=h.sheet;
+  const id=slug=>canonical.entries.find(row=>row.domain==='item' && row.slug===slug).id;
+  const plan={...chooseMeals(s.character.race.slug),free:['standard-bedroll','flint-and-steel','hemp-rope-15m'].map(id),
+    cart:[{id:id('waterskin'),qty:2},{id:id('medium-food-ration'),qty:2}]};
+  const finish=(socialClass,order)=>invoke('alice','forgeAffinity',randomUUID(),'personal',h.id,
+    {op:'finish',build:selections(s),socialClass,plan:order});
+  for(const order of [{...plan,spent:0},{...plan,free:[...plan.free,id('small-cooking-pot')]},
+    {...plan,pack:'explorer-pack'},{...plan,cart:[{id:id('waterskin'),qty:1,price:0}]},
+    {...plan,cart:[{id:id('alpha-rat-beast-core'),qty:1}]},{...plan,cart:[{id:id('waterskin'),qty:-1}]}])
+    await assert.rejects(finish('common',order));
+  await assert.rejects(finish('upper',plan),/locked/);
+  await confirmSheet(s,plan);
+  const api=forgeSaveApi(h.client);
+  assert.deepEqual(s.coins,{silver:9,copper:38});
+  assert.equal(s.startingEquipment.spent,62);
+  const patches=[{inventory:[]},{inventory:[...s.inventory,s.inventory[0]]},{equipment:{Back:s.inventory[0]}},
+    {character:{...s.character,equipment:{items:[],pack:null}}},{bags:[{items:s.inventory}]},{coins:{silver:10}},
+    {startingEquipment:{...s.startingEquipment,spent:0}},{startingWealth:offerFor('upper')}];
+  for(const patch of patches){
+    await assert.rejects(api.saveCharacter(h.id,structuredClone({...s,...patch}),{throwOnError:true,initialForge:true}),
+      e=>e.code==='permission-denied');
+  }
+  assert.equal((await getDoc(h.ref)).exists(),false);
+  // A new, valid, lower-cost quote also invalidates the older cart.
+  await finish('working',chooseMeals(s.character.race.slug));
+  await assert.rejects(h.save(),e=>e.code==='permission-denied');
+  await confirmSheet(s,plan);
+  assert.deepEqual(await Promise.all([h.save(),h.save()]),[true,true]);
+  const first=(await getDoc(h.ref)).data();
+  assert.equal(first.inventory.find(i=>i.catalogId==='waterskin').qty,3);
+  assert.equal(first.inventory.find(i=>i.catalogId==='medium-food-ration').qty,5);
+  assert.equal(first.inventory.length,5);
+  for(const patch of patches.slice(0,7))await assert.rejects(setDoc(h.ref,patch,{merge:true}),e=>e.code==='permission-denied');
+  await adminDb.doc(h.ref.path).update({coins:{copper:7},inventory:[{id:'earned',qty:2}],coreRevision:9});
+  const recovered=await finish('common',plan);
+  assert.deepEqual(recovered.purchase.startingEquipment,s.startingEquipment);
+  assert.equal(await h.save(),true);
+  const after=(await getDoc(h.ref)).data();
+  assert.deepEqual(after.inventory,[{id:'earned',qty:2}]);
+  assert.deepEqual(after.coins,{copper:7});
 });

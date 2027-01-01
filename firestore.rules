@@ -541,6 +541,15 @@ service cloud.firestore {
     // A deleted character ID cannot be reused to issue the same grant again.
     // The marker is mandatory and immutable for a new Forge sheet. Its
     // separate write budget lets us verify all nine scores in the same batch.
+    function verifiedOutfit(sheet,offer) {
+      return offer.startingEquipment == sheet.startingEquipment &&
+        sheet.startingWealth.socialClass == offer.startingEquipment.socialClass &&
+        sheet.coins == offer.coins && sheet.inventory == offer.inventory &&
+        sheet.equipment == {} && sheet.bags == [] &&
+        !sheet.keys().hasAny(['storages','quickSlots']) &&
+        !sheet.character.keys().hasAny(['inventory','startingEquipment','bags','storages']) &&
+        sheet.character.equipment == {'pack':offer.startingEquipment.pack,'items':offer.inventory};
+    }
     function validStartingWealth(sheet) {
       let grant = sheet.startingWealth;
       let tier = grant.socialClass;
@@ -553,7 +562,7 @@ service cloud.firestore {
         sheet.originTitle is string && sheet.originTitle.size() <= 100 && sheet.originTitle.matches('.*[^\\s].*') &&
         !sheet.keys().hasAny(['currency','coinPouch']) &&
         !sheet.character.keys().hasAny(['coins','currency','coinPouch','startingWealth']) &&
-        sheet.coins == (locked ? {} : (unit == 'copper' ? {'copper':amount} : {'silver':amount})) &&
+        (!locked || (sheet.coins == {} && sheet.startingEquipment.spent == 0)) &&
         validForgeStats(sheet);
     }
     // Only asteriaAction can create an affinity seal. Bind every selected ID,
@@ -561,7 +570,7 @@ service cloud.firestore {
     function sealedAffinities(uid,id,s) {
       let seal = get(/databases/$(database)/documents/forgeAffinityDrafts/$(uid)/characters/$(id)).data.seal;
       let rolls = seal.rolls;
-      return seal.race == s.character.race.slug && seal.classes == s.classSlugs &&
+      return verifiedOutfit(s,seal.purchase) && seal.race == s.character.race.slug && seal.classes == s.classSlugs &&
         seal.startingSkills == s.startingSkills && seal.startingMagic == s.startingMagic &&
         seal.languages == s.languages && seal.startingLanguages == s.startingLanguages &&
         seal.worship == ordinaryWorship(s) && seal.worship == ordinaryWorship(s.character) &&
@@ -618,14 +627,14 @@ service cloud.firestore {
     function sameStartingWealth(next,prior) {
       let changed = next.diff(prior).affectedKeys();
       let record = prior.get('startingWealth',null);
-      return !changed.hasAny(['startingWealth']) && (!(record is map) || record.get('version',0) != 1 ||
+      return !changed.hasAny(['startingWealth','startingEquipment']) && (!(record is map) || record.get('version',0) != 1 ||
         (!changed.hasAny(['origin','originTitle','coins','coinPouch','currency']) &&
          !next.get('character',{}).diff(prior.get('character',{})).affectedKeys().hasAny(['coins','coinPouch','currency','startingWealth'])));
     }
 
     function validCharacterCreation(sheet) {
       // Older standalone records and character imports may have no Forge schema.
-      let keys = ['languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining','startingMagic','startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
+      let keys = ['startingEquipment','languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining','startingMagic','startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
       return (!sheet.keys().hasAny(keys) && !sheet.get('character', {}).keys().hasAny(keys)) ||
         validNewForge(sheet);
     }
@@ -733,6 +742,10 @@ service cloud.firestore {
         allow update: if ownsUserData(uid) && resource.data.ownerUid == uid &&
           (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
           sameStartingWealth(request.resource.data, resource.data) &&
+          // Only server-side gameplay can change a confirmed starting inventory.
+          (!resource.data.keys().hasAny(['startingEquipment']) ||
+            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['inventory','equipment','bags','storages']) &&
+              !request.resource.data.character.diff(resource.data.character).affectedKeys().hasAny(['equipment','inventory','startingEquipment','bags','storages']))) &&
           sameForgeSkills(request.resource.data, resource.data) &&
           sameLanguages(request.resource.data, resource.data) &&
           validWorshipEdit(request.resource.data, resource.data) &&

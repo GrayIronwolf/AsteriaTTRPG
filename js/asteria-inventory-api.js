@@ -549,7 +549,9 @@
     return items(id).filter(item => item.equipped).reduce((total, item) => total + item.weight * Math.max(0, item.qty), 0);
   }
   function carryCapacity(id = currentId()){
-    const record = ensure(id) || {};
+    return capacityFor(ensure(id) || {});
+  }
+  function capacityFor(record){
     const explicit = number(record.maxCarryWeight ?? record.carryCapacity ?? record.inventoryCapacityWeight, 0);
     if(explicit > 0) return explicit;
     const strength = number(
@@ -564,6 +566,9 @@
   function encumbrance(id = currentId()){
     const weight = carriedWeight(id);
     const capacity = carryCapacity(id);
+    return assessLoad(weight,capacity);
+  }
+  function assessLoad(weight,capacity){
     const ratio = capacity ? weight / capacity : 0;
     return {
       weight,
@@ -724,7 +729,7 @@
     carriedItems,
     carriedWeight,
     equippedWeight,
-    carryCapacity,
+    carryCapacity,capacityFor,assessLoad,
     encumbrance,
     requirements,
     equipmentStats,

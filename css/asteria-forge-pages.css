@@ -1678,7 +1678,7 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
 }
 
 /* Languages & Beliefs lives inside the existing scrollable Forge panel. */
-#phase3GameplayShell .forge-language-stage{
+#phase3GameplayShell :is(.forge-language-stage,.forge-equipment){
   --lb-edge:linear-gradient(135deg,#fff1bd,#95622e 14%,#e7c589 27%,#514137 42%,#e5bc6b 60%,#715544 79%,#f7dc99);
   --lb-stone:linear-gradient(#080d188c,#030711cc),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover;
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
@@ -1802,4 +1802,115 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
 #phase3GameplayShell .forge-creation-shell:has(.forge-language-stage) .forge-creation-footer button.primary{
   white-space:normal!important;font-size:clamp(.83rem,1.06vw,1rem)!important;line-height:1.1!important;text-wrap:balance;
   min-height:54px!important;height:auto!important;padding-inline:clamp(14px,2.6vw,48px)!important;
+}
+
+/* Stage 10 • retain the Forge bezels and the inventory's rarity and art. */
+#phase3GameplayShell .forge-equipment{
+  font-size:clamp(.94rem,1.5cqi,1.05rem);
+  & *{min-width:0;overflow-wrap:anywhere;box-sizing:border-box}
+  & .lb-frame{padding:10px 14px 14px}
+  & h3{align-items:center;flex-wrap:wrap;font-size:1.04em;gap:5px;padding:3px 1px 6px;margin-bottom:7px}
+  & h3::before{content:"◆";color:#f2cf81;font-size:.82em}
+  & output{font-size:.93em;font-variant-numeric:tabular-nums}
+  & .eq-shop h3 output{font:inherit;font-size:.83em;text-transform:none;letter-spacing:normal}
+  & :is(.eq-shop,.eq-owned,.eq-error){grid-column:1/-1}
+  & .eq-error{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#ffdc95;background:#221728;padding:7px 12px;border-inline:2px solid #a075ca}
+  & .eq-error button{flex-shrink:0}
+  & :is(.eq-warn,.eq-note){color:#ffda90}
+  & .eq-note{font-size:.88em}
+  & :is(button,input,select){min-height:36px;max-width:100%;line-height:1.14;margin:0}
+  & button:not(.ecosystem-item-select){
+    border:1px solid #96754e;box-shadow:inset 0 1px 0 #fff2;border-radius:5px;
+    background:linear-gradient(#1b1d2c,#05070e);padding:5px 8px;color:#ffedc8
+  }
+  & button:disabled{cursor:default;opacity:.7}
+  & button:enabled:is(:hover,[aria-pressed=true]){border-color:#ffd05a;color:#ffe0a1;box-shadow:inset 0 0 14px #ffad1a57}
+  & button[aria-pressed=true]{
+    border:2px solid #fdc544!important;
+    box-shadow:inset 0 0 0 1px #fff0ab,inset 0 0 22px #fcaf2459!important;
+    background:radial-gradient(ellipse at center,#433725,#100d0a)!important
+  }
+  & button[aria-pressed=true]::after{content:"✓";color:#ffe284;font-size:1.08em;margin-inline-start:6px}
+  & :is(button,select,input):focus-visible{outline:3px solid #e6d8ff!important;outline-offset:-4px!important}
+  & .eq-coins{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-block:7px}
+  & .eq-coins>div{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;background:#060b14cf;border:1px solid #af8c60;border-radius:6px;padding:6px}
+  & .eq-coins img{width:clamp(32px,11cqi,51px);aspect-ratio:1;object-fit:contain;clip-path:circle(48%)}
+  & :is(.eq-grant,.eq-choice>button:first-child,.eq-pack>button){
+    position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    width:100%;line-height:1.1;gap:4px;padding:5px 6px 8px;text-align:center;
+    background:radial-gradient(ellipse at top,#1a2332,#040710);border:1px solid #bb9c73;clip-path:var(--forge-cut)
+  }
+  & .eq-grid{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,106px),1fr));align-items:stretch}
+  & .eq-free .eq-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(103px,30%)),1fr))}
+  & .eq-grid small{color:#bef8af;font-size:.87em}
+  & .eq-grid img{height:clamp(55px,16cqi,78px);width:90%;object-fit:contain;filter:drop-shadow(0 2px 4px #000)}
+  & .eq-universal label{display:grid;gap:4px;color:var(--forge-gold);margin-top:8px}
+  & .eq-choice{display:flex;flex-direction:column;gap:2px;position:relative}
+  & .eq-choice select{padding:3px;font-size:.92em}
+  & .eq-choice>button:first-child{flex:1}
+  & :is(.eq-choice,.eq-pack)>button[aria-pressed=true]::after{position:absolute;top:5px;left:6px;background:#271900;border:1px solid #ffc137;border-radius:50%;width:22px;height:22px;margin:0}
+  & .eq-grid button.eq-info{position:absolute;top:2px;right:2px}
+  & button.eq-info{font-weight:bold;color:#ffdb80;width:30px;min-height:30px;flex:none;padding:0;background:#080d1ced}
+  & .eq-packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:7px;margin-bottom:8px}
+  & .eq-pack>button{overflow:hidden;padding:0 0 10px;opacity:1}
+  & .eq-pack>button:disabled{color:#ded2c0}
+  & .eq-pack>button:disabled .forge-illustration{filter:saturate(.7)}
+  & .eq-pack .forge-illustration,& .eq-pack>button>img{display:block;position:relative;inset:auto;width:100%;height:clamp(78px,28cqi,142px);object-fit:cover}
+  & .eq-pack .forge-emblem{position:absolute;top:5px;right:6px}
+  & .eq-pack :is(b,small){padding-inline:5px}
+  & .eq-pack ul{padding-inline-start:14px}
+  & .eq-classes>button,& .eq-cart>button{width:100%}
+  & .eq-filters{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+  & .eq-filters :is(input,select){flex:1 1 115px;width:0;padding-inline:7px}
+  & .eq-filters input{flex-basis:148px}
+  & .eq-filters select:first-of-type{flex-basis:145px}
+  & .eq-shop-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  & .eq-shop-grid>p{grid-column:1/-1}
+  & .ecosystem-item-card{display:flex;flex-direction:column;padding:4px;background:#080c17}
+  & .ecosystem-item-select{
+    flex:1;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto;align-items:start;justify-items:center;
+    height:auto;padding:4px!important;background:transparent!important;gap:4px;min-height:0;text-align:center;white-space:normal
+  }
+  & .ecosystem-item-card :is(b,small){font-size:.94em;text-align:center}
+  & .ecosystem-item-art{width:100%;height:clamp(76px,11cqi,120px);background:radial-gradient(ellipse at center,#2c3041,#04070b)}
+  & .ecosystem-item-art img{max-width:100%;max-height:100%;min-height:0}
+  & .ecosystem-rarity{font-size:.73em;line-height:1.2}
+  & .ecosystem-card-meta{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px;font-size:.88em;margin-top:auto;width:100%}
+  & .ecosystem-card-meta em:last-child{color:#ffe299;font-weight:bold}
+  & .eq-buy{display:grid;gap:5px;margin-top:3px}
+  & .eq-buy small:empty{display:none}
+  & .eq-step,& .eq-pages{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px}
+  & .eq-step output{margin:0;min-width:22px;text-align:center}
+  & .eq-step button,& .eq-pages button{min-width:35px;padding:3px 6px}
+  & .eq-pages{margin-top:7px;gap:14px}
+  & .eq-cart-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;padding-block:6px;border-bottom:1px solid #bd99666b}
+  & .eq-cart-line img,& .eq-items img{width:44px;height:44px;object-fit:contain;flex:none}
+  & .eq-cart-line img{float:left;margin-right:6px}
+  & .eq-items{list-style:none;padding:0;margin:0}
+  & .eq-items li{display:flex;gap:6px;align-items:center;border-bottom:1px solid #a7815255;padding-block:3px}
+  & .eq-items span{flex:1}
+}
+#phase3GameplayShell .eq-totals{
+  display:grid;gap:3px;margin:8px 0;line-height:1.2;
+  & div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid #ae885040;padding-bottom:2px}
+  & :is(dt,dd){margin:0;min-width:0;overflow-wrap:anywhere}
+  & dd{color:#ffe6b3;text-align:right;font-variant-numeric:tabular-nums}
+  & div:last-child dd{color:#bceca8}
+}
+#phase3GameplayShell .forge-live-summary img[src*="currency"]{clip-path:circle(48%)}
+#phase3GameplayShell .eq-preview{padding:6px 8px;border-block:1px solid #b08f61;margin:8px 0;background:#060913a1}
+@container forge-content (max-width:715px){
+  #phase3GameplayShell .forge-equipment{grid-template-columns:minmax(0,1fr)}
+}
+@container belief-panel (max-width:678px){
+  #phase3GameplayShell .forge-equipment .eq-shop-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container belief-panel (max-width:414px){
+  #phase3GameplayShell .forge-equipment .eq-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (pointer:coarse){
+  #phase3GameplayShell .forge-equipment :is(input,select,button:not(.eq-info)){min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  #phase3GameplayShell .forge-equipment *{transition:none!important;animation:none!important;transform:none!important}
 }

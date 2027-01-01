@@ -1,3 +1,4 @@
+import {emptyPlan,equipmentCatalogue} from '../src/state/forgeEquipment.mjs';
 import {fixtureAffinity} from './forge-affinity-fixture.mjs';
 import * as forgeSkills from '../src/state/forgeSkills.mjs';
 import {forgeStats} from '../js/asteria-forge-characteristics.mjs';
@@ -51,7 +52,15 @@ export function startClasses(talentSystem,catalogue){
   return h;
 }
 
+// Older full-flow scenarios require a complete meal selection alongside
+// their characteristic fixture. Stage 10 tests exercise the empty state too.
+export function chooseMeals(raceSlug){
+  const catalog=equipmentCatalogue(canonical.entries,raceSlug,[]);
+  const meal=catalog.rations.find(i=>i.slug==='medium-food-ration');
+  return {...emptyPlan(),ration:catalog.size?'':meal.id};
+}
 export function fillCharacteristics(d,value=10){
+  if(d.raceSlug && !d.equipmentPlan)d.equipmentPlan=chooseMeals(d.raceSlug);
   const race=canonical.entries.find(e=>e.domain==='race' && e.slug===d.raceSlug);
   const rules=forgeStats.raceRules(race);
   for(const key of forgeStats.keys)forgeStats.enter(d,rules,key,Math.min(rules.limits[key].max,value));

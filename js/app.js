@@ -481,6 +481,7 @@ const itemDatabase={
 };
 function ensureInventory(){
   Object.values(chars).forEach(c=>{
+    if(c.startingEquipment?.version===1)c.inventory ??= [];
     if(!c.inventory){
       c.inventory=['minor-health-potion','stamina-draught','mana-vial','umbral-daggers','shadowcloak','ring-agility'].map(id=>({...itemDatabase[id],id,equipped:['umbral-daggers','shadowcloak','ring-agility'].includes(id)}));
     }
@@ -1252,6 +1253,14 @@ function asteriaV133FindItem(c,itemId){
 }
 function ensureWebInventory(id=currentPlayerId()){
   const c=chars[id]; if(!c) return;
+  // An empty Forge inventory is valid, including while the creation
+  // transaction is pending. Never seed demo bags or refill consumed items.
+  if(c.startingEquipment?.version===1 || (c.forgeClassVersion===2 && !c.startingWealth)){
+    c.inventory ??= [];
+    c.bags ??= [];
+    c.coins ??= {};
+    return;
+  }
   const defaults=asteriaV133ItemDefaults();
   if(!c.inventory || !Array.isArray(c.inventory) || c.inventory.length===0){
     c.inventory=['iron-longsword','wooden-shield','longbow','leather-hood','traveller-cloak','iron-breastplate','ring-agility','minor-health-potion','stamina-draught','mana-vial','wolf-pelt','iron-rations'].map(itemId=>{
