@@ -26,18 +26,7 @@ beforeEach(async()=>{
   await db.doc('campaigns/c/characters/a').set({id:'a',ownerUid:'alice'});
 });
 
-// Run the actual browser save API against real emulator rules and batches.
-function forgeSaveApi(client,uid='alice') {
-  const source=fs.readFileSync('js/firebase-auth.js','utf8');
-  const start=source.indexOf('  saveCharacter: async function(');
-  const end=source.indexOf('\n  },',start)+4;
-  const dependencies={
-    db:client,currentUser:uid?{uid}:null,currentProfile:{characters:[]},
-    runTransaction,writeBatch,doc,arrayUnion,serverTimestamp,
-    saveLocalProfile(){},syncCharacterToCampaigns:async()=>{},reportSyncError(){},console:{warn(){}}
-  };
-  return Function(...Object.keys(dependencies),'return ({'+source.slice(start,end)+'});')(...Object.values(dependencies));
-}
+import {forgeSaveApi} from './helpers/forge-save-harness.mjs';
 
 test('Forge saves and edits atomically under deployed ownership rules without losing links',async()=>{
   const client=user('alice'),api=forgeSaveApi(client);
@@ -172,7 +161,8 @@ test('portrait uploads use the signed-in owner, never overwrite an old object an
   const start=source.indexOf('  uploadForgePortrait: async function(');
   const end=source.indexOf('\n  },',start)+4;
   const session=env.authenticatedContext('alice');
-  const storage=session.storage();
+  const bucket='gs://demo-asteria.appspot.com';
+  const storage=session.storage(bucket);
   const currentUser={uid:'alice'};
   const deps={storage,db:session.firestore(),currentUser,auth:{currentUser},doc,getDoc,storageRef,uploadBytesResumable,
     getDownloadURL,galleryUploadError:error=>error.message,firebaseMode:'emulator'};
@@ -188,8 +178,12 @@ test('portrait uploads use the signed-in owner, never overwrite an old object an
   assert.equal((await getBytes(storageRef(storage,file))).byteLength,blob.size);
   const draft=await api.uploadForgePortrait('',blob);
   assert.ok(storageRef(storage,draft).fullPath.startsWith('users/alice/characters/draft-'));
+  const {default:identity}=await import('../js/asteria-forge-identity.js');
+  assert.equal(identity.issue({metadata:{}},{name:'Mira'},{portrait:draft},draft,'alice',true),'');
+  assert.ok(identity.issue({metadata:{}},{name:'Mira'},{portrait:draft},draft,'alice',false));
+  assert.ok(identity.issue({metadata:{}},{name:'Mira'},{portrait:draft},draft,'bob',true));
   for(const account of [env.authenticatedContext('bob'),env.unauthenticatedContext()]){
-    const target=storageRef(account.storage(),file);
+    const target=storageRef(account.storage(bucket),file);
     await assert.rejects(getBytes(target),e=>e.code==='storage/unauthorized' || e.code==='storage/unauthenticated');
     await assert.rejects(uploadBytes(target,blob),e=>e.code==='storage/unauthorized' || e.code==='storage/unauthenticated');
   }
@@ -215,6 +209,10 @@ after(async()=>{if(admin)await deleteApp(admin);});
 const invoke=(uid,action,requestId,...args)=>executeAction(adminDb,uid,{action,requestId,args},()=>FieldValue.serverTimestamp());
 import {randomUUID} from 'node:crypto';
 import {resolveBuild} from '../functions/forgeAffinity.mjs';
+function profile(s){
+  const {name,age,gender,pronouns,nickname,appearance,portrait,origin,originTitle}=s;
+  return {name,age,gender,pronouns,nickname,appearance,portrait:portrait || '',origin,originTitle};
+}
 function selections(s){
   return {race:s.character.race.slug,classes:s.classSlugs,skills:s.startingSkills.selected,
     selected:s.magicTypes,links:s.patronMagicTypes,advantage:s.startingMagic.advantage};
@@ -230,7 +228,7 @@ async function confirmSheet(s,plan=chooseMeals(s.character.race.slug)){
     const faces=(previous?.dice || [previous?.value??64]).slice(0,item.mode?2:1).map(Number);
     await submit({op:'confirm',kind:item.kind,key:item.key,method:'manual',faces});
   }
-  const {rolls,languages,startingLanguages,purchase}=await submit({op:'finish',socialClass:s.startingWealth.socialClass,plan,additionalLanguage:s.startingLanguages?.additional,worship:s.backstory?.worship});
+  const {rolls,languages,startingLanguages,purchase}=await submit({op:'finish',profile:profile(s),socialClass:s.startingWealth.socialClass,plan,additionalLanguage:s.startingLanguages?.additional,worship:s.backstory?.worship});
   Object.assign(s,{languages,startingLanguages,...purchase});
   s.character.equipment={pack:purchase.startingEquipment.pack,items:purchase.inventory};
   s.character.affinityRolls=s.affinityRolls=rolls;
@@ -447,6 +445,8 @@ test('all compiled racial profiles accept a dual religious sheet, including nine
     s.id='stats-'+race.slug;
     s.race=race.title;
     s.character.race={slug:race.slug,title:race.title};
+    // The previous race's portrait is no longer an eligible selection.
+    s.character.image=s.image=s.character.portrait=s.portrait=race.imagePath || '';
     setMagicForRace(s,race);
     s.characteristicRules=s.character.characteristic_rules=rules;
     for(const k of keys){
@@ -789,7 +789,7 @@ test('Stage 10 binds actual purchases and inventory to the same one-time wallet,
   const plan={...chooseMeals(s.character.race.slug),free:['standard-bedroll','flint-and-steel','hemp-rope-15m'].map(id),
     cart:[{id:id('waterskin'),qty:2},{id:id('medium-food-ration'),qty:2}]};
   const finish=(socialClass,order)=>invoke('alice','forgeAffinity',randomUUID(),'personal',h.id,
-    {op:'finish',build:selections(s),socialClass,plan:order});
+    {op:'finish',build:selections(s),profile:profile(s),socialClass,plan:order});
   for(const order of [{...plan,spent:0},{...plan,free:[...plan.free,id('small-cooking-pot')]},
     {...plan,pack:'explorer-pack'},{...plan,cart:[{id:id('waterskin'),qty:1,price:0}]},
     {...plan,cart:[{id:id('alpha-rat-beast-core'),qty:1}]},{...plan,cart:[{id:id('waterskin'),qty:-1}]}])
@@ -824,4 +824,68 @@ test('Stage 10 binds actual purchases and inventory to the same one-time wallet,
   const after=(await getDoc(h.ref)).data();
   assert.deepEqual(after.inventory,[{id:'earned',qty:2}]);
   assert.deepEqual(after.coins,{copper:7});
+});
+
+test('Stage 11 saves across two owner sessions, rejects stale copies and atomically retires just the forged draft',async()=>{
+  const {sheet,client,ref,id}=await startWallet('wealthy');
+  const a=forgeSaveApi(client), b=forgeSaveApi(user('alice')), foreign=forgeSaveApi(user('bob'),'bob');
+  const draft={ownerUid:'alice',originCreationId:id,editCharacterId:'',origin:{backstory:'An unfinished tale\nwith a second line'},affinityRolls:sheet.affinityRolls};
+  assert.equal(await a.saveForgeDraft('new',draft,0),1);
+  const loaded=await b.loadForgeDraft('new');
+  assert.deepEqual(JSON.parse(loaded.payload),draft);
+  assert.equal(await foreign.loadForgeDraft('new'),null);
+  const path='users/alice/forgeDrafts/new';
+  for(const db of [user('bob'),env.unauthenticatedContext().firestore()]){
+    await assert.rejects(getDoc(doc(db,path)),e=>e.code==='permission-denied');
+    await assert.rejects(deleteDoc(doc(db,path)),e=>e.code==='permission-denied');
+    await assert.rejects(setDoc(doc(db,path),{...loaded,revision:2,updatedAt:serverTimestamp()}),e=>e.code==='permission-denied');
+  }
+  await assert.rejects(setDoc(doc(client,path),{...loaded,revision:9,updatedAt:serverTimestamp()}),e=>e.code==='permission-denied');
+  await assert.rejects(setDoc(doc(client,path),{...loaded,revision:2,payload:{level:22},updatedAt:serverTimestamp()}),e=>e.code==='permission-denied');
+  assert.equal(await b.saveForgeDraft('new',draft,1),2);
+  await assert.rejects(a.saveForgeDraft('new',draft,1),/changed/);
+  const save=(api,revision,patch={})=>api.saveCharacter(id,structuredClone({...sheet,...patch}),
+    {initialForge:true,throwOnError:true,draftSlot:'new',draftRevision:revision});
+  await assert.rejects(save(a,1),/draft changed/);
+  await assert.rejects(save(b,2,{level:99}),e=>e.code==='permission-denied');
+  assert.equal((await a.loadForgeDraft('new')).revision,2);
+  assert.equal((await getDoc(ref)).exists(),false);
+  assert.deepEqual(await Promise.all([save(b,2),save(a,2)]),[true,true]);
+  assert.equal(await a.loadForgeDraft('new'),null);
+  await assert.rejects(a.saveForgeDraft('new',draft,0),/changed/);
+  const original=(await getDoc(ref)).data();
+  assert.equal(original.level,0);
+  assert.equal(original.startingWealth.granted,false);
+  assert.deepEqual(original.coins,{});
+  assert.deepEqual(original.inventory,sheet.inventory);
+  assert.deepEqual((await getDoc(doc(client,'users/alice'))).data().characters,[id]);
+  const edit='edit-'+id;
+  assert.equal(await a.saveForgeDraft(edit,{...draft,editCharacterId:id},0),1);
+  const biography='The lost crown\nRecovered at dawn.';
+  const edited={...sheet,level:20,coins:{gold:999},backstory:{...sheet.backstory,backstory:biography}};
+  edited.character.backstory=edited.character.origin.data=edited.backstory;
+  assert.ok(await b.saveCharacter(id,edited,{identityOnly:true,storyDirty:true,throwOnError:true,draftSlot:edit,draftRevision:1}));
+  assert.equal(await a.loadForgeDraft(edit),null);
+  const final=(await getDoc(ref)).data();
+  assert.equal(final.backstory.backstory,biography);
+  for(const key of ['coins','level','inventory','affinityRolls','hp','classSlugs','classPatrons'])assert.deepEqual(final[key],original[key]);
+});
+
+test('Stage 11 validates identity, race artwork and background independently before accepting the reviewed sheet',async()=>{
+  const {sheet,client,ref,id,save}=await startWallet('working');
+  const api=forgeSaveApi(client);
+  const review=p=>invoke('alice','forgeAffinity',randomUUID(),'personal',id,{op:'finish',plan:chooseMeals(sheet.character.race.slug),
+    build:selections(sheet),socialClass:'working',profile:p});
+  const valid=profile(sheet);
+  for(const patch of [{name:'  '},{origin:'scholar'},{originTitle:''},{age:{}},
+    {appearance:{height:-10}},{appearance:{feature_unpublished:'yes'}},{portrait:'javascript:bad'},
+    {portrait:'https://firebasestorage.googleapis.com/v0/b/other/o/users%2Falice%2Fcharacters%2Fdraft-1%2Fgallery%2Fportrait-1.webp'},
+    {portrait:'https://firebasestorage.googleapis.com/v0/b/asteria-ttrpg.firebasestorage.app/o/users%2Fbob%2Fcharacters%2Fdraft-1%2Fgallery%2Fportrait-1.webp'}])
+    await assert.rejects(review({...valid,...patch}));
+  await assert.rejects(review(undefined));
+  for(const patch of [{name:'Changed'},{age:{}},{race:'Other'},{origin:'scholar'},{portrait:'https://invalid.example'},
+    {appearance:{height:-10}},{character:{...sheet.character,gender:'Changed'}}])
+    await assert.rejects(api.saveCharacter(id,{...sheet,...patch},{initialForge:true,throwOnError:true}),e=>e.code==='permission-denied');
+  assert.equal((await getDoc(ref)).exists(),false);
+  assert.equal(await save(),true);
 });

@@ -1,3 +1,5 @@
+import identity from '../js/asteria-forge-identity.js';
+import {originIssue,selectedBackground} from '../src/state/forgeOrigin.mjs';
 import {settle} from '../src/state/forgeEquipment.mjs';
 import {verifyStarting} from '../src/state/forgeLanguages.mjs';
 import {randomInt} from 'node:crypto';
@@ -7,6 +9,21 @@ import {project, reserve, confirm, validRecord} from '../src/state/forgeAffinity
 import {recordedSkillAffinity,ownedSkillRecord} from '../src/state/skillProgressionModel.mjs';
 import {slug} from '../src/state/liveWorkspaceModel.mjs';
 import {isCampaignMember,isCampaignGM,readCampaignMember,isLinkedCharacter} from './characterPermissions.mjs';
+
+// The index and UID come from the callable. The browser supplies only
+// cosmetic inputs and a background selection, never an entitlement.
+export function reviewedProfile(catalog,build,input,uid){
+  const p=input.profile;
+  const race=catalog.find(row=>row.domain==='race' && row.slug===build.race);
+  if(!race || race.gmOnly || race.metadata?.playable===false || !p)throw Error('Review your race and identity.');
+  const issue=identity.issue(race,p,p.appearance,p.portrait,uid,Boolean(process.env.FIREBASE_STORAGE_EMULATOR_HOST));
+  if(issue)throw Error(issue);
+  const draft={socialClass:input.socialClass,originSlug:p.origin,origin:{customName:p.originTitle}};
+  if(originIssue(draft,catalog) || selectedBackground(draft,catalog).title!==p.originTitle)
+    throw Error('Review your social class and background.');
+  return {name:p.name.trim(),age:p.age ?? '',gender:p.gender || '',nickname:p.nickname || '',pronouns:p.pronouns || '',
+    portrait:p.portrait || '',appearance:p.appearance,origin:p.origin,originTitle:p.originTitle,race:race.title};
+}
 
 const safe=id=>{
   if(typeof id!=='string'||!/^[\w-]{1,160}$/.test(id)||Object.hasOwn(Object.prototype,id))throw Error('Invalid character or request identifier.');
@@ -149,7 +166,8 @@ export async function forgeAffinity(db,uid,args,requestId,catalog,stamp,die=side
       // requires a complete quote tied to this build and the same private ID.
       const purchase=input.plan===undefined && input.socialClass===undefined ? null :
         settle(catalog,build,input.socialClass,input.plan,id);
-      ledger.seal={...selection,rolls,...grants,worship:input.worship ?? null,purchase};
+      const profile=purchase?reviewedProfile(catalog,build,input,uid):null;
+      ledger.seal={...selection,rolls,...grants,worship:input.worship ?? null,purchase,profile};
       tx.set(ref,ledger);
       return {ok:true,rolls,...grants,purchase};
     }

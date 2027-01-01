@@ -244,13 +244,13 @@ export function preview({q},ctx){
   return `<div class="eq-preview"><h3 class="forge-divider">Currency</h3>${pairs(budget(q))}
     <h3 class="forge-divider">Starting Inventory</h3>${pairs([...sources(q),...stats(q,ctx)])}</div>`;
 }
-export function review({q}){
+export function review({q},inline=false){
   if(!q)return '';
   const items=lines=>lines.map(line).join(', ') || 'None';
-  return `<details class="identity-box origin-review eq-review"><summary>Equipment &amp; Currency</summary>
+  return `${inline?'<div class="origin-review eq-review">':'<details class="identity-box origin-review eq-review"><summary>Equipment &amp; Currency</summary>'}
     <p>Universal · ${items(q.universal)}</p><p>Free choices · ${items(q.free)}</p>
     <p>Class pack · ${q.pack?esc(q.pack.name)+' · '+items(q.pack.lines)+' · '+money(q.pack.price)+' (25% off)':'None'}</p>
-    <p>Shop · ${items(q.cart)}</p><p>${q.count} items · ${weight(q.weight)}</p>${pairs(budget(q))}</details>`;
+    <p>Shop · ${items(q.cart)}</p><p>${q.count} items · ${weight(q.weight)}</p>${pairs(budget(q))}${inline?'</div>':'</details>'}`;
 }
 export function owned(sheet,ctx){
   const items=sheet.inventory || sheet.character?.equipment?.items || [];

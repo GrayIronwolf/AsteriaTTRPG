@@ -75,7 +75,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   Object.assign(d,{socialClass:'common',originSlug:'guard'});
   Object.assign(d.details,{name:' Vale ',age:'137',nickname:'The Frostborn',gender:'Personal',pronouns:'Xe / Xem'});
   Object.assign(d.appearance,{distinguishing_features:'Old scar',hair_colour:'#eeaa44'});
-  model.setPortrait(d.appearance,'https://example.org/upload.webp','upload');
+  model.setPortrait(d.appearance,'https://firebasestorage.googleapis.com/v0/b/asteria-ttrpg.firebasestorage.app/o/users%2Fowner%2Fcharacters%2Fdraft-1%2Fgallery%2Fportrait-1.webp','upload');
   model.frame(d.appearance,{x:72,y:34,zoom:210});
   await fillSkills(api,d);
   const before=copy(d);
@@ -94,7 +94,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   assert.equal(result.age,'137');
   assert.equal(result.gender,'Personal');
   assert.equal(result.character.nickname,'The Frostborn');
-  assert.equal(result.portrait,'https://example.org/upload.webp');
+  assert.equal(result.portrait,'https://firebasestorage.googleapis.com/v0/b/asteria-ttrpg.firebasestorage.app/o/users%2Fowner%2Fcharacters%2Fdraft-1%2Fgallery%2Fportrait-1.webp');
   assert.equal(result.portraitPosition,'72% 34%');
   assert.equal(result.appearance.portraitCrop.zoom,210);
   assert.equal(result.level,0);

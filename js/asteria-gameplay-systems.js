@@ -293,6 +293,103 @@
   }
 
 
+  // Only explicit Save Draft and Exit publish to the account. Keystrokes
+  // stay in the device recovery slot until the user saves or leaves.
+  const draftWrites=new WeakMap();
+  const draftLocation=d=>d.editCharacterId?'edit-'+d.editCharacterId:'new';
+  function draftMessage(d,text){
+    if(d!==state.drafts.characterCreator || d.ownerUid!==forgeOwner())return;
+    const status=byId('forgeDraftStatus');
+    if(status)status.textContent=text;
+    window.toast?.(text);
+  }
+  function syncForgeDraft(d){
+    const api=window.AsteriaFirebase;
+    if(!api?.saveForgeDraft || !api.isReady?.() || !api.getUser?.()?.uid){
+      draftMessage(d,'Draft saved on this device.');
+      return;
+    }
+    const task=(draftWrites.get(d) || Promise.resolve()).then(async()=>{
+      if(d!==state.drafts.characterCreator || d.ownerUid!==forgeOwner())return;
+      if(!d.editCharacterId)d.originCreationId ||= window.crypto.randomUUID();
+      const slot=draftLocation(d),owner=d.ownerUid;
+      const next=await api.saveForgeDraft(slot,d,Number(d.cloudRevision || 0));
+      if(d!==state.drafts.characterCreator || owner!==forgeOwner())return;
+      d.cloudRevision=next;
+      persistForgeDraft();
+      draftMessage(d,'Draft saved to your account.');
+    }).catch(error=>draftMessage(d,'Saved on this device only. '+(error.message || 'Account sync unavailable.')));
+    draftWrites.set(d,task);
+    return task;
+  }
+
+  function decodeForgeDraft(record,id,owner){
+    if(!record || record.ownerUid!==owner)return null;
+    const saved=JSON.parse(record.payload,(key,value)=>['__proto__','constructor','prototype'].includes(key)?undefined:value);
+    if(!saved || saved.ownerUid!==owner || saved.editCharacterId!==id || saved.pendingCreation ||
+        !saved.details || !saved.appearance || !saved.origin || !Array.isArray(saved.skills) ||
+        !FORGE_TABS.includes(saved.activeTab) || record.characterId!==(id || saved.originCreationId))return null;
+    if(id && (!accountCharacterIds().includes(id) || saved.sourceRevision!==Number(window.chars[id].coreRevision || 0)))return null;
+    if(!id && window.chars?.[record.characterId])return null;
+    if(id){
+      // A private draft is untrusted input. Reopen only editable fields over
+      // the freshly loaded owner sheet, never draft progression or patrons.
+      const {details,appearance,origin,family_tree,storyDirty,activeTab}=saved;
+      return {...state.drafts.characterCreator,details,appearance,origin,family_tree,storyDirty,activeTab,cloudRevision:record.revision};
+    }
+    return {...defaultState().drafts.characterCreator,...restoreForgeSequence(saved),cloudRevision:record.revision};
+  }
+  async function restoreAccountDraft(d,local){
+    const api=window.AsteriaFirebase,owner=draftOwner,id=d.editCharacterId;
+    if(!api?.loadForgeDraft || !api.isReady?.() || !api.getUser?.()?.uid)return;
+    const before=JSON.stringify(d);
+    const current=()=>owner===forgeOwner() && d===state.drafts.characterCreator && forgeMode==='create' && !forgeSaving;
+    try{
+      const record=await api.loadForgeDraft(draftLocation(d));
+      if(!current() || !record || record.revision<=Number(d.cloudRevision || 0) && record.characterId===(id || d.originCreationId))return;
+      const restored=decodeForgeDraft(record,id,owner);
+      if(!restored)return;
+      if(local || before!==JSON.stringify(d)){
+        if(!window.confirm('There is another saved account draft. Load it instead of the draft on this device? Cancel keeps this device’s draft. Use Save Draft to replace the account copy.')){
+          d.cloudRevision=record.revision;
+          persistForgeDraft();
+          return;
+        }
+      }
+      state.drafts.characterCreator=restored;
+      activeTab=restored.activeTab;
+      forgeNotice='Resumed your account draft.';
+      persistForgeDraft();
+      render();
+    }catch{
+      if(current())draftMessage(d,'Account draft unavailable. Using this device only.');
+    }
+  }
+  function resumeMarkup(saved){
+    return `<article class="rf-unfinished"><strong>${esc(saved.details?.name || 'Unnamed Character')} · Unfinished</strong>
+      <button type="button" data-forge-new-character>Resume Draft</button></article>`;
+  }
+  async function showAccountDraft(root){
+    const slot=root.querySelector('[data-forge-resume]');
+    const api=window.AsteriaFirebase,owner=forgeOwner();
+    if(!slot || slot.children.length || !api?.loadForgeDraft || !api.getUser?.()?.uid || !api.isReady?.())return;
+    try{
+      const record=await api.loadForgeDraft('new');
+      if(!slot.isConnected || owner!==forgeOwner() || forgeMode!=='hub')return;
+      const saved=decodeForgeDraft(record,'',owner);
+      if(saved?.raceSlug)slot.innerHTML=resumeMarkup(saved);
+    }catch{ /* The local gallery remains available offline. */ }
+  }
+  function unfinishedCard(){
+    const owner=forgeOwner();
+    try{
+      const saved=JSON.parse(localStorage.getItem(STORE_KEY+'.draft.'+JSON.stringify([owner,''])) || 'null');
+      if(!saved?.raceSlug || saved.ownerUid!==owner || saved.editCharacterId || window.chars?.[saved.originCreationId])return '';
+      return resumeMarkup(saved);
+    }catch{return '';}
+  }
+
+
   function saveState(reason = 'phase3-save'){
     state.version = VERSION;
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
@@ -1186,7 +1283,7 @@
       if(creating && activeTab !== 'Race' && !forgeRaceFamilyReady(d)) activeTab = 'Race';
       const visibleTabs = forgeTabsForDraft(d);
       if(!visibleTabs.includes(activeTab)) activeTab = visibleTabs.includes(d.activeTab) ? d.activeTab : visibleTabs[0];
-      if(creating && !['Race','Class'].includes(activeTab)){
+      if(creating && !['Race','Class'].includes(activeTab) && !(activeTab==='Review' && d.reviewReturn)){
         const index=CREATOR_STEPS.indexOf(activeTab);
         const redirect = classSelectionIssue(d) ? 'Class' : religiousPatronIssues(d).length ? 'Patron' :
           index>2 && identityIssue(d) ? 'Appearance' : index>3 && originIssue(d) ? 'Origin' :
@@ -1221,6 +1318,7 @@
         </section>
       `;
       bind();
+      if(forgeMode==='hub')showAccountDraft(root);
       if(creating){
         if(activeTab === 'Race' && !d.forgeRaceFamily && d.forgeSearch.race) filterForgeFamilies(root,d);
         restoreForgeView(root, previous);
@@ -1292,17 +1390,12 @@
     if(tab === 'Magic') return magicSelectionIssues(d)[0] || '';
     if(tab === 'Skills') return forgeSkills(d).issue;
     if(tab === 'Affinity Rolls' && !forgeTabComplete(tab,d)) return 'Confirm each outstanding skill and magic roll.';
-    if(tab === 'Review'){
-      for(const step of forgeTabsForDraft(d)){
-        if(step === 'Review') break;
-        const message = forgeRequirement(step,d);
-        if(message) return message;
-      }
-    }
+    if(tab==='Review')return reviewChecks(d).find(row=>row.issue)?.issue || '';
     return '';
   }
 
   function stageBlocked(index,d){
+    if(index===10 && d.reviewReturn && forgeRaceFamilyReady(d))return false;
     return (index>0 && !forgeRaceFamilyReady(d)) ||
       (index>1 && Boolean(classSelectionIssue(d) || religiousPatronIssues(d).length)) ||
       (index>2 && !!identityIssue(d)) || (index>3 && !!originIssue(d)) ||
@@ -1314,10 +1407,13 @@
   function navigateForge(tab){
     const d = draft();
     if(!forgeTabsForDraft(d).includes(tab) || (tab !== 'Race' && !forgeRaceFamilyReady(d))) return;
-    if(!['Race','Class'].includes(tab) && classSelectionIssue(d)) return;
-    if(!['Race','Class','Patron'].includes(tab) && religiousPatronIssues(d).length) return;
+    if(!(tab==='Review' && d.reviewReturn)){
+      if(!['Race','Class'].includes(tab) && classSelectionIssue(d)) return;
+      if(!['Race','Class','Patron'].includes(tab) && religiousPatronIssues(d).length) return;
+    }
     if(stageBlocked(CREATOR_STEPS.indexOf(tab),d))return;
     if(activeTab !== tab && !forgeRequirement(activeTab,d) && !d.visited.includes(activeTab)) d.visited.push(activeTab);
+    if(tab==='Review')d.reviewReturn=true;
     d.activeTab = activeTab = tab;
     d.step = CREATOR_STEPS.indexOf(forgeStage(tab));
     forgeFocus = '.forge-stage-title';
@@ -1451,7 +1547,6 @@
       // The gallery can open an edit before full race rules have loaded.
       if(d.awaitingRaceRules && d.editCharacterId && window.chars?.[d.editCharacterId]){
         d.characteristics = savedForgeStats(window.chars[d.editCharacterId]).base;
-        d.captureBuild=true;
         delete d.awaitingRaceRules;
       }
       // An empty family is deliberate while browsing back from a selected race.
@@ -1477,22 +1572,11 @@
     const visibleTabs = forgeTabsForDraft(d);
     if(!visibleTabs.includes(d.activeTab)) d.activeTab = CREATOR_STEPS[Number(d.step)] || CREATOR_STEPS[0];
     d.step = CREATOR_STEPS.indexOf(forgeStage(d.activeTab));
-    // Previous browser drafts included narrative fields in the build
-    // fingerprint. Only compare the original gameplay fields on resume.
+    // Older drafts tracked narrative edits in the build fingerprint.
+    // Established saves now always write just the profile and changed story.
     if(d.editCharacterId && d.editBuild && !d.originFingerprintUpdated){
-      try{
-        const previous=JSON.parse(d.editBuild);
-        if(Array.isArray(previous) && previous.length===11){
-          previous.splice(5,2);
-          d.editBuild=JSON.stringify(previous);
-          if(!d.storyDirty && window.chars?.[d.editCharacterId])d.storyDirty=true;
-        }
-      }catch{ /* Unrecognised fingerprints still fail the cosmetic check. */ }
-      d.originFingerprintUpdated=true;
-    }
-    if(d.captureBuild){
-      d.editBuild=buildFingerprint(d);
-      delete d.captureBuild;
+      try{if(JSON.parse(d.editBuild)?.length===11)d.storyDirty=true;}catch{ /* Legacy value. */ }
+      delete d.editBuild;
     }
     return d;
   }
@@ -1652,6 +1736,7 @@
           <h2>My Characters</h2>
           <span class="forge-character-count">${ids.length} character${ids.length === 1 ? '' : 's'}</span>
         </header>
+        <div data-forge-resume>${unfinishedCard()}</div>
         ${ids.length ? `
           <div class="forge-gallery-controls">
             <label>Sort <select data-forge-gallery-sort aria-label="Sort characters">
@@ -1790,6 +1875,10 @@
     const families = forgeRaceFamilies(entries);
     const family = families.find(([name]) => forgeFamilyKey(name) === forgeFamilyKey(d.forgeRaceFamily));
     const picked = family?.[1].find(entry => entry.slug === d.raceSlug);
+    if(establishedSheet(d) && picked)return `<section class="forge-race-stage">
+      ${renderForgeHeading('Race & Family','Your existing race and racial grants are preserved.')}
+      ${renderSelectedRaceInfo(picked)}
+    </section>`;
     const illustrated = group => group[1].find(entry => entryImage(entry,'race'));
     const ordered = families.sort((a,b) => Number(!!illustrated(b)) - Number(!!illustrated(a)));
     const cards = family ? family[1].map(entry => renderForgeChoiceCard(entry,null,entry === picked)) :
@@ -1879,6 +1968,7 @@
       ['Starting wealth',wealth ? wealth.value+(wealth.locked?' · Locked':existing?' · Issued':' · At forging') : forgeWealth(existing?.startingWealth)],
       ...(wealth?[['Approval',wealth.status]]:[]),
       ...(race || existing ? languageView(d).rows : [['Languages','—']]),
+      ...(activeTab==='Review' && d.origin.beliefs ? [['Personal beliefs',d.origin.beliefs]] : []),
       [existing ? 'Learned skills' : 'Starting skills ('+forgeSkills(d).selected.length+'/6)',skillNames(d)],
       ...(activeTab==='Skills' && race ? [['Automatic racial skills',racialSkillSummary(d)]] : [])
     ];
@@ -1888,7 +1978,7 @@
       <dl class="forge-live-summary">${rows.map(([label,value,entry]) => `<div><dt>${esc(label)}</dt><dd>${entry ? forgeEmblem(entry) : label==='Starting wealth' && wealth ? `<img width="20" height="20" alt="" src="assets/currency/${window.AsteriaForgeOrigin.coinArt[wealth.group.key]}.png"> ` : ''}${esc(value)}</dd></div>`).join('')}</dl>
       ${equipmentPreview(d)}
       ${d.classSlug && (activeTab==='Magic' || d.magicTypes.length || racialMagicTypesForDraft(d).length)?renderMagicPreview(d):''}
-      ${activeTab==='Affinity Rolls'?affinityPreview(d):''}
+      ${['Affinity Rolls','Review'].includes(activeTab)?affinityPreview(d):''}
       <h3 class="forge-divider">Characteristics</h3>
       <div class="forge-live-stats">${FORGE_CHARACTERISTICS.map(key => `<div><span>${FORGE_STAT_LABELS[key]}</span><b>${race && stats[key]!=null ? esc(stats[key]) : '—'}</b></div>`).join('')}</div>
       ${window.AsteriaForgeStats.resourceBars(race ? statResources(stats,existing) : {})}
@@ -1900,19 +1990,14 @@
   const uploads = new WeakMap();
   // Established sheets can have legacy skill counts and missing affinity
   // records. Identity edits preserve the original sheet without re-forging it.
-  function buildFingerprint(d){
-    return JSON.stringify([d.raceSlug,d.characteristics,d.skills,d.magicTypes,d.originSlug,
-      d.equipmentPackSlug,d.equipment,d.cardColour,
-      Object.entries(d.affinityRolls?.magic || {}).map(([key,record])=>[key,record.value,record.locked])]);
-  }
-
-  function cosmeticEdit(d){
-    return Boolean(d.editCharacterId && d.editBuild && d.editBuild===buildFingerprint(d));
-  }
-
   function identityIssue(d){
     if(!String(d.details.name ?? '').trim()) return 'Enter a character name.';
     if(uploads.get(d)?.busy) return 'Wait for the portrait upload to finish.';
+    if(!establishedSheet(d) && identity?.issue){
+      const entry=entryBySlug('race',d.raceSlug);
+      return identity.issue(entry,d.details,d.appearance,forgePortrait(d,entry),forgeOwner(),
+        ['127.0.0.1','localhost','[::1]'].includes(window.location?.hostname));
+    }
     for(const key of ['height','weight']){
       const v=d.appearance[key];
       if(v!=='' && v!=null && Number.isFinite(Number(v)) && Number(v)<=0) return 'Height and weight must be positive or empty.';
@@ -2145,14 +2230,6 @@
   }
 
 
-  function renderIdentityFields(d){
-    return `<div class="phase3-form-grid forge-identity">
-      <label>Name<input required maxlength="80" data-phase3-detail="name" value="${esc(d.details.name)}" placeholder="Character name"></label>
-      <label>Age<input data-phase3-detail="age" value="${esc(d.details.age)}" placeholder="Age"></label>
-      <label>Pronouns<input data-phase3-detail="pronouns" value="${esc(d.details.pronouns)}" placeholder="Optional"></label>
-    </div>`;
-  }
-
   function renderForgeLanguages(d){
     return window.AsteriaForgeOrigin?.languages?.render(d,languageContext(d)) || 'Loading languages…';
   }
@@ -2167,7 +2244,7 @@
     const stage = forgeStage(activeTab);
     const current = CREATOR_STEPS.indexOf(stage);
     const progress = Math.round((current + 1) * 100 / CREATOR_STEPS.length);
-    const familyOpen = activeTab === 'Race' && Boolean(d.forgeRaceFamily);
+    const familyOpen = activeTab === 'Race' && !establishedSheet(d) && Boolean(d.forgeRaceFamily);
     const required = forgeRequirement(activeTab,d);
     const canLeaveClass = !classSelectionIssue(d) && !religiousPatronIssues(d).length;
     const toPatron = activeTab === 'Class' && !canLeaveClass && !required;
@@ -2185,7 +2262,7 @@
       'Affinity Rolls':'Roll for each skill and element. Skill caps limit training. New skills start at Novice.',
       Languages:'Define your character’s known languages, religious affiliation and personal beliefs.',
       Equipment:establishedSheet(d) ? 'Review the items on your character sheet.' : 'Choose your gear, plan purchases and keep unspent currency.',
-      Review:'Check your choices before saving the character.'
+      Review:'Expand a summary to check its details. Choose Edit to make changes.'
     };
     const notice = forgeNotice;
     forgeNotice = '';
@@ -2214,7 +2291,7 @@
       <main class="forge-creation-panel forge-creation-main phase3-creator-body" aria-label="Current creation stage">
         <div class="forge-panel-scroll" data-forge-scroll="stage">
           <div id="forgeDraftStatus" role="status">${esc(notice)}${notice && !d.editCharacterId ? '<button type="button" data-forge-start-over>Start over</button>' : ''}</div>
-          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls','Languages','Equipment'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
+          ${activeTab === 'Race' ? '' : renderForgeHeading(activeTab === 'Characteristics' ? '5. Characteristics' : ['Magic','Skills','Affinity Rolls','Languages','Equipment','Review'].includes(activeTab) ? (current+1)+'. '+FORGE_STAGES[activeTab] : activeTab === 'Patron' ? 'Divine Patron Selection' : FORGE_STAGES[activeTab] || activeTab,instructions[activeTab])}
           ${stage === 'Class' ? `<div class="forge-substeps" role="group" aria-label="Class requirements">${tabs.filter(key => forgeStage(key) === 'Class').map(key =>
             `<button type="button" class="forge-secondary" data-forge-tab="${key}" aria-pressed="${key === activeTab}" ${key !== 'Class' && !forgeTabComplete('Class',d) ? 'disabled' : ''}>${key === 'Patron' ? 'Divine Patronage' : key}</button>`).join('')}</div>` : ''}
           ${renderForgeTab(activeTab)}
@@ -2233,7 +2310,8 @@
         <span class="forge-note" role="status">${familyOpen && forgeRaceFamilyReady(d) ? '<button type="button" data-forge-view-details>View selected race details ↓</button>' :
           hasDetail && !required ? '<button type="button" data-forge-jump="info">View selection details ↓</button>' :
           esc(required || (activeTab==='Characteristics' ? (establishedSheet(d) ? 'Saved values preserved.' : 'All nine characteristics recorded.') : activeTab === 'Review' ? 'Ready to save.' : instructions[activeTab] || 'Select a race to continue.'))}</span>
-        ${activeTab==='Review' ? `<button type="button" class="asteria-menu-button primary" data-phase3-save-character ${required || forgeSaving ? 'disabled' : ''}>${d.editCharacterId ? 'Save Character' : 'Forge Character'}</button>` :
+        ${activeTab==='Review' ? '' : d.reviewReturn && forgeRaceFamilyReady(d) ?
+          '<button type="button" class="asteria-menu-button primary" data-forge-tab="Review">Return to Review &amp; Forge</button>' :
           `<button type="button" class="asteria-menu-button primary" data-phase3-forge-next ${required ? 'disabled' : ''}>${toPatron ? 'Choose Patron' : activeTab==='Magic' ? 'Continue to Skills' : activeTab==='Skills' ? 'Continue to Affinity' : activeTab==='Affinity Rolls' ? 'Continue to Languages &amp; Beliefs' : activeTab==='Languages' ? 'Continue to Equipment &amp; Currency' : activeTab==='Equipment' ? 'Continue to Review &amp; Forge' : 'Continue'} &nbsp; ›</button>`}
       </footer>
       ${forgeDetailEntry ? renderForgeDetailViewer(forgeDetailEntry) : ''}
@@ -2258,7 +2336,7 @@
     if(tab === 'Skills') return renderStartingSkills();
     if(tab === 'Affinity Rolls') return renderAffinityRolls();
     if(tab === 'Equipment') return renderStartingEquipment();
-    return renderCharacterReview(true);
+    return renderCharacterReview();
   }
 
   // These are coordinates in the illustrative fallback sheets, never the
@@ -3170,62 +3248,72 @@
     return rows.length ? `<dl class="phase3-detail-meta">${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : '';
   }
 
-  function renderCharacterReview(saveMode){
-    const d = draft();
-    const race = raceNameFromDraft(d) || 'Unselected Race';
-    const klass = classDisplayNameFromDraft(d) || 'Unselected Class';
-    const outfit=equipmentView(d);
-    const equipment=outfit.q?.inventory.map(({item,qty})=>item.name+' ×'+qty) || [];
-    const originEntry = window.AsteriaForgeOrigin?.selectedBackground(d,originEntries()) || entryBySlug('origin', d.originSlug) || FALLBACK_BACKGROUNDS.find(bg => bg.slug === d.originSlug || bg.slug === d.backgroundSlug);
-    const raceEntry = entryBySlug('race', d.raceSlug);
-    const finalCharacteristics = finalForgeCharacteristics(d);
-    const affinityRolls = finalAffinityRolls(d);
-    const magicRules = classMagicRulesForDraft(d);
-    const classPatrons = classPatronRecordsForDraft(d);
-    const patronSummary = classPatrons.map(record => `${record.className}: ${record.patronName}${record.patronDomain ? ` (${record.patronDomain})` : ''}`);
-    const affinitySummary = Object.values(affinityRolls.magic || {})
-      .concat(Object.values(affinityRolls.skills || {}))
-      .map(record => `${record.title}: ${record.rank}${record.value !== '' ? ` (${record.value})` : ''}`);
-    const portrait = forgePortrait(d,raceEntry,window.chars?.[d.editCharacterId]);
-    const armour = armourPreviewForDraft(d);
-    return `
-      <section class="phase3-review-grid">
-        <article class="phase3-card span-2">
-          <h2>Review Character</h2>
-          ${renderIdentityFields(d)}
-          <div class="phase3-review-portrait">${portrait ? `${portraitMarkup(portrait,d.appearance.portraitCrop,race)}` : `<span>${esc((d.details.name || race || 'A').charAt(0).toUpperCase())}</span>`}</div>
-          <dl class="phase3-review-list">
-            <div><dt>Name</dt><dd>${esc([d.details.name,d.details.nickname].filter(Boolean).join(' · '))}</dd></div>
-            ${d.details.gender ? `<div><dt>Gender</dt><dd>${esc(d.details.gender)}</dd></div>` : ''}
-            <div><dt>Race</dt><dd>${esc(race)}</dd></div>
-            <div><dt>Class</dt><dd>${esc(klass)}</dd></div>
-            <div><dt>Origin</dt><dd>${esc(originSummary(d).title || originEntry?.title || 'Unselected')}</dd></div>
-            <div><dt>Appearance</dt><dd>${esc(identity.description(d.appearance) || 'Not customised')}</dd></div>
-            <div><dt>Magic</dt><dd>${esc(d.magicTypes.join(', ') || 'Unselected')}</dd></div>
-            <div><dt>Racial Magic</dt><dd>${esc(racialMagicProfile(d).innate.join(', ') || 'None recorded')}</dd></div>
-            ${patronMagicRows(d).map(row=>`<div><dt>${esc(row.title)} · ${esc(row.patronName)}</dt><dd>${esc(d.patronMagicTypes[row.slug] || 'No recorded element')}</dd></div>`).join('')}
-            <div><dt>Magic Rules</dt><dd>${esc(`${d.classMode === 'multi' ? 'Multi-Class' : 'Single Class'} / ${magicRules.slots} slot${magicRules.slots === 1 ? '' : 's'}${d.mancerAdvantageMagicType ? ` / Mancer Advantage: ${d.mancerAdvantageMagicType}` : ''}`)}</dd></div>
-            ${classPatrons.length ? `<div><dt>Religious Patrons</dt><dd>${esc(patronSummary.join(', '))}</dd></div>` : ''}
-            <div><dt>${establishedSheet(d)?'Learned skills':'Starting skills'}</dt><dd>${esc(skillNames(d))}</dd></div>
-            <div><dt>Automatic racial skills</dt><dd>${esc(racialSkillSummary(d))}</dd></div>
-            <div><dt>Affinity Rolls</dt><dd>${esc(affinitySummary.join(', ') || 'Not locked yet')}</dd></div>
-            <div><dt>Equipment</dt><dd>${esc(establishedSheet(d) ? 'Current gear retained' : equipment.join(', ') || 'None selected')}</dd></div>
-            <div><dt>Characteristics</dt><dd>${esc(FORGE_CHARACTERISTICS.map(key => `${FORGE_STAT_LABELS[key]} ${finalCharacteristics[key] ?? '—'}`).join(', '))}</dd></div>
-            <div><dt>Starting Armour Class</dt><dd>${esc(armour.finalAC)} (Natural ${esc(armour.naturalAC)} + Armour ${esc(Number(armour.armourAC||0).toFixed(2).replace(/\.00$/,''))} + Set ${esc(signed(armour.armourTypeSetBonus||0))})</dd></div>
-            <div><dt>Backstory</dt><dd>${esc(d.origin.backstory || d.origin.history || 'No backstory entered yet.')}</dd></div>
-          </dl>
-        </article>
-        ${window.AsteriaForgeOrigin?.review(d,{esc,entries:originEntries(),saved:window.chars?.[d.editCharacterId]}) || ''}
-        ${window.AsteriaForgeOrigin?.languages?.review(d,languageContext(d)) || ''}
-        ${window.AsteriaForgeOrigin.equipment.review(outfit)}
-        ${renderClassTalentsReview()}
-        <article class="phase3-card">
-          <h2>Profession Slots</h2>
-          <p>Players do not choose professions in the forge. Professions are earned through campaign training, guilds, quests, roleplay, apprenticeships, or downtime.</p>
-          <div class="phase3-empty-slots"><span>No Profession Learned</span><span>No Profession Learned</span><span>No Profession Learned</span></div>
-        </article>
-      </section>
-    `;
+  function reviewChecks(d){
+    return CREATOR_STEPS.slice(0,-1).map((tab,index)=>{
+      const issue=forgeRequirement(tab,d) || (tab==='Class' && forgeRequirement('Patron',d)) || '';
+      return {index,label:FORGE_STAGES[tab],issue,visited:d.visited.includes(tab) || d.reviewReturn};
+    });
+  }
+
+  function renderCharacterReview(){
+    const d=draft(), sheet=establishedSheet(d), origin=originSummary(d);
+    const api=window.AsteriaForgeOrigin, raceEntry=entryBySlug('race',d.raceSlug);
+    const race=raceNameFromDraft(d) || 'Unselected Race';
+    const info=raceInfoPayloadForEntry(raceEntry);
+    const language=languageView(d), outfit=equipmentView(d), equipment=equipmentContext(d,outfit);
+    const stats=finalForgeCharacteristics(d), rules=raceCharacteristicRulesFor(raceEntry);
+    const classes=classRows(d), skills=forgeSkills(d);
+    const patrons=classPatronRecordsForDraft(d).map(p=>p.className+' · '+p.patronName);
+    const magicRules=classMagicRulesForDraft(d), racial=racialMagicProfile(d).innate.join(', ');
+    const magic={selected:d.magicTypes.join(', '),racial};
+    const rolls=sheet?.affinityRolls || finalAffinityRolls(d);
+    const affinities={skills:[],magic:[]};
+    for(const item of selectedAffinityItems(d)){
+      const row=rolls[item.kind]?.[item.key];
+      const value=row && (row.fixed || row.locked || sheet) ? [
+        row.fixed?'Fixed racial':('D100 '+(row.dice?.join(' / ') || row.value)),
+        !row.fixed && item.mode, item.kind==='skills'?'Cap '+row.rank:row.rank
+      ].filter(Boolean).join(' · ') : 'Outstanding';
+      affinities[item.kind].push([item.title,value]);
+    }
+    const ac=equipment.armour;
+    const racialStats=FORGE_CHARACTERISTICS.map(k=>FORGE_STAT_LABELS[k]+' '+signed(rules.modifiers[k])).join(' · ');
+    const originHtml=api.review(d,{esc,entries:originEntries(),saved:sheet,inline:true});
+    const skillList=skillNames(d);
+    return api.reviewStage.render(d,{
+      esc,stages:reviewChecks(d),sheet,race,level:Number(sheet?.level ?? sheet?.character?.level ?? 0),
+      portrait:portraitMarkup(forgePortrait(d,raceEntry,sheet),d.appearance.portraitCrop,race),
+      crests:(raceEntry?forgeEmblem(raceEntry,'race'):'')+esc(race)+classes.map(row=>
+        (row.entry?forgeEmblem(row.entry):'')+esc(row.title)).join(' / '),
+      patrons,origin,wealth:origin.wealth,language,magic,skills:skills.learned || [...skills.selected,...skills.racial.rows],
+      stats:FORGE_CHARACTERISTICS.map(k=>[FORGE_STAT_LABELS[k]+' '+(stats[k] ?? '—'),sheet?'Current score':
+        'Base '+(d.characteristics[k] ?? '—')+' · Racial '+signed(rules.modifiers[k])+' · Limit '+rules.tierCaps[k].maxScore]),
+      resources:window.AsteriaForgeStats.resourceBars(statResources(stats,sheet)),
+      affinities,gear:outfit.q,busy:forgeSaving,
+      summary:{
+        classes:classDisplayNameFromDraft(d),classesHtml:renderClassTalentsReview(),originHtml,skillNames:skillList,
+        languageHtml:api.languages.review(d,languageContext(d),true),
+        equipmentHtml:sheet?api.equipment.owned(sheet,equipment):api.equipment.review(outfit,true)
+      },
+      rows:{
+        race:[['Family',d.forgeRaceFamily],['Race',race],['Characteristics',racialStats],
+          ['Traits',info.traitsMarkdown || info.traits.map(t=>t.name || t.title || t).join(', ')],
+          ['Abilities',info.featuresMarkdown],['Bonuses',info.bonusesMarkdown],['Movement',info.movementMarkdown || info.movement],
+          ['Racial skills',racialSkillSummary(d)],['Racial languages',language.racial.map(id=>language.index.get(id)?.title || id).join(', ') || 'No racial grant recorded'],
+          ['Racial magic',racial || 'None recorded']],
+        identity:[['Name',d.details.name],['Title',d.details.nickname],['Age',d.details.age],['Gender',d.details.gender],
+          ['Pronouns',d.details.pronouns],['Height',d.appearance.height],['Weight',d.appearance.weight],
+          ['Appearance',identity.description(d.appearance)]],
+        magic:[['Class allowance',magicRules.slots],['Class choices',magic.selected || 'None'],['Required',magicRules.required.join(', ') || 'None'],
+          ['Racial magic',racial || 'None'],...patronMagicRows(d).map(row=>[row.title+' · '+row.patronName,d.patronMagicTypes[row.slug] || 'Select an element']),
+          ['Mancer advantage',d.mancerAdvantageMagicType]],
+        skills:[[sheet?'Learned':'Starting skills',skillList],['Racial skills',racialSkillSummary(d)],['Rank',sheet?'Current ranks retained':'Novice · −2']],
+        gear:sheet?[]:[['Inventory',outfit.q?.inventory.map(({item,qty})=>item.name+' ×'+qty).join(', ')],
+          ['Assignments','Stored in inventory'],['Armour Class',ac.finalAC+' · Natural '+ac.naturalAC+' · Equipment '+ac.armourAC],
+          ['Carrying capacity',equipment.capacity?equipment.capacity+' kg · '+(equipment.load || 'Unknown'):'Unavailable'],
+          ['Missing catalogue entries',outfit.catalog?.missing?.join(', ')]]
+      }
+    });
   }
 
   function renderAppearanceBuilder(raceSlug, compact = false){
@@ -3541,6 +3629,15 @@
   function handleInput(event){
     const target = event.target;
     if(target.closest?.('[data-forge-skills],[data-forge-affinities]'))return; // React owns the filters and persists their draft state.
+    if(activeSystem==='characterCreator' && activeTab==='Review' && target.dataset.forgeBiography!==undefined){
+      const d=state.drafts.characterCreator;
+      d.origin.backstory=target.value;
+      d.storyDirty=true;
+      const counter=byId('forgeWords');
+      if(counter)counter.textContent=window.AsteriaForgeOrigin.reviewStage.wordCount(target.value)+' words';
+      persistForgeDraft();
+      return;
+    }
     if(activeSystem==='characterCreator' && activeTab==='Appearance' && updateAppearance(target,byId('phase3GameplayShell'),state.drafts.characterCreator)) return;
     if(activeSystem==='characterCreator' && activeTab==='Equipment' && target.dataset.forgeGearField){
       updateEquipment(target.dataset.forgeGearField,target.value);
@@ -3748,22 +3845,31 @@
       setCharacterCardColour(target.dataset.forgeCharacterColourId, target.dataset.forgeCardColour);
       return;
     }
+    if(target.dataset.forgeReviewEdit!==undefined && activeTab==='Review'){
+      const d=draft(),index=Number(target.dataset.forgeReviewEdit);
+      if(!Number.isInteger(index) || index<0 || index>=10)return;
+      d.reviewReturn=true;
+      const first=reviewChecks(d).find(row=>row.issue && row.index<index);
+      if(first)forgeNotice='Resolve '+first.label+' before editing '+FORGE_STAGES[CREATOR_STEPS[index]]+'.';
+      const tab=CREATOR_STEPS[first?.index ?? index];
+      navigateForge(tab==='Class' && !classSelectionIssue(d) && religiousPatronIssues(d).length?'Patron':tab);
+      return;
+    }
     if(target.dataset.phase3Step !== undefined){ navigateForge(CREATOR_STEPS[Number(target.dataset.phase3Step)]); return; }
     if(target.dataset.forgeTab){ navigateForge(target.dataset.forgeTab); return; }
     if(target.dataset.forgeStartOver !== undefined){
       if(window.confirm('Discard this local draft and start a new character?')){
-        state.drafts.characterCreator = defaultState().drafts.characterCreator;
+        const revision=state.drafts.characterCreator.cloudRevision;
+        state.drafts.characterCreator = {...defaultState().drafts.characterCreator,cloudRevision:revision};
         navigateForge('Race');
       }
       return;
     }
     if(target.dataset.forgeSaveDraft !== undefined){
-      if(persistForgeDraft()){
-        byId('forgeDraftStatus').textContent = 'Draft saved on this device.';
-        window.toast?.('Draft saved on this device.');
-      }
+      if(persistForgeDraft())syncForgeDraft(state.drafts.characterCreator);
       return;
     }
+    if((target.dataset.forgeRaceFamily!==undefined || target.dataset.phase3Race) && establishedSheet(draft()))return;
     if((target.dataset.forgeRaceFamily!==undefined || target.dataset.phase3Race) && statState(draft()).busy.size){
       window.toast?.('Wait for the characteristic roll to finish.');
       return;
@@ -3796,7 +3902,10 @@
       return;
     }
     if(target.dataset.forgeMyCharacters !== undefined){
-      if(forgeMode === 'create' && !persistForgeDraft()) return;
+      if(forgeMode === 'create'){
+        if(!persistForgeDraft())return;
+        syncForgeDraft(state.drafts.characterCreator);
+      }
       openCharacterForgeHub();
       return;
     }
@@ -3870,13 +3979,8 @@
     if(target.dataset.phase3Next !== undefined || target.dataset.phase3ForgeNext !== undefined){ goForgeTab(1); }
     if(target.dataset.phase3CloseDetail !== undefined){ closeForgeDetails(); return; }
     if(target.dataset.phase3SaveCharacter !== undefined && !forgeSaving && activeTab === 'Review' && !forgeRequirement('Review',draft())){
-      forgeSaving = true;
-      const creator = target.closest('.forge-creation-shell');
-      creator.inert = true;
-      saveCharacterFromDraft().finally(() => {
-        forgeSaving = false;
-        creator.inert = false;
-      });
+      submitReview(target);
+      return;
     }
     if(target.dataset.phase3RandomAppearance !== undefined) randomiseAppearance();
     if(target.dataset.phase3ResetAppearance !== undefined){
@@ -3917,7 +4021,7 @@
   function goForgeTab(delta){
     const d = draft();
     const tabs = forgeTabsForDraft(d);
-    if(activeTab === 'Race' && delta < 0 && d.forgeRaceFamily){
+    if(activeTab === 'Race' && delta < 0 && d.forgeRaceFamily && !establishedSheet(d)){
       forgeFocus = `[data-forge-race-family="${CSS.escape(d.forgeRaceFamily)}"]`;
       d.forgeRaceFamily = '';
       persistForgeDraft();
@@ -4008,7 +4112,58 @@
 
   }
 
-  async function saveCharacterFromDraft(){
+  function submitReview(target){
+    const d=draft(), owner=forgeOwner(), api=window.AsteriaForgeOrigin.reviewStage;
+    const sheet=establishedSheet(d), entry=entryBySlug('race',d.raceSlug);
+    const profile={esc,name:d.details.name,race:raceNameFromDraft(d),classes:classDisplayNameFromDraft(d),
+      portrait:portraitMarkup(forgePortrait(d,entry,sheet),d.appearance.portraitCrop),locked:originSummary(d).wealth?.locked};
+    const commit=async()=>{
+      if(forgeSaving || d!==state.drafts.characterCreator || owner!==forgeOwner() || forgeRequirement('Review',d))return;
+      const creator=target.closest('.forge-creation-shell'), text=target.innerHTML;
+      const error=creator.querySelector('[data-forge-save-error]');
+      error.textContent='';
+      creator.inert=true;
+      target.disabled=true;
+      target.setAttribute('aria-busy','true');
+      target.textContent=sheet?'Saving…':'Forging…';
+      try{
+        const outcome={};
+        const id=await saveCharacterFromDraft(outcome);
+        if(!id){
+          error.textContent='Save incomplete. Your draft is retained. Check your connection and the marked stages, then retry.';
+          return;
+        }
+        if(sheet || owner!==forgeOwner() || !window.chars?.[id])return;
+        api.dialog({...profile,success:true,campaign:outcome.campaign},key=>{
+          if(owner!==forgeOwner() || !accountCharacterIds().includes(id))return;
+          if(key==='dashboard')openCharacterDashboardFromForge(id);
+          if(key==='join')window.AsteriaWorkspace?.openCampaignJoinForm?.();
+          if(key==='gallery')openCharacterForgeHub();
+        });
+      }catch(reason){
+        error.textContent=reason.message || 'Could not confirm the save. Reopen your draft and retry.';
+      }finally{
+        creator.inert=false;
+        target.disabled=false;
+        target.removeAttribute('aria-busy');
+        target.innerHTML=text;
+        if(error.textContent)target.focus();
+      }
+    };
+    if(sheet)return commit();
+    api.dialog(profile,key=>{if(key==='confirm')commit();});
+  }
+
+  let pendingForgeSave;
+  function saveCharacterFromDraft(outcome={}){
+    if(pendingForgeSave)return pendingForgeSave;
+    forgeSaving=true;
+    pendingForgeSave=commitForgeDraft(outcome).finally(()=>{forgeSaving=false;pendingForgeSave=null;});
+    return pendingForgeSave;
+  }
+
+  async function commitForgeDraft(outcome){
+
     try {
       const required=['race','class','talent','religion','origin','spell','skill','item'];
       if(window.AsteriaContent?.domainsReady?.(required)===false) await window.AsteriaContent.ensureDomains(required);
@@ -4024,7 +4179,8 @@
       return false;
     }
     const d = draft();
-    if(draftOwner && draftOwner !== forgeOwner()){
+    if(draftWrites.has(d))await draftWrites.get(d);
+    if(d!==state.drafts.characterCreator || draftOwner && draftOwner !== forgeOwner()){
       window.toast?.('Sign in to the original account to save this draft.');
       return false;
     }
@@ -4066,7 +4222,7 @@
       render();
       return;
     }
-    const identityOnly=cosmeticEdit(d);
+    const identityOnly=Boolean(establishedSheet(d));
     const skillView=forgeSkills(d);
     if(skillView.issue){
       activeTab = 'Skills';
@@ -4115,7 +4271,11 @@
       window.toast?.('This character has changed. Reopen the current sheet before editing.');
       return false;
     }
-    const id = editingId || d.originCreationId || uniqueCharacterId(name);
+    if(!firebase?.saveCharacter){
+      window.toast?.('Connect your account to save. Your draft is retained on this device.');
+      return false;
+    }
+    const id = editingId || d.originCreationId || window.crypto?.randomUUID?.() || uniqueCharacterId(name);
     const raceEntry = entryBySlug('race', d.raceSlug);
     const classSlugs = classSlugsFromDraft(d);
     const classEntries = classSlugs.map(slugValue => entryBySlug('class', slugValue)).filter(Boolean);
@@ -4153,6 +4313,9 @@
           legacy[item.kind][item.key]=(r.dice || [r.value]).slice(0,item.mode?2:1).map(Number);
         }
         const result=await affinityAction(d,{op:'finish',legacy,additionalLanguage:language.additional,
+          profile:{name,age:d.details.age ?? '',gender:d.details.gender || '',pronouns:d.details.pronouns || '',
+            nickname:d.details.nickname || '',appearance:d.appearance,portrait:forgePortrait(d,raceEntry) || '',
+            origin:d.originSlug,originTitle:originEntry?.title || ''},
           socialClass:d.socialClass,plan:outfit.plan,...(story.worship ? {worship:story.worship} : {})});
         purchase=result.purchase;
         const verified=result.rolls;
@@ -4317,8 +4480,7 @@
       created,
       updated
     };
-    window.chars = window.chars || {};
-    window.chars[id] = {
+    let candidate = {
       ...existingCharacter,
       id,
       initial:name.charAt(0).toUpperCase() || 'N',
@@ -4398,70 +4560,31 @@
       character:characterSchema,
       professionSlots:existingCharacter?.professionSlots ?? ['No Profession Learned','No Profession Learned','No Profession Learned']
     };
-    window.AsteriaCharacterDashboards = window.AsteriaCharacterDashboards || {};
-    window.AsteriaCharacterDashboards[id] = window.ensureCharacterDashboardLink?.(id) || dashboard;
-    if(existingCharacter && !creating) preserveEstablishedClasses(window.chars[id],existingCharacter);
-    if(window.AsteriaTalents && !identityOnly) window.chars[id]=window.AsteriaTalents.prepareForgeTalents(existingCharacter,window.chars[id],window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
-    if(existingCharacter){
-      // Rebuilding a starter pack or recalculating a talent must never replace owned state.
-      const saved = window.chars[id];
-      for(const key of ['inventory','equipment','coins','bags','currency','spells','conditions','professions','xpMax',
-        'talents','talentEffects','talentUsage','talentResourceState','techniqueUsage','resourceState','resourceDefinitions','resources']){
-        if(key in existingCharacter) saved[key] = existingCharacter[key];
-      }
-      if(!creating){
-        for(const key of ['startingSkills','skills','selectedSkills','skillProgress','skillAffinityResults','skillAffinities','affinityRolls',
-          'learnedTechniques','techniques','techniqueUsage','pendingTechniques','skillTraining','skillAffinityCorrections',
-          'characteristics','characteristicRules','characteristic_rules','characteristicRolls','characteristicFeats','feats','hp','sp','mp','resourceMods']){
-          if(Object.hasOwn(existingCharacter,key))saved[key]=existingCharacter[key];
-          else delete saved[key];
-          if(Object.hasOwn(previous,key))saved.character[key]=previous[key];
-          else delete saved.character[key];
-        }
-      }
-    }
+    if(window.AsteriaTalents && !identityOnly) candidate=window.AsteriaTalents.prepareForgeTalents(existingCharacter,candidate,window.ASTERIA_UNIVERSAL_COMPENDIUM_INDEX?.entries || []);
     if(identityOnly && existingCharacter){
       const profile={...identityFields,name,appearance:{...art}};
       if(d.storyDirty)Object.assign(profile,{backstory:story,family_tree:d.family_tree});
       const saved={...existingCharacter,...profile,initial:name.charAt(0).toUpperCase(),
         character:{...previous,...profile,...(d.storyDirty?{origin:{...previous.origin,data:story}}:{})}};
       if(!saved.skillAffinities && previous.skillAffinities) saved.skillAffinities=previous.skillAffinities;
-      window.chars[id]=saved;
+      preserveEstablishedClasses(saved,existingCharacter);
+      candidate=saved;
     }
-    characterSchema.dashboard = window.chars[id].dashboard || dashboard;
-    const accountKey = currentUserKey();
-    window.accountUsers = window.accountUsers || {};
-    window.accountUsers[accountKey] = window.accountUsers[accountKey] || { characters:[] };
-    window.accountUsers[accountKey].characters = Array.from(new Set([...(window.accountUsers[accountKey].characters || []), id]));
-    window.session = window.session || {};
-    if(!window.session.account && !window.session.uid && !window.session.user) window.session.account = accountKey;
-    window.session.character = id;
-    window.selected = id;
-    window.saveAccountState?.();
-    state.characters[id] = { id, createdAt:created, dashboard:characterSchema.dashboard, character:window.chars[id].character, build:d };
-    // Keep the draft's identity for retry if Firebase rejects the save.
-    d.pendingCreation=creating;
-    d.editCharacterId = id;
-    if(draftOwner && persistForgeDraft() && !editingId){
-      // A failed first cloud write must resume as a retry for this ID.
-      try { localStorage.removeItem?.(originalSlot); } catch { /* Keep the retry slot. */ }
-    }
-    saveState(editingId ? 'phase3a-character-updated' : 'phase3a-character-forged');
+    characterSchema.dashboard = candidate.dashboard || dashboard;
     try {
       if(firebase && firebase.getUser?.()?.uid !== authenticatedUid) {
-        window.toast?.('Account changed during save. Your character is retained locally. Sign in to the original account.');
+        window.toast?.('Account changed during save. Your draft is retained. Sign in to the original account.');
         return false;
       }
       const grant=creating ? {startingWealth:window.AsteriaForgeOrigin.offerFor(d.socialClass),
-        character:{...window.chars[id].character,equipment:{pack:purchase.startingEquipment.pack,items:inventory.slice()}},
+        character:{...candidate.character,equipment:{pack:purchase.startingEquipment.pack,items:inventory.slice()}},
         coins:purchase.coins,startingEquipment:purchase.startingEquipment,inventory,equipment:{},bags:[]} : {};
-      const submission={...window.chars[id],...grant};
-      if(firebase && !await firebase.saveCharacter(id, submission, { throwOnError:true, initialForge:creating, identityOnly, storyDirty:Boolean(d.storyDirty), expectedCoreRevision:existingCharacter ? Number(existingCharacter.coreRevision || 0) : undefined })) {
-        window.toast?.('Character kept locally, but Firebase could not save it. Check the connection and retry Save.');
+      const submission={...candidate,...grant};
+      if(firebase && !await firebase.saveCharacter(id, submission, { throwOnError:true, initialForge:creating, identityOnly, draftSlot:draftLocation(d), draftRevision:Number(d.cloudRevision || 0), storyDirty:Boolean(d.storyDirty), expectedCoreRevision:existingCharacter ? Number(existingCharacter.coreRevision || 0) : undefined })) {
+        window.toast?.('Draft retained, but Firebase could not save it. Check the connection and retry Save.');
         return false;
       }
-      if(creating) Object.assign(window.chars[id],submission);
-      d.pendingCreation=false;
+      candidate=submission;
     } catch(error) {
       const code = String(error?.code || '').replace(/^firestore\//,'');
       const messages = {
@@ -4472,36 +4595,65 @@
         'deadline-exceeded':'Firebase did not respond in time. Retry Save.',
         'resource-exhausted':'Firebase storage or request limits were reached.'
       };
-      window.toast?.(`Character kept locally. ${messages[code] || error?.message || 'Save failed.'}`);
+      window.toast?.(`Draft retained. ${messages[code] || error?.message || 'Save failed.'}`);
       console.warn('Character Forge cloud save failed.', error);
       return false;
     }
     if(firebase && firebase.getUser?.()?.uid !== authenticatedUid) {
       window.toast?.('Character saved to the original account. Sign in to that account to continue.');
-      return true;
+      return id;
     }
+    if(d!==state.drafts.characterCreator){
+      window.toast?.('Character saved. Open My Characters to see it.');
+      return id;
+    }
+    // Only acknowledged writes may acquire a dashboard or appear as playable.
+    window.chars ||= {};
+    window.chars[id]=candidate;
+    window.AsteriaCharacterDashboards = window.AsteriaCharacterDashboards || {};
+    window.AsteriaCharacterDashboards[id] = window.ensureCharacterDashboardLink?.(id) || dashboard;
+    const accountKey = currentUserKey();
+    window.accountUsers = window.accountUsers || {};
+    window.accountUsers[accountKey] = window.accountUsers[accountKey] || { characters:[] };
+    window.accountUsers[accountKey].characters = Array.from(new Set([...(window.accountUsers[accountKey].characters || []), id]));
+    window.session = window.session || {};
+    if(!window.session.account && !window.session.uid && !window.session.user) window.session.account = accountKey;
+    window.session.character = id;
+    window.selected = id;
+    state.characters[id] = { id, createdAt:created, dashboard:characterSchema.dashboard, character:window.chars[id].character, build:d };
     let joinedCampaign = null;
-    let campaignJoinFailed = false;
+    let linkStatus;
     try {
-      joinedCampaign = await window.AsteriaWorkspace?.consumePendingCampaignJoin?.(id);
+      if(creating){
+        const pending=window.AsteriaWorkspace?.hasPendingCampaignJoin?.(id);
+        joinedCampaign = await window.AsteriaWorkspace?.consumePendingCampaignJoin?.(id);
+        linkStatus=joinedCampaign?.characterLinkStatus || (pending && !joinedCampaign?'failed':'');
+      }
     } catch(error) {
-      campaignJoinFailed = true;
+      linkStatus='failed';
       console.warn('Character saved, but the pending campaign link failed.', error);
     }
+    if(d!==state.drafts.characterCreator || firebase.getUser?.()?.uid!==authenticatedUid)return id;
     try {
       localStorage.removeItem?.(originalSlot);
       localStorage.removeItem?.(draftKey(id));
     } catch { window.toast?.('Character saved, but the device draft could not be cleared.'); }
     state.drafts.characterCreator = defaultState().drafts.characterCreator;
-    saveState('phase3a-character-save-confirmed');
+    try{saveState(creating?'phase3a-character-forged':'phase3a-character-updated');}catch{window.toast?.('Character saved to your account. Local storage unavailable.');}
     window.ensureProgressionData?.();
     window.ensureTalentData?.(id);
     window.renderPlayerHome?.();
     window.renderUnlockedTalentSummary?.(id);
     window.renderTalentTreeUI?.(id);
     if(document.getElementById('player')?.classList.contains('show')) window.loadPlayer?.(id);
-    window.toast?.(`${editingId ? 'Character updated' : 'Character saved'}: ${name}${joinedCampaign?.name ? ` linked to ${joinedCampaign.name}` : ''}${campaignJoinFailed ? '. The campaign link failed; retry linking from the campaign.' : ''}`);
+    outcome.campaign=linkStatus==='failed'?'The campaign link failed. Open the campaign to retry.':
+      linkStatus==='pending'?'Character link awaiting GM approval.':
+      joinedCampaign?.name?'Linked to '+joinedCampaign.name+'.':'';
+    const message=joinedCampaign?.name && linkStatus!=='pending'?' linked to '+joinedCampaign.name:
+      outcome.campaign?'. '+outcome.campaign:'';
+    window.toast?.(`${editingId ? 'Character updated' : 'Character saved'}: ${name}${message}`);
     openCharacterForgeHub();
+    return id;
   }
 
   function normalizedCharacteristics(characteristics){
@@ -4833,6 +4985,7 @@
     });
     if(!state.drafts.characterCreator.pendingCreation){
       Object.assign(state.drafts.characterCreator,{
+        raceSlug,forgeRaceFamily:null,
         magicTypes:array(character.magicTypes || schema.magic?.types),
         patronMagicType:character.patronMagicType || schema.magic?.patronLinkedType || '',
         patronMagicTypes:{...schema.magic?.patronLinkedTypes,...character.patronMagicTypes},
@@ -4846,15 +4999,15 @@
       });
     }
     const editedRace = entryBySlug('race', state.drafts.characterCreator.raceSlug);
-    if(!resumed){
+    if(!resumed || !state.drafts.characterCreator.pendingCreation){
       state.drafts.characterCreator.forgeRaceFamily = !awaitingRaceRules && editedRace ? forgeRaceFamily(editedRace) : null;
-      if(!awaitingRaceRules) state.drafts.characterCreator.editBuild=buildFingerprint(draft());
     }
     activeSystem = 'characterCreator';
     forgeMode = 'create';
     activeTab = state.drafts.characterCreator.activeTab;
     render();
     window.scrollTo?.({ top:0, left:0, behavior:'auto' });
+    restoreAccountDraft(state.drafts.characterCreator,resumed);
     window.toast?.(`Editing ${character.name || 'character'}. Classes and patrons are locked.`);
     return true;
   }
@@ -5111,11 +5264,13 @@
   }
 
   function startNewCharacterForge(){
-    state.drafts.characterCreator = restoreLocalDraft() || defaultState().drafts.characterCreator;
+    const resumed=restoreLocalDraft();
+    state.drafts.characterCreator = resumed || defaultState().drafts.characterCreator;
     activeSystem = 'characterCreator';
     forgeMode = 'create';
     activeTab = state.drafts.characterCreator.activeTab || 'Race';
     render();
+    restoreAccountDraft(state.drafts.characterCreator,resumed);
     window.scrollTo?.({top:0,left:0,behavior:'auto'});
     return true;
   }

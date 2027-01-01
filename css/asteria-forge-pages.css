@@ -1914,3 +1914,133 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
 @media (prefers-reduced-motion:reduce){
   #phase3GameplayShell .forge-equipment *{transition:none!important;animation:none!important;transform:none!important}
 }
+
+/* Review & Forge uses the centre panel's own width, including when the
+   responsive stepper and preview are expanded. */
+#phase3GameplayShell .rf-stage,.rf-dialog{
+  --rf-edge:linear-gradient(134deg,#ffe7a2,#906036 17%,#fcd593 28%,#4f413a 44%,#dcaa6b 62%,#664334 82%,#ffdf99);
+  --rf-stone:linear-gradient(#040b19a1,#020513d9),url('../assets/ui/dashboard/panel-backdrop-obsidian.webp') center/cover;
+  --rf-cut:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
+  color:#f8f4eb;line-height:1.32;overflow-wrap:anywhere;
+  & *{min-width:0;box-sizing:border-box}
+  & :is(.rf-frame,.rf-card){
+    background:var(--rf-edge)!important;border:0!important;border-radius:0!important;
+    isolation:isolate;position:relative;clip-path:var(--rf-cut);padding:12px;
+  }
+  & :is(.rf-frame,.rf-card)::before{
+    content:"";position:absolute;z-index:-2;inset:2px;clip-path:var(--rf-cut);
+    background:var(--rf-stone);pointer-events:none;
+  }
+  & :is(.rf-frame,.rf-card)::after{
+    content:"";position:absolute;z-index:-1;inset:5px;clip-path:var(--rf-cut);border:1px solid #d7a65d72;
+    background:linear-gradient(135deg,transparent 9px,#ffdc86 10px,#865531 12px,transparent 13px) left top,
+      linear-gradient(225deg,transparent 9px,#ffdc86 10px,#865531 12px,transparent 13px) right top,
+      linear-gradient(45deg,transparent 9px,#ffdc86 10px,#865531 12px,transparent 13px) left bottom,
+      linear-gradient(315deg,transparent 9px,#ffdc86 10px,#865531 12px,transparent 13px) right bottom;
+    background-size:19px 19px;background-repeat:no-repeat;pointer-events:none;
+  }
+  & :is(h2,h3,h4){color:#ffe09b!important;font-family:var(--forge-display,Georgia,serif);line-height:1.18;margin:0}
+  & h3{font-size:1.12em;letter-spacing:.035em;text-transform:uppercase;border-bottom:1px solid #b99764;padding:1px 6px 5px;margin-bottom:7px}
+  & h3 label{font:inherit;color:inherit}
+  & :is(button,textarea,summary):focus-visible{outline:3px solid #d9b8ff!important;outline-offset:-3px!important}
+  & summary{cursor:pointer;color:#f6cf88;pointer-events:auto;font:inherit!important;font-variant:normal!important;letter-spacing:normal;flex-wrap:nowrap;justify-content:flex-start}
+  & summary::after{content:none}
+  & .rf-refs summary{color:#ffdc92!important;text-align:left}
+  & .rf-refs summary::before{content:"▸ ";color:#e8c78d}
+  & .rf-refs[open] summary::before{content:"▾ "}
+  & .rf-corner span[aria-label="Complete"]{color:#baff7c!important}
+  & .rf-card summary b{color:#ffe09b!important}
+  & :is(button,textarea){font:inherit;color:#fff0c8;border:1px solid #bf965b;border-radius:5px;background:linear-gradient(#192438,#030815)}
+  & button{padding:5px 10px;min-height:34px;cursor:pointer}
+  & button:hover:not(:disabled){border-color:#ffe5a8;box-shadow:inset 0 0 10px #dca45d70}
+  & button.rf-forge{
+    font:700 1.3em/1.15 var(--forge-display,Georgia,serif)!important;text-transform:uppercase;letter-spacing:.05em;
+    color:#ffe4a5!important;border:3px double #ffda84!important;border-radius:12px!important;min-height:80px;
+    min-width:0;display:grid;align-content:center;justify-items:center;gap:5px;white-space:normal;padding:12px!important;
+    background:radial-gradient(ellipse at 50% 90%,#751a98,transparent 76%),linear-gradient(#4c146f,#170731)!important;
+    box-shadow:inset 0 0 0 2px #4e1a75,inset 0 0 18px #d156ff,0 0 10px #ae41de73;text-shadow:0 2px 3px #000;
+  }
+  & button.rf-forge svg{width:2em;height:2em;fill:#ffe09b44}
+  & button.rf-forge:hover:not(:disabled){filter:brightness(1.24)}
+  & button.rf-forge:disabled{filter:grayscale(.9);opacity:.69;cursor:not-allowed}
+  & .rf-warn{color:#ffda86;margin:6px 0}
+}
+#phase3GameplayShell .rf-stage{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:9px;font-size:clamp(.93rem,1.5cqi,1.08rem);
+  & .rf-hero{display:grid;grid-template-columns:minmax(94px,22%) 1fr 74px;gap:16px;align-items:center}
+  & .rf-face{align-self:stretch;min-height:106px;position:relative;overflow:hidden;clip-path:var(--rf-cut);
+    background:#111d38;color:#ffdd8d;display:grid;place-items:center;font-size:2em;border:2px solid #bd9659}
+  & .rf-face img{position:absolute;inset:0;object-fit:cover;object-position:center top;width:100%;height:100%}
+  & .rf-hero h2{font-size:clamp(1.4rem,3.5cqi,2.1rem);text-shadow:0 2px 4px #000}
+  & .rf-hero em{color:#e4deff}
+  & .rf-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap;border-top:1px solid #a88955;margin-top:5px;padding-top:5px}
+  & .rf-line .forge-character-level{width:32px;height:40px;flex-basis:32px}
+  & .forge-emblem{width:27px;height:27px;font-size:.84rem;flex-shrink:0;vertical-align:middle;margin-inline:3px}
+  & .rf-pennant{background:linear-gradient(100deg,#180928,#57217a,#190633);color:#edc9ff;align-self:stretch;
+    display:grid;place-items:center;clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);border-inline:3px double #ecc07c}
+  & .rf-pennant svg{width:65%;margin-bottom:18%}
+  & :is(.rf-cards,.rf-pair){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  & .rf-cards{align-items:start}
+  & .rf-card{padding:3px}
+  & .rf-card::after{inset:4px}
+  & .rf-card summary{list-style:none;display:flex;pointer-events:auto;font:inherit!important;font-variant:normal!important;gap:10px;align-items:center;min-height:73px;padding:9px 77px 9px 10px;text-align:left}
+  & .rf-card summary::-webkit-details-marker{display:none}
+  & .rf-card summary svg{color:#e8bc79;width:34px;flex:0 0 34px;filter:drop-shadow(0 1px 4px #f9b15c50)}
+  & .rf-card:nth-child(3n+1) summary svg{color:#afceff!important}
+  & .rf-card:nth-child(3n) summary svg{color:#d4adff!important}
+  & .rf-card summary b{display:block;line-height:1.16;font-family:var(--forge-display);font-size:1em;text-transform:uppercase;color:#ffdf9b}
+  & .rf-card summary b::after{content:" ⌄";color:#c2a988}
+  & .rf-card details[open] summary b::after{content:" ⌃"}
+  & .rf-card summary span span{display:block;color:#e7edf7;line-height:1.25;font-size:.91em;margin-top:3px}
+  & .rf-card summary:hover{background:#d69a4820}
+  & .rf-corner{position:absolute;top:7px;right:11px;display:grid;justify-items:center;gap:2px}
+  & .rf-corner span{color:#a6f774;font-weight:bold;line-height:1;width:19px;height:19px;border:1.5px solid currentColor;border-radius:50%;display:grid;place-items:center}
+  & .rf-corner button::before{content:"✎ ";color:#ffda8b}
+  & .rf-body{padding:10px 12px;border-top:1px solid #927c56;white-space:normal}
+  & .rf-body img[data-forge-framed]{max-width:130px;height:105px;object-fit:cover;object-position:center top}
+  & :is(.rf-body,.rf-refs) dl{display:block;white-space:pre-line;margin:5px 0}
+  & dt{font-weight:bold;color:#eec279;margin-top:5px}
+  & dd{margin:0 0 6px;color:#ebecfc}
+  & .rf-skills{display:flex;flex-wrap:wrap;gap:6px}
+  & .rf-skills span{display:flex;align-items:center;gap:4px}
+  & .rf-skills svg{width:34px;height:34px;border:1px solid #92999e;border-radius:50%;color:#c9d0d6;flex-shrink:0}
+  & textarea{display:block;width:100%;min-height:120px;resize:vertical;padding:10px;line-height:1.45;color:#fff;background:#050a17ce}
+  & .rf-count{display:flex;align-items:center;justify-content:space-between;color:#ddd6ef;padding:5px 1px;font-size:.92em;gap:8px}
+  & .rf-refs summary{padding:8px 0}
+  & ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;padding:0;margin:0;list-style:none;font-size:.92em}
+  & .rf-checks b{color:#a6f774!important}
+  & .rf-checks .rf-error{grid-column:1/-1}
+  & .rf-checks strong{display:block;margin-top:8px;text-align:center;color:#c3ff88!important;border:1px solid currentColor;border-radius:5px;padding:5px}
+  & :is(.rf-error,.rf-error b,.rf-error .rf-corner span,[role=alert]){color:#ffac90!important}
+  & .rf-final{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,22%);gap:13px;align-items:center}
+  & .rf-final li{padding-left:14px;position:relative}
+  & .rf-final li::before{content:"◆";color:#ffce77;position:absolute;left:0;font-size:.8em}
+  & [role=alert]:empty{display:none}
+}
+.rf-dialog{padding:0;width:min(450px,94vw);max-height:92dvh;overflow:auto;border:0;background:transparent;font-size:1.04rem}
+.rf-dialog::backdrop{background:#020410de}
+.rf-dialog .rf-frame{display:grid;gap:10px;text-align:center;justify-items:center;padding:24px}
+.rf-dialog :is(button,p){min-height:44px;width:100%;margin:0}
+.rf-dialog img{width:100px;height:110px;object-fit:cover;object-position:center top;clip-path:var(--rf-cut);border:2px solid #edc47e}
+#phase3GameplayShell .rf-unfinished{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px;color:#ffdd97;border:1px solid #b79457;background:#12162b;overflow-wrap:anywhere}
+@container forge-content (min-width:650px) and (max-width:820px){
+  #phase3GameplayShell .rf-stage .rf-card summary{padding-inline:8px 75px;gap:6px}
+  #phase3GameplayShell .rf-stage .rf-card summary svg{width:27px;flex-basis:27px}
+  #phase3GameplayShell .rf-stage .rf-pair ul{grid-template-columns:minmax(0,1fr)}
+}
+@container forge-content (max-width:649px){
+  #phase3GameplayShell .rf-stage :is(.rf-cards,.rf-pair,.rf-final){grid-template-columns:minmax(0,1fr)}
+  #phase3GameplayShell .rf-stage .rf-pennant{display:none}
+  #phase3GameplayShell .rf-stage .rf-hero{grid-template-columns:minmax(70px,26%) 1fr;gap:10px}
+}
+@container forge-content (max-width:480px){
+  #phase3GameplayShell .rf-stage :is(ul,.rf-hero){grid-template-columns:minmax(0,1fr)}
+  #phase3GameplayShell .rf-stage .rf-face{height:145px}
+  #phase3GameplayShell .rf-stage .rf-card summary{padding:10px 72px 10px 9px;gap:5px}
+  #phase3GameplayShell .rf-stage .rf-card summary svg{display:none}
+  #phase3GameplayShell .rf-stage textarea{font-size:1rem}
+}
+@media (pointer:coarse){
+  #phase3GameplayShell .rf-stage button{min-height:44px}
+  #phase3GameplayShell .rf-stage .rf-card summary{min-height:83px}
+}

@@ -958,6 +958,11 @@ function talentClassFromText(text=''){
 }
 function getCharacterTalentClasses(c){
   const max=Number(c?.classLimit?.max||2);
+  // The legacy renderer only has a subset of the Forge talent trees.
+  // A missing tree must never select another class for a permanent build.
+  if(c?.forgeClassVersion===2 && Array.isArray(c.classSlugs)){
+    return c.classSlugs.filter(key=>Object.hasOwn(asteriaClassTalentTrees,key)).slice(0,max);
+  }
   const fromClass=talentClassFromText(c?.klass||'');
   const saved=[...(c?.classSlugs||[]),...(c?.talentClasses||[])];
   const single=c?.talentClass?[c.talentClass]:[];
@@ -1020,6 +1025,7 @@ function findTalentByName(classKey,name){
 function renderTalentDetail(id){
   const host=document.getElementById('visualTalentDetail'); if(!host)return;
   const classes=getCharacterTalentClasses(chars[id]); const fallbackClass=classes[0];
+  if(!fallbackClass){host.textContent='Open Class Talents in the character dashboard.';return;}
   if(!selectedTalentNode) selectedTalentNode={classKey:fallbackClass,name:asteriaClassTalentTrees[fallbackClass].tiers[0].talents[0][0]};
   const found=findTalentByName(selectedTalentNode.classKey,selectedTalentNode.name)||findTalentByName(fallbackClass,asteriaClassTalentTrees[fallbackClass].tiers[0].talents[0][0]);
   const [name,type,max,desc]=found.talent; const c=chars[id]; const cur=c.talents?.[name]?.rank||0; const staged=talentDrafts[id]?.[name]||0; const locked=c.level<found.tier.unlock;
@@ -1071,6 +1077,10 @@ function renderTierTalentCard(id,talent,locked,tier){
 renderTalentTreeUI=function(id=currentPlayerId()){
   const host=document.querySelector('#talents .talent-tree-page'); if(!host) return;
   const c=chars[id]; if(!c) return; ensureTalentData(id); ensureProgressionData();
+  if(c.forgeClassVersion===2){
+    host.textContent='Open Class Talents in the character dashboard.';
+    return;
+  }
   c.talentClasses=getCharacterTalentClasses(c);
   if(!c.talentClass||!asteriaClassTalentTrees[c.talentClass])c.talentClass=c.talentClasses[0]||'ranger';
   if(activeTalentFocus==='multi'||!asteriaClassTalentTrees[activeTalentFocus])activeTalentFocus=c.talentClass;
@@ -1100,6 +1110,7 @@ renderTalentTreeUI=function(id=currentPlayerId()){
 };
 changeTalentClass=function(){
   const id=currentPlayerId(); const c=chars[id]; const picked=document.getElementById('talentClassSelect').value;
+  if(c.forgeClassVersion===2){renderTalentTreeUI(id);return;}
   const max=Number(c.classLimit?.max||2);
   c.talentClasses=getCharacterTalentClasses(c);
   if(!c.talentClasses.includes(picked)){
@@ -3149,12 +3160,12 @@ renderTalentTreeUI=function(id=currentPlayerId()){
   if(!host||!c)return;
   ensureTalentData(id);
   ensureProgressionData();
-  c.talentClasses=getCharacterTalentClasses(c);
+  const classes=getCharacterTalentClasses(c);
   const cost=stagedTalentCost(id);
   const remaining=Math.max(0,(c.tp||0)-cost);
   host.innerHTML=`<div class="section-head"><div><h3>Class Talent Tree</h3><p class="muted">Spend TP to unlock talents and buy new ranks. Each selected class has its own tier panel.</p></div><div class="tp-box">Available TP <b id="tpAvailable">${remaining}</b><small>Staged cost: ${cost}</small></div></div>
-    <div class="talent-toolbar tier-talent-toolbar"><button class="primary" onclick="applyTalentRanks()">Apply Talent Changes</button><span>${c.talentClasses.length} class tree${c.talentClasses.length===1?'':'s'} linked from Character Forge</span></div>
-    <div class="multi-class-talent-panels-v1724">${c.talentClasses.map(classKey=>v1724RenderClassTalentPanel(id,classKey)).join('')}</div>`;
+    <div class="talent-toolbar tier-talent-toolbar"><button class="primary" onclick="applyTalentRanks()">Apply Talent Changes</button><span>${classes.length} class tree${classes.length===1?'':'s'} linked from Character Forge</span></div>
+    <div class="multi-class-talent-panels-v1724">${classes.map(classKey=>v1724RenderClassTalentPanel(id,classKey)).join('') || '<p>Open Class Talents in the character dashboard.</p>'}</div>`;
 };
 const asteria1724OldCleanup=v1722CleanupUI;
 v1722CleanupUI=function(){

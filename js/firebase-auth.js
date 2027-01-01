@@ -2509,6 +2509,32 @@ const firebasePublicApi = {
       return {ok:false,error:error.message||String(error)};
     }
   },
+  loadForgeDraft: async function(slot){
+    const uid=currentUser?.uid;
+    if(!uid || !db || !/^(new|edit-[^/]+)$/.test(slot))throw Error('Sign in to resume your draft.');
+    const snapshot=await getDocFromServer(doc(db,'users',uid,'forgeDrafts',slot));
+    if(currentUser?.uid!==uid)throw Error('The account changed.');
+    return snapshot.exists()?snapshot.data():null;
+  },
+  saveForgeDraft: async function(slot,draft,expected){
+    const uid=currentUser?.uid;
+    const characterId=draft.editCharacterId || draft.originCreationId;
+    if(!db || !uid || draft.ownerUid!==uid || !characterId || characterId.includes('/') ||
+       slot!==(draft.editCharacterId?'edit-'+characterId:'new') || !Number.isSafeInteger(expected))
+      throw Error('Check the account and draft before saving.');
+    const ref=doc(db,'users',uid,'forgeDrafts',slot);
+    const payload=JSON.stringify(draft);
+    return runTransaction(db,async tx=>{
+      const prior=await tx.get(ref);
+      const sheet=await tx.get(doc(db,'users',uid,'characters',characterId));
+      if(currentUser?.uid!==uid || (sheet.exists()?sheet.data().ownerUid!==uid || slot==='new':slot!=='new'))
+        throw Error('The saved character changed. Reopen My Characters.');
+      if((prior.data()?.revision ?? 0)!==expected)
+        throw Error('Account draft changed. Reopen the Forge to choose a copy.');
+      tx.set(ref,{ownerUid:uid,characterId,payload,revision:expected+1,updatedAt:serverTimestamp()});
+      return expected+1;
+    });
+  },
   saveCharacter: async function(id, character, options={}){
     const fail=(message)=>{ if(options.throwOnError) throw new Error(message); return false; };
     if(!db) return fail('Firebase storage is unavailable.');
@@ -2548,6 +2574,15 @@ const firebasePublicApi = {
         await runTransaction(db, async transaction => {
           const saved = await transaction.get(privateRef);
           if(options.initialForge && saved.exists())return resumeInitialSave(saved.data());
+          if(options.draftRevision && options.draftSlot===(options.initialForge?'new':'edit-'+id)){
+            const ref=doc(db,'users',uid,'forgeDrafts',options.draftSlot);
+            const draft=(await transaction.get(ref)).data();
+            if(draft?.characterId===id){
+              if(draft.revision!==options.draftRevision)
+                throw Error('Your account draft changed. Reopen the Forge to review the latest copy.');
+              transaction.delete(ref);
+            }
+          }
           if(!saved.exists() && hasGrant){
             transaction.set(doc(db,'users',uid,'characters',id,'forgeGrants','starting'),clean.startingWealth);
             if(clean.startingMagic){

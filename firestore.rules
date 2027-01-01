@@ -414,6 +414,18 @@ service cloud.firestore {
         (racial.size() <= 0 || validElementRoll(racial[0],ids,rolls,m));
     }
     // END generated Forge catalogue
+
+    function matchesReviewedIdentity(uid,id,s) {
+      let p = get(/databases/$(database)/documents/forgeAffinityDrafts/$(uid)/characters/$(id)).data.seal.profile;
+      let c = s.character;
+      return p.name == s.name && s.name == c.name && p.race == s.race && p.race == c.race.title &&
+        p.origin == s.origin && p.originTitle == s.originTitle && c.origin.slug == p.origin && c.origin.title == p.originTitle &&
+        p.portrait == s.get('portrait','') && p.portrait == s.get('image','') &&
+        p.portrait == c.get('portrait','') && p.portrait == c.get('image','') &&
+        p.appearance == s.appearance && p.appearance == c.appearance &&
+        p.age == s.age && p.nickname == s.nickname && p.gender == s.gender && p.pronouns == s.pronouns &&
+        p.age == c.age && p.nickname == c.nickname && p.gender == c.gender && p.pronouns == c.pronouns;
+    }
     function validElementRoll(name,ids,rolls,m) {
       let id = ids[name];
       let r = rolls[id + '-magic'];
@@ -731,6 +743,24 @@ service cloud.firestore {
       allow update: if ownsUserData(uid) && safeAccountProfileUpdate(uid);
       allow delete: if ownsUserData(uid) && !resource.data.keys().hasAny(['accountId']);
 
+      // Private recovery data never authorises gameplay or starting grants.
+      match /forgeDrafts/{slot} {
+        function validDraft(d) {
+          return d.keys().hasOnly(['ownerUid','characterId','payload','revision','updatedAt']) &&
+            d.ownerUid == uid && d.updatedAt == request.time &&
+            d.characterId is string && d.characterId.matches('[^/]{1,256}') &&
+            d.payload is string && d.payload.size() > 0 && d.payload.size() <= 750000 &&
+            d.revision is int && d.revision > 0 &&
+            (slot == 'new' ? !exists(/databases/$(database)/documents/users/$(uid)/characters/$(d.characterId)) :
+              slot == 'edit-' + d.characterId &&
+              get(/databases/$(database)/documents/users/$(uid)/characters/$(d.characterId)).data.ownerUid == uid);
+        }
+        allow get, delete: if ownsUserData(uid);
+        allow create: if ownsUserData(uid) && validDraft(request.resource.data) && request.resource.data.revision == 1;
+        allow update: if ownsUserData(uid) && validDraft(request.resource.data) &&
+          request.resource.data.revision == resource.data.revision + 1;
+      }
+
       match /characters/{characterId} {
         allow read: if ownsUserData(uid);
         allow create: if ownsUserData(uid) && request.resource.data.ownerUid == uid &&
@@ -769,6 +799,7 @@ service cloud.firestore {
           // allowing either part of the creation transaction to stand alone.
           allow create: if key == 'magicAffinities' && ownsUserData(uid) &&
             !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            matchesReviewedIdentity(uid,characterId,getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data) &&
             validElementAffinities(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
           allow create: if key == 'skills' && ownsUserData(uid) &&
             !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
@@ -789,7 +820,7 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
       match /{collectionId}/{document=**} {
-        allow read, write: if collectionId != 'characters' && collectionId != 'diceWorkspace' &&
+        allow read, write: if collectionId != 'characters' && collectionId != 'diceWorkspace' && collectionId != 'forgeDrafts' &&
           collectionId != 'diceAppearances' && ownsUserData(uid);
       }
     }

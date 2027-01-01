@@ -367,7 +367,42 @@
   function rangeLabel(b){
     return b ? `${b.min}–${b.max} ${b.unit}` : 'Range unavailable';
   }
-  window.AsteriaForgeIdentity = Object.freeze({options,artwork,reconcile,randomise,crop,cropStyle,frame,setPortrait,
+  function issue(race,details,art,portrait,uid,emulator=false){
+    const name=details?.name;
+    if(typeof name!=='string' || !name.trim() || name.trim().length>80)return 'Enter a character name of up to 80 characters.';
+    for(const [field,max] of [['nickname',80],['gender',160],['pronouns',160],['age',32]]){
+      const value=details[field] ?? '';
+      if((typeof value!=='string' && !(field==='age' && Number.isFinite(value))) || String(value).length>max)
+        return 'Check your '+field+'.';
+    }
+    if(!art || typeof art!=='object' || Array.isArray(art))return 'Check your appearance.';
+    for(const key of ['height','weight']){
+      if(art[key]!=='' && art[key]!=null && !(Number.isFinite(Number(art[key])) && Number(art[key])>0))
+        return 'Height and weight must be positive or empty.';
+    }
+    const fields=options(race,details.gender).fields;
+    if(Object.keys(art).some(key=>key.startsWith('feature_') && !fields[key]))
+      return 'Check the appearance features for this race.';
+    if(!portrait && !art.portrait)return '';
+    const invalid='Choose race artwork or upload a portrait to your account.';
+    if(typeof portrait!=='string' || art.portrait && art.portrait!==portrait)return invalid;
+    if(artwork(race).includes(portrait) || race?.images?.symbol===portrait)return '';
+    try{
+      const url=new URL(portrait);
+      const path=decodeURIComponent(url.pathname);
+      const hosted=url.origin==='https://firebasestorage.googleapis.com' &&
+        path.startsWith('/v0/b/asteria-ttrpg.firebasestorage.app/o/');
+      const local=emulator && url.origin==='http://127.0.0.1:9199' &&
+        path.startsWith('/v0/b/demo-asteria.appspot.com/o/');
+      if((hosted || local) && uid &&
+         path.split('/o/')[1]?.startsWith('users/'+uid+'/characters/draft-') &&
+         /^\/v0\/b\/[^/]+\/o\/users\/[^/]+\/characters\/draft-[\w-]+\/gallery\/portrait-[\w-]+\.(png|webp)$/.test(path))
+        return '';
+    }catch{ /* Invalid portrait URL. */ }
+    return invalid;
+  }
+  if(typeof module!=='undefined' && module.exports)module.exports={issue,artwork};
+  if(typeof window!=='undefined')window.AsteriaForgeIdentity = Object.freeze({issue,options,artwork,reconcile,randomise,crop,cropStyle,frame,setPortrait,
     prepare,imperial,description,rangeLabel,render});
 
 })();

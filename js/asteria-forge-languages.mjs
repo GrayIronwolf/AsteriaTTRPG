@@ -226,10 +226,10 @@ export function render(d,ctx){
     ${v.issue?`<p class="lb-alert" role="alert">${esc(v.issue)}</p>`:''}
   </div>`;
 }
-export function review(d,ctx){
+export function review(d,ctx,inline=false){
   const {esc}=ctx;
   const {rows}=view(d,ctx);
   const entries=[...rows,...Object.entries(beliefs).filter(([key])=>d.origin[key]).map(([k,label])=>[label,d.origin[k]])];
-  return `<details class="identity-box origin-review lb-review"><summary>Languages &amp; Beliefs</summary>
-    <dl>${entries.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl></details>`;
+  return `${inline?'<div class="origin-review ">':'<details class="identity-box origin-review lb-review"><summary>Languages &amp; Beliefs</summary>'}
+    <dl>${entries.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${inline?'</div>':'</details>'}`;
 }

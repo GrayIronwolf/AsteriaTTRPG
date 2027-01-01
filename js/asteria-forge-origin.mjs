@@ -1,3 +1,4 @@
+import * as reviewStage from './asteria-forge-review.mjs';
 import * as equipment from './asteria-forge-equipment.mjs';
 import * as languages from './asteria-forge-languages.mjs';
 import * as model from '../src/state/forgeOrigin.mjs';
@@ -102,7 +103,7 @@ function render(d,{entries,nodes,esc,saved}){
       <div class="origin-pairs">${Object.entries(model.HISTORY).map(([key,label])=>field(d,key,label,esc)).join('')}</div>
     </section></div>`;
 }
-function review(d,{entries,esc,saved}){
+function review(d,{entries,esc,saved,inline=false}){
   const {wealth,title}=summary(d,entries,saved);
   const fields=[
     ['Social class',wealth?.group.name],['Background',title],['Birthplace',d.origin.birthplace],
@@ -110,9 +111,9 @@ function review(d,{entries,esc,saved}){
     ['Family status',d.family_tree.status],...Object.entries(model.FAMILY).map(([k,v])=>[v,model.familySummary(d.family_tree[k])]),
     ...Object.entries(model.HISTORY).filter(([key])=>key!=='backstory').map(([k,v])=>[v,d.origin[k]])
   ];
-  return `<details class="identity-box origin-review"><summary>Origin &amp; Background</summary>
+  return `${inline?'<div class="origin-review ">':'<details class="identity-box origin-review"><summary>Origin &amp; Background</summary>'}
     ${wealthBox(d,wealth,esc)}<dl>${fields.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    ${field(d,'backstory','Backstory',esc)}</details>`;
+    ${inline?'</div>':'</details>'}`;
 }
 function action(d,target,entries){
   const {forgeSocial,phase3Origin,kinAdd,kinRemove,index}=target.dataset;
@@ -146,7 +147,7 @@ function input(d,target,nodes){
   return birth && birth!=='custom'?`[data-birth="${birth}"]`:'';
 }
 
-export const forgeOrigin={...model,languages,equipment,worldCatalogue,summary,render,review,action,input,
+export const forgeOrigin={...model,languages,equipment,reviewStage,worldCatalogue,summary,render,review,action,input,
   storyFrom:sheet=>({...languages.legacyBeliefs(sheet),...model.storyFrom(sheet)})
 };
 if(typeof window!=='undefined')window.AsteriaForgeOrigin=forgeOrigin;
