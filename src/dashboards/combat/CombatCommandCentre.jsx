@@ -9,6 +9,10 @@ import {
   editCombatWindow,normalizeCombatWorkspace
 } from './combatWorkspaceLayoutModel.mjs';
 import {AsteriaIcon} from '../../components/AsteriaIcons.jsx';
+import {WindowAppearance} from './WindowAppearance.jsx';
+import {Glyph, WindowControl, WindowEmblem, WindowTrim} from './WindowFrame.jsx';
+import {appearanceTokens} from './windowAppearance.mjs';
+import frame from './WindowFrame.module.css';
 import styles from './CombatCommandCentre.module.css';
 
 /** The descriptor leaves the actual combat controls mounted under their original service. */
@@ -415,7 +419,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
     };
   },[]);
   /** Gameplay state never enters the local geometry/history store. */
-  const commit=(next,announce=false)=>{
+  const commit=(next,announce=false,onSettled)=>{
     if(!canEditCanvas){setMessage('This dashboard can be customised only by its owner.');return false;}
     if(!storageKey){setMessage('Dashboard account or character context is unavailable.');return false;}
     if(gesture.current)endGesture.current?.({type:'pointercancel',pointerId:gesture.current.pointer});
@@ -430,6 +434,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
       setMessage('');
       const settle=result=>{
         context.pending--;
+        onSettled?.(result);
         if(saveContext.current!==context||!context.active)return;
         if(result?.ok!==false&&generation>context.confirmedGeneration){
           context.confirmed=normalized;context.confirmedGeneration=generation;
@@ -449,6 +454,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
     catch{setMessage('Browser storage is unavailable. Layout changes have not been saved.');return false;}
     setSaved(normalized);
     setMessage(announce?'Canvas layout saved on this device.':'');
+    onSettled?.({ok:true});
     return true;
   };
   const change=update=>{
@@ -461,6 +467,17 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
     }
   };
   const setPreference=change;
+  const applyAppearance=windowAppearance=>{
+    if(fingerprint(windowAppearance)===fingerprint(layout.windowAppearance))return {ok:true};
+    return new Promise(resolve=>{
+      if(!commit({...layout,windowAppearance},false,resolve)){
+        resolve({ok:false,error:'Window appearance could not be saved. Check your dashboard access and storage.'});
+      }
+    });
+  };
+  const toggleFlag=(key,id)=>change(previous=>({...previous,
+    [key]:previous[key].includes(id)?previous[key].filter(other=>other!==id):[...previous[key],id]
+  }));
   const alignmentOverlay=useRef(null);
   const setAlignmentLines=lines=>{
     const overlay=alignmentOverlay.current;
@@ -477,12 +494,12 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
   const undo=()=>{
     if(!canEditCanvas||!undoStack.length)return;
     const previous=undoStack[undoStack.length-1];
-    if(commit(previous)){setUndoStack(undoStack.slice(0,-1));setRedoStack(rows=>[layout,...rows].slice(0,40));}
+    if(commit({...previous,windowAppearance:layout.windowAppearance})){setUndoStack(undoStack.slice(0,-1));setRedoStack(rows=>[layout,...rows].slice(0,40));}
   };
   const redo=()=>{
     if(!canEditCanvas||!redoStack.length)return;
     const next=redoStack[0];
-    if(commit(next)){setRedoStack(redoStack.slice(1));setUndoStack(rows=>[...rows,layout].slice(-40));}
+    if(commit({...next,windowAppearance:layout.windowAppearance})){setRedoStack(redoStack.slice(1));setUndoStack(rows=>[...rows,layout].slice(-40));}
   };
   const startPan=event=>{
     const touch=event.pointerType==='touch';
@@ -762,7 +779,9 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
       onAuxClick={event=>{if(event.button===1)event.preventDefault();}}>
       <div ref={stage} className={styles.stage}
         data-stage="combat-canvas-stage"
-        style={{'--combat-canvas-height':boundsHeight(layout.freeform,
+        data-window-theme={layout.windowAppearance.theme}
+        data-highlight-style={layout.windowAppearance.style}
+        style={{...appearanceTokens(layout.windowAppearance),'--combat-canvas-height':boundsHeight(layout.freeform,
           visible.map(panel=>panel.props.id)),
           '--combat-pan-x':camera.x+'px','--combat-pan-y':camera.y+'px',
           '--combat-scale':camera.scale}}>
@@ -770,6 +789,8 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
         const id=panel.props.id,rect=layout.freeform.positions[id];
         const isMinimised=layout.minimized.includes(id),isFocused=focused?.id===id;
         const isLocked=layout.locked.includes(id);
+        const isPinned=layout.pinned.includes(id);
+        const cannotHide=!canEditCanvas||isLocked||forced.has(id)||visible.length<=1;
         const label=panelLabels[id]||id;
         return <article key={id} className={styles.window+
           (isMinimised?' '+styles.minimised:'')+
@@ -777,11 +798,14 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
           data-combat-panel={id} data-canvas-window={id}
           data-content-sizing={layout.contentSizing[id]||layout.defaultContentSizing}
           data-window-label={label}
+          data-window-active={frontWindow===id} data-pinned={isPinned} data-locked={isLocked}
+          onFocusCapture={()=>{if(!gesture.current)setFrontWindow(current=>current===id?current:id);}}
           onPointerDownCapture={()=>{if(!gesture.current)setFrontWindow(current=>current===id?current:id);}}
-          style={{zIndex:frontWindow===id?50:1,
+          style={{zIndex:(isPinned?50:0)+(frontWindow===id?50:1),
             '--combat-x':freeformPercent(rect.x),'--combat-y':rect.y/10+'cqw',
             '--combat-w':freeformPercent(rect.w),'--combat-h':rect.h/10+'cqw'}}>
-          <header className={styles.windowBar}
+          <WindowTrim/>
+          <header className={styles.windowBar+' '+frame.bar}
             data-testid={'combat-drag-header-'+id}
             title="Drag to move; double-click to focus or return"
             onPointerDown={event=>{
@@ -802,18 +826,28 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
               begin(event,id,'move');
             }}>
             <strong tabIndex={wide&&canEditCanvas&&!isLocked&&!layout.canvasLocked?0:undefined}
-              role="button" aria-label={'Move '+label}
+              role="button" title={label} aria-label={'Move '+label}
               aria-disabled={!canEditCanvas||isLocked||layout.canvasLocked}
               onKeyDown={event=>keyboard(event,id)}>
-              {label}
+              <WindowEmblem id={id}/>
+              {isPinned||isLocked?<span className={styles.markers}>
+                {isPinned?<Glyph name="pin" size={13}/>:null}
+                {isLocked?<Glyph name="lock" size={13}/>:null}
+              </span>:null}
+              <span>{label}</span>
             </strong>
-            <div className={styles.windowActions}>
-              <button type="button" aria-label={(isMinimised?'Restore ':'Minimise ')+label}
-                disabled={!canEditCanvas} onClick={()=>minimize(id)}>{isMinimised?'Restore':'−'}</button>
-              <button type="button" aria-label={(isFocused?'Return from ':'Focus on ')+label}
-                onClick={()=>focusWindow(id)}>{isFocused?'↩':'□'}</button>
+            <div className={styles.windowActions+' '+frame.actions}>
+              <WindowControl name={isPinned?'unpin':'pin'} label={(isPinned?'Unpin ':'Pin ')+label}
+                aria-pressed={isPinned} disabled={!canEditCanvas} onClick={()=>toggleFlag('pinned',id)}/>
+              <WindowControl name={isLocked?'lock':'unlock'} label={(isLocked?'Unlock ':'Lock ')+label}
+                aria-pressed={isLocked} disabled={!canEditCanvas} onClick={()=>toggleFlag('locked',id)}/>
+              <WindowControl name={isMinimised?'restore':'minimise'} label={(isMinimised?'Restore ':'Minimise ')+label}
+                disabled={!canEditCanvas} onClick={()=>minimize(id)}/>
+              <WindowControl name={isFocused?'restore':'maximise'} label={(isFocused?'Return from ':'Focus on ')+label}
+                title={(isFocused?'Restore view from ':'Maximise view of ')+label}
+                disabled={!wide||!layout.focusMode} onClick={()=>focusWindow(id)}/>
               <details className={styles.options}>
-                <summary aria-label={'Window options for '+label} title="Window options"><AsteriaIcon name="settings" size={17}/></summary>
+                <summary aria-label={'Window options for '+label} title={'Window options'+(isPinned?' · Pinned':'')+(isLocked?' · Locked':'')}><AsteriaIcon name="settings" size={17}/></summary>
                 <div>
                   <label>Content layout
                     <select aria-label={'Content layout for '+label}
@@ -842,15 +876,11 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
                       <option value={1.5}>Extra large (150%)</option>
                     </select>
                   </label>
+                  <button type="button" className={styles.smallPin} disabled={!canEditCanvas}
+                    onClick={()=>toggleFlag('pinned',id)}>{isPinned?'Unpin window':'Pin window'}</button>
                   <button type="button" disabled={!canEditCanvas}
-                    onClick={()=>change(previous=>({...previous,
-                    locked:isLocked?previous.locked.filter(other=>other!==id):
-                      [...previous.locked,id]
-                  }))}>{isLocked?'Unlock window':'Lock window'}</button>
-                  <button type="button" disabled={!canEditCanvas||isLocked}
-                    onClick={()=>change(previous=>({...previous,
-                      hidden:[...previous.hidden,id]
-                    }))}>Hide window</button>
+                    onClick={()=>toggleFlag('locked',id)}>{isLocked?'Unlock window':'Lock window'}</button>
+                  <button type="button" disabled={cannotHide} onClick={()=>togglePanel(id)}>Hide window</button>
                   <button type="button" disabled={!canEditCanvas||isLocked}
                     onClick={()=>change(previous=>dockCombatWindow(previous,id,'left',canvasConfig||undefined,visible.map(panel=>panel.props.id)))}>
                     Dock left</button>
@@ -860,6 +890,8 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
 
                 </div>
               </details>
+              <WindowControl name="close" label={'Close '+label} title={'Hide '+label}
+                disabled={cannotHide} onClick={()=>togglePanel(id)}/>
             </div>
           </header>
           <div className={styles.windowContent} data-combat-scroll
@@ -1054,7 +1086,9 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
           </button>:null}
           </>:null}
           {sidebarMode==='settings'?<details className={styles.drawerSettings} open>
-            <summary>Canvas Preferences</summary>
+            <summary data-setting-group="general">Canvas Preferences</summary>
+            {sidebarExpanded?<WindowAppearance key={storageKey} value={layout.windowAppearance}
+              disabled={!canEditCanvas||!storageKey} onApply={applyAppearance}/>:null}
             <label>Default content layout
               <select aria-label="Default canvas content layout" value={layout.defaultContentSizing}
                 disabled={!canEditCanvas} onChange={event=>setPreference(previous=>({...previous,
@@ -1079,7 +1113,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
                 <option value="proportional">Proportional at every zoom</option>
               </select>
             </label>
-            <fieldset className={styles.appearanceGroup}>
+            <fieldset className={styles.appearanceGroup} tabIndex={-1} data-setting-group="navigation">
               <legend>Navigation</legend>
               <label><input type="checkbox" checked={layout.windowSwitcher}
                 disabled={!canEditCanvas}
@@ -1099,7 +1133,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
                   keyboardShortcuts:event.target.checked}))}/> Keyboard shortcuts</label>
             </fieldset>
             {playerCanvas?<div id="asteria-player-check-history-setting"/>:null}
-            <fieldset className={styles.appearanceGroup}>
+            <fieldset className={styles.appearanceGroup} tabIndex={-1} data-setting-group="advanced">
               <legend>Advanced</legend>
               <label><input type="checkbox" checked={layout.minimapVisible}
                 disabled={!canEditCanvas}
@@ -1111,7 +1145,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
                   reduceOffscreenEffects:event.target.checked}))}/> Reduce off-screen window effects</label>
               <p className={styles.sidebarHint}>Use Fit All Panels in the toolbar to recover off-screen windows.</p>
             </fieldset>
-            <fieldset className={styles.appearanceGroup}>
+            <fieldset className={styles.appearanceGroup} tabIndex={-1} data-setting-group="background">
               <legend>Appearance</legend>
               <label>Grid spacing
                 <select aria-label="Canvas grid spacing"
@@ -1159,7 +1193,7 @@ export function CombatCommandCentre({uid,campaignId,children,canvasConfig=null,
               Pinch the canvas background to zoom with two fingers. Escape cancels an active gesture.
               The dot grid continues as you pan. At 50% zoom, approximately
               40 dot rows are visible on a typical desktop viewport.</p>
-            <fieldset className={styles.appearanceGroup}>
+            <fieldset className={styles.appearanceGroup} tabIndex={-1} data-setting-group="management">
               <legend>Window Management</legend>
               <label><input type="checkbox" checked={layout.alignmentGuides}
                 disabled={!canEditCanvas}
