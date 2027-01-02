@@ -2012,7 +2012,8 @@ body:has(#workspace.show .forge-stats) #toast{bottom:105px;max-width:calc(100vw 
   & .rf-checks .rf-error{grid-column:1/-1}
   & .rf-checks strong{display:block;margin-top:8px;text-align:center;color:#c3ff88!important;border:1px solid currentColor;border-radius:5px;padding:5px}
   & :is(.rf-error,.rf-error b,.rf-error .rf-corner span,[role=alert]){color:#ffac90!important}
-  & .rf-final{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,22%);gap:13px;align-items:center}
+  & .rf-final{display:grid;grid-template-columns:minmax(0,1fr) minmax(12.5em,22%);gap:13px;align-items:center}
+  & .rf-final .rf-forge{overflow-wrap:normal;word-break:normal;padding-inline:8px!important}
   & .rf-final li{padding-left:14px;position:relative}
   & .rf-final li::before{content:"◆";color:#ffce77;position:absolute;left:0;font-size:.8em}
   & [role=alert]:empty{display:none}

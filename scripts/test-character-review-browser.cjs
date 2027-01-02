@@ -119,15 +119,25 @@ async function inspect(p,tag){
   });
   const data=await p.evaluate(()=>{
     const root=document.querySelector('.rf-stage');
+    // A button can pass overflow checks while wrapping the last letter
+    // onto its own line. Check the rendered word at each viewport too.
+    const button=root.querySelector('[data-phase3-save-character]');
+    const label=button.lastChild;
+    const start=label.textContent.indexOf('Character');
+    const word=document.createRange();
+    word.setStart(label,start);
+    word.setEnd(label,start+'Character'.length);
+    const wordLines=word.getClientRects().length;
     const boxes=q=>[...document.querySelectorAll(q)].filter(n=>n.clientWidth).map(n=>n.getBoundingClientRect().toJSON());
     const clipped=[...document.querySelectorAll('.forge-panel-scroll,.rf-frame,.rf-stage button,.rf-stage label,.forge-creation-footer button,.rf-card summary,.rf-body,.rf-stage textarea,dialog[open],dialog[open] button')]
       .filter(n=>n.clientWidth && (n.scrollWidth>n.clientWidth+2 || n.scrollHeight>n.clientHeight+2 && n.matches('button,label')))
       .map(n=>[n.className,n.clientWidth,n.scrollWidth,n.clientHeight,n.scrollHeight,n.innerText.slice(0,48)]);
-    return {overflow:document.documentElement.scrollWidth>innerWidth || root.scrollWidth>root.clientWidth+1,
+    return {wordLines,overflow:document.documentElement.scrollWidth>innerWidth || root.scrollWidth>root.clientWidth+1,
       clipped,panels:boxes('.forge-creation-panel'),tiles:boxes('.rf-stage>.rf-frame,.rf-pair>.rf-frame'),cards:boxes('.rf-card'),width:innerWidth};
   });
   reports.push({tag,...data});
   assert.equal(data.overflow,false,tag);
+  assert.equal(data.wordLines,1,tag+' splits the word Character');
   assert.deepEqual(data.clipped,[],tag);
   for(const boxes of [data.panels,data.tiles,data.cards])for(const [i,a] of boxes.entries()){
     assert.ok(a.left>=-1 && a.right<=data.width+1,tag);
