@@ -153,6 +153,39 @@ test('canvas content modes and resized geometry persist privately without changi
  }
 });
 
+test('window appearance survives a fresh owner session and stays scoped to the dashboard',async()=>{
+ const {defaultDashboardLayout,normalizeDashboardLayout}=await import('../src/state/dashboardLayoutModel.mjs');
+ const {normalizeDashboardPreferences}=await import('../src/state/liveWorkspaceModel.mjs');
+ const appearance={theme:'fae',colour:'#1598AA',style:'Chrome',intensity:0,swatches:['#223344']};
+ const gm=defaultDashboardLayout('gm');
+ gm.gmCanvas.windowAppearance=appearance;
+ gm.gmCanvas.pinned=['gmResources'];
+ const path='users/gm/dashboardLayouts/gm-c';
+ await assertSucceeds(setDoc(doc(user('gm'),path),{layout:normalizeDashboardLayout(gm,'gm')}));
+ const restored=(await assertSucceeds(getDoc(doc(user('gm'),path)))).data().layout;
+ assert.deepEqual(restored.gmCanvas,gm.gmCanvas);
+ await assertFails(getDoc(doc(user('alice'),path)));
+ await assertFails(setDoc(doc(user('alice'),path),{layout:gm}));
+ assert.equal((await getDoc(doc(user('gm'),path+'2'))).exists(),false);
+ const player=defaultDashboardLayout('player');
+ player.playerCanvas.windowAppearance={...appearance,theme:'crimson',intensity:89};
+ const dashboardPreferences=normalizeDashboardPreferences({dashboardPreferences:{dashboardLayout:player}});
+ const client=user('alice'),batch=writeBatch(client);
+ const paths=['campaigns/c/characters/a','users/alice/characters/a'];
+ const before=await Promise.all(paths.map(async key=>(await db.doc(key).get()).data()));
+ for(const key of paths)batch.update(doc(client,key),{dashboardPreferences});
+ await assertSucceeds(batch.commit());
+ const secondSession=user('alice');
+ for(const [index,key] of paths.entries()){
+   const sheet=(await assertSucceeds(getDoc(doc(secondSession,key)))).data();
+   assert.deepEqual(sheet,{...before[index],dashboardPreferences});
+   assert.deepEqual(normalizeDashboardPreferences(sheet).dashboardLayout.playerCanvas,player.playerCanvas);
+ }
+ await assertFails(updateDoc(doc(user('bob'),paths[0]),{dashboardPreferences}));
+ await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),paths[1])));
+ assert.deepEqual((await getDoc(doc(user('gm'),path))).data().layout,restored);
+});
+
 test('encounter and map projections stay in sync when turns, fog and publication change',async()=>{
   const encounter=db.doc('campaigns/c/systems/encounter');
   const canonical=db.doc('campaigns/c/battleMaps/forest');

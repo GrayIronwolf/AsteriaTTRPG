@@ -1,3 +1,4 @@
+import {normalizeWindowAppearance} from './windowAppearance.mjs';
 import {
   freeformOverlaps
 } from '../../../src/state/workspaceFreeformModel.mjs';
@@ -272,6 +273,8 @@ function normaliseBase(raw,config=COMBAT_CANVAS_CONFIG){
       isLegacy?MIGRATED_NEW_HIDDEN.filter(id=>!unique(source.hidden,scope).includes(id)):[]
     ),
     locked:unique(source.locked,scope),
+    pinned:unique(source.pinned,scope),
+    windowAppearance:normalizeWindowAppearance(source.windowAppearance),
     minimized:unique(source.minimized,scope),
     contentScale,
     defaultContentSizing:contentSizing(source.defaultContentSizing)?source.defaultContentSizing:'responsive',

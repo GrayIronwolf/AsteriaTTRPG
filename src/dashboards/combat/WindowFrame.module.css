@@ -1,0 +1,129 @@
+/* Shared by the editor samples and the actual canvas. All decorations sit
+   outside content flow, leaving the saved rectangle and hit targets intact. */
+.trim {
+  position:absolute; inset:-1px; pointer-events:none; z-index:3;
+  --aw-ring:polygon(evenodd, 0 10px,10px 0,calc(100% - 10px) 0,100% 10px,
+    100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px,
+    3px 11px,3px calc(100% - 11px),11px calc(100% - 3px),calc(100% - 11px) calc(100% - 3px),
+    calc(100% - 3px) calc(100% - 11px),calc(100% - 3px) 11px,calc(100% - 11px) 3px,11px 3px,3px 11px);
+  --aw-polish:linear-gradient(132deg,var(--aw-light),var(--aw-metal) 8%,var(--aw-shade) 20%,
+    var(--aw-light) 38%,var(--aw-metal) 53%,var(--aw-shade) 68%,var(--aw-light) 84%,var(--aw-metal));
+}
+.trim::before,.trim::after {
+  content:"";position:absolute; inset:0;clip-path:var(--aw-ring);
+  background:var(--aw-polish);
+}
+.trim::before {
+  box-shadow:inset 0 0 0 1px #fff8,inset 0 0 0 2px #0006,inset 0 0 0 3px #0005;
+}
+[data-window-theme='stone'] .trim::before {
+  background:repeating-linear-gradient(112deg,#0003,transparent 2px,#fff2 3px,transparent 5px),var(--aw-polish);
+}
+.engraving {
+  --asteria-unified-text:var(--aw-metal);
+  position:absolute; inset:5px; color:var(--aw-metal);
+  --rail:linear-gradient(90deg,currentColor,#0000 40%,currentColor);
+  --edge:linear-gradient(currentColor,var(--aw-shade),currentColor);
+  background:var(--rail) center top / calc(100% - 46px) 1px,
+    var(--rail) center bottom / calc(100% - 46px) 1px,
+    var(--edge) left center / 1px calc(100% - 46px),var(--edge) right center / 1px calc(100% - 46px);
+  background-repeat:no-repeat;
+}
+.engraving svg {position:absolute;left:0;top:0;--asteria-unified-text:var(--aw-light);color:var(--aw-light)}
+.engraving svg:nth-child(even) {left:auto;right:0;scale:-1 1}
+.engraving svg:nth-child(n+3) {top:auto;bottom:0;scale:1 -1}
+.engraving svg:nth-child(4) {scale:-1 -1}
+.trim::after {content:none}
+[data-highlight-style], [data-style-sample] {
+  --aw-ink:var(--aw-colour);
+  --aw-sheen:linear-gradient(115deg,var(--aw-ink),color-mix(in srgb,var(--aw-ink),white 24%),var(--aw-ink));
+}
+[data-highlight-style='Pastel'], [data-style-sample='Pastel'] {
+  --aw-ink:color-mix(in srgb,var(--aw-colour),white 52%);
+}
+[data-highlight-style='Chrome'], [data-style-sample='Chrome'] {
+  --aw-sheen:linear-gradient(118deg,var(--aw-ink) 6%,white 14%,var(--aw-ink) 21%,
+    color-mix(in srgb,var(--aw-ink),black 44%) 33%,var(--aw-ink) 46%,white 50%,
+    var(--aw-ink) 54%,color-mix(in srgb,var(--aw-ink),black 35%) 65%,white 81%,var(--aw-ink) 91%);
+}
+[data-window-active='true'] > .trim {
+  border-radius:14px;
+  box-shadow:0 0 var(--aw-blur) color-mix(in srgb,var(--aw-ink) calc(var(--aw-power)*100%),transparent),
+    inset 0 0 var(--aw-blur) color-mix(in srgb,var(--aw-ink) calc(var(--aw-power)*80%),transparent);
+}
+[data-window-active='true'] > .trim::after {
+  content:"";background:var(--aw-sheen);opacity:var(--aw-opacity);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,white calc(var(--aw-power)*65%),transparent);
+}
+[data-reduce-effects='on'][data-interacting] [data-window-active] > .trim {box-shadow:none}
+.bar {
+  position:relative;display:flex;align-items:center;gap:5px;box-sizing:border-box;
+  height:36px;flex:none;padding:3px 9px 2px 12px;border-radius:12px 12px 0 0;
+  background:linear-gradient(180deg,#ffffff20,transparent 26%,#0002 70%,#0006),
+    linear-gradient(102deg,var(--aw-steel),#090e18 60%,var(--aw-steel));
+  border-bottom:1px solid color-mix(in srgb,var(--aw-metal) 60%,#060b12);
+  box-shadow:0 1px 0 #0009;
+}
+.bar strong {
+  display:flex;gap:7px;align-items:center;flex:1;min-width:0;font-size:.9rem;
+  color:#fff6e3;text-shadow:0 1px 2px #000;font-weight:650;letter-spacing:.015em;
+  white-space:nowrap;line-height:1.15;
+}
+.bar strong > span:last-child {overflow:hidden;text-overflow:ellipsis}
+.emblem,.actions {
+  display:inline-flex;align-items:center;flex:none;gap:1px;
+  --asteria-unified-text:color-mix(in srgb,var(--aw-metal) 72%,white);
+  color:var(--asteria-unified-text);
+}
+.bar .emblem svg,.actions > :is(button,span) svg,.actions summary svg {
+  display:block;filter:drop-shadow(0 1px 1px #000);
+}
+.bar .actions > button,.bar .actions summary,.actions > span {
+  display:inline-grid;place-items:center;box-sizing:border-box;
+  background:none!important;border:1px solid transparent!important;border-radius:4px!important;
+  color:inherit;padding:0;width:26px;min-width:0;height:27px;min-height:0;
+  box-shadow:none!important;line-height:1;cursor:pointer;
+}
+.bar .actions > button:not(:disabled):is(:hover,:focus-visible),
+.bar .actions summary:is(:hover,:focus-visible) {color:#fff;background:#ffffff17!important;border-color:var(--aw-metal)!important}
+.bar .actions > button[data-control='close']:enabled:hover {background:#892d37!important}
+.bar .actions > button[aria-pressed='true'],.bar .actions > span[data-marked='true'] {
+  border-color:var(--aw-metal)!important;box-shadow:inset 0 0 7px var(--aw-shade)!important;color:var(--aw-light);
+}
+.bar :is(strong,button,summary):focus-visible {outline:2px solid #ffdf81;outline-offset:0}
+.sample {
+  position:relative;isolation:isolate;border:1px solid transparent;
+  border-radius:14px;background:var(--asteria-panel-backdrop,url("../../../assets/ui/royal-relic-obsidian.svg")) center/cover;
+}
+.sample .bar {padding-inline:14px;font-size:clamp(12px,1vw,15px);color:#fff;white-space:nowrap}
+.sample .bar strong {font-size:inherit;text-transform:uppercase}
+.sample .actions {gap:4px}
+.sample .actions > span {width:19px;height:20px;cursor:default}
+.caption {padding:9px 22px 15px;text-align:center;text-wrap:balance;line-height:1.3;color:#ebe9e2}
+.sample[data-sample='Minimised'] .bar {border-radius:12px;border:0;height:42px}
+@container combatWindow (max-width:300px) {
+  .bar {gap:2px;padding-inline:9px}
+  .bar strong {gap:3px}
+  .bar .actions {gap:0}
+  .bar .actions > button,.bar .actions summary {width:24px}
+}
+@container combatWindow (max-width:260px) {
+  .bar .actions > button:is([data-control='pin'],[data-control='unpin'],[data-control='lock'],[data-control='unlock'],[data-control='close']) {display:none}
+}
+@container combatWindow (max-width:165px) {
+  .bar strong .emblem {display:none}
+  .bar .actions > button,.bar .actions summary {width:21px}
+}
+@media(pointer:coarse) {
+  .bar {height:42px}
+  .bar .actions > button,.bar .actions summary {height:34px}
+}
+@media(forced-colors:active) {
+  .trim {outline:1px solid CanvasText}
+  [data-window-active='true'] > .trim {outline:3px double Highlight}
+}
+@container (max-width:330px) {
+  .sample .bar {font-size:11px;padding-inline:11px}
+  .sample .actions {gap:0}
+  .sample .actions > span {width:17px}
+}
