@@ -164,6 +164,117 @@ function forgeStatProfiles(entries){
   ].join('\n');
 }
 
+// Compile the same canonical IDs and automatic grants used by the UI. A
+// bounded set of anchored RE2 checks stays below the 4,096 character
+// pattern limit without evaluating a catalogue map for each pick.
+function forgeSkillRules(entries) {
+  const model = require('../src/state/forgeSkills.mjs');
+  const index = model.catalogue(entries);
+  const pairs = index.rows.map(row=>{
+    if(!/^[a-z0-9:_-]+$/.test(row.id) || row.name.includes('/')) throw Error('Unsupported Forge skill identity.');
+    return (row.id+'/'+row.name).replace(/[.*+?^\x24{}()|[\]\\]/g,'\\$&');
+  });
+  if(!pairs.length || new Set(index.rows.map(r=>r.key)).size!==pairs.length)throw Error('Missing or conflicting skill records.');
+  const patterns = [];
+  for(const pair of pairs) {
+    if(pair.length > 3800) throw Error('Forge skill identity exceeds the rules pattern limit.');
+    if(!patterns.length || patterns.at(-1).length+1+pair.length>3800) patterns.push(pair);
+    else patterns[patterns.length-1]+='|'+pair;
+  }
+  const grants = {};
+  let extra = 0;
+  for(const race of entries.filter(e=>e.domain==='race')) {
+    const racial = model.racialSkills(race,index);
+    if(racial.missing.length) throw Error('Unresolved racial grant for '+race.slug+': '+racial.missing.join(', '));
+    if(racial.rows.length) grants[race.slug]=racial.rows.map(row=>row.id);
+    extra=Math.max(extra,racial.rows.length);
+  }
+  const checks=Array.from({length:model.limit+extra},(_,i)=>{
+    const check='validForgePick(ids['+i+'],names['+i+'],progress,novice)';
+    return i<model.limit ? check : '(ids.size() <= '+i+' || '+check+')';
+  });
+  return [
+    '    function validForgePick(id,name,progress,novice) {',
+    "      let pair = id + '/' + name;",
+    "      return id is string && name is string && id.matches('^[a-z0-9:_-]+$') &&",
+    '        ('+patterns.map(pattern=>'pair.matches('+JSON.stringify('^('+pattern+')$')+')').join(' ||\n         ')+') &&',
+    "        progress[name.lower().replace('&',' and ').replace('[^a-z0-9]+','-').replace('^-|-$','')] == novice;",
+    '    }',
+    '    function validForgeSkills(sheet) {',
+    '      let picks = sheet.startingSkills;',
+    '      let ids = picks.selected.concat(picks.racial);',
+    '      let names = sheet.character.skills;',
+    '      let progress = sheet.skillProgress;',
+    "      let novice = {'rank':1,'rankName':'Novice','successes':0,'target':3,'training':null,'techniquesByRank':{},'pendingTechnique':null};",
+    "      return picks.keys().hasOnly(['selected','racial']) && picks.selected is list && picks.selected.size() == "+model.limit+' &&',
+    '        picks.racial == '+(extra ? JSON.stringify(grants)+'.get(sheet.character.race.slug,[])' : '[]')+' &&',
+    '        ids.toSet().size() == ids.size() && names is list && names.size() == ids.size() &&',
+    '        sheet.skills is map && sheet.skills.size() == ids.size() && sheet.skills.keys().hasAll(names) &&',
+    '        sheet.skills.values().hasOnly([1]) && progress is map && progress.size() == ids.size() &&',
+    "        sheet.get('professions',[]) == [] && !sheet.keys().hasAny(['selectedSkills','techniques','learnedTechniques','pendingTechniques','skillTraining']) &&",
+    "        !sheet.character.keys().hasAny(['selectedSkills','skillProgress','techniques','learnedTechniques','professions','startingSkills']) &&",
+    '        '+checks.join(' &&\n        ')+';',
+    '    }'
+  ].join('\n');
+}
+
+
+// Compile the public library rather than maintaining a second list in Rules.
+function forgeMagicRules(entries,classes,deities) {
+  const library=require('../js/asteria-magic-data.js');
+  const allowances={}, required=library.CLASS_MAGIC_REQUIRED, races={}, links={};
+  for(const c of classes){
+    const category=slugify(c.metadata.classCategory || c.category);
+    const primary=library.CLASS_MAGIC_CATEGORY_SLOTS[category];
+    if(!primary)throw Error('Unknown magic category for '+c.slug);
+    allowances[c.slug]=[primary,library.secondarySlots(category)];
+  }
+  for(const race of entries.filter(e=>e.domain==='race' && !e.gmOnly && e.metadata.playable!==false)){
+    const {innate,fixed}=library.raceProfile(race);
+    if(innate.length || Object.keys(fixed).length)races[race.slug]=[innate,fixed];
+  }
+  for(const deity of deities){
+    const {restricted,allowed}=library.patronProfile(deity);
+    if(restricted)links[deity.slug]=allowed;
+  }
+  const ids=Object.fromEntries(library.all.map(e=>[e.name,e.slug]));
+  const max=Math.max(...Object.values(allowances).map(x=>x[0]))+Math.max(...Object.values(allowances).map(x=>x[1]));
+  const racialMax=Math.max(0,...Object.values(races).map(row=>row[0].length));
+  const check=(list,n)=>Array.from({length:n},(_,i)=>
+    `(${list}.size() <= ${i} || validElementRoll(${list}[${i}],ids,rolls,m))`).join(' &&\n        ');
+  return `    function forgeMagicQuota(classes) {
+      let slots = ${JSON.stringify(allowances)};
+      return slots[classes[0]][0] + (classes.size() == 2 ? slots[classes[1]][1] : 0);
+    }
+    function forgeRequiredElements(classes) {
+      let required = ${JSON.stringify(required)};
+      return required.get(classes[0],[]).concat(classes.size() == 2 ? required.get(classes[1],[]) : []);
+    }
+    function validInnateMagic(m,race) {
+      let profiles = ${JSON.stringify(races)};
+      let data = profiles.get(race,[[],{}]);
+      return m.racial == data[0] && m.fixed == data[1];
+    }
+    function validPatronElement(link,m) {
+      let limits = ${JSON.stringify(links)};
+      let chosen = m.links[link.classSlug];
+      return chosen in m.selected && chosen in limits.get(link.patronSlug,m.selected);
+    }
+    function validElementAffinities(s) {
+      let m = s.startingMagic;
+      let ids = ${JSON.stringify(ids)};
+      let picked = m.selected;
+      let racial = m.racial;
+      let rolls = s.magicAffinities;
+      return request.resource.data == rolls && ids.keys().hasAll(picked) && rolls is map && rolls.size() == picked.concat(racial).toSet().size() &&
+        rolls == s.affinityRolls.magic && rolls == s.character.magic.affinities &&
+        rolls == s.character.magicAffinities && rolls == s.character.affinityRolls.magic &&
+        ${check('picked',max)} &&
+        ${check('racial',racialMax) || 'racial.size() == 0'};
+    }`;
+}
+
+
 function forgeRules(entries) {
   const pathToRules = path.join(root,'firestore.rules');
   const source = fs.readFileSync(pathToRules,'utf8');
@@ -185,7 +296,7 @@ function forgeRules(entries) {
     `    function ${key}() {\n      return ${JSON.stringify(data).replace(/,(?=")/g,',\n        ')};\n    }`).join('\n');
   const marker = / {4}\/\/ BEGIN generated Forge catalogue\n[\s\S]*? {4}\/\/ END generated Forge catalogue/;
   if(!marker.test(source)) throw new Error('Missing Firestore Forge catalogue.');
-  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n    // END generated Forge catalogue`)];
+  return [pathToRules,source.replace(marker,()=>`    // BEGIN generated Forge catalogue\n${block}\n${forgeStatProfiles(entries)}\n${forgeSkillRules(entries)}\n${forgeMagicRules(entries,classes,deities)}\n    // END generated Forge catalogue`)];
 }
 
 function generate({ check = false } = {}) {

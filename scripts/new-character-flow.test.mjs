@@ -1,4 +1,6 @@
-import {fillCharacteristics} from './character-forge-runtime.mjs';
+import * as forgeSkills from '../src/state/forgeSkills.mjs';
+import {fixtureAffinity} from './forge-affinity-fixture.mjs';
+import {fillSkills,fillCharacteristics} from './character-forge-runtime.mjs';
 import {forgeStats} from '../js/asteria-forge-characteristics.mjs';
 import {forgeOrigin} from '../js/asteria-forge-origin.mjs';
 import {test} from 'node:test';
@@ -53,21 +55,29 @@ test('pending Forge campaign join remains available for retry until linking succ
 
 function forgeRuntime(saveCharacter) {
   const messages=[],order=[];
-  const window={AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,chars:{},session:{uid:'alice'},ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:canonical,
-    AsteriaFirebase:{getUser:()=>({uid:'alice'}),isReady:()=>true,saveCharacter},
+  const window={AsteriaForgeSkills:forgeSkills,AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,chars:{},session:{uid:'alice'},ASTERIA_UNIVERSAL_COMPENDIUM_INDEX:canonical,
+    AsteriaFirebase:{getUser:()=>({uid:'alice'}),isReady:()=>true,forgeAffinity:fixtureAffinity(canonical.entries,'alice'),saveCharacter},
     AsteriaWorkspace:{consumePendingCampaignJoin:async()=>{order.push('join');return {name:'Hello'};}},
     addEventListener(){},dispatchEvent(){},toast:message=>messages.push(message)};
   const context=vm.createContext({window,document:{readyState:'loading',addEventListener(){},getElementById(){return null;},querySelectorAll(){return [];},body:{dataset:{}}},localStorage:{getItem(){return null;},setItem(){}},CustomEvent:class{},console,URL,URLSearchParams,setTimeout,clearTimeout});
+  vm.runInContext(fs.readFileSync('js/asteria-magic-data.js','utf8'),context);
   vm.runInContext(fs.readFileSync('js/character-access.js','utf8'),context);
   vm.runInContext(fs.readFileSync('js/compendium-registry.js','utf8'),context);
   // Content selection/roll validation has its own tests. Exercise the real
   // character construction and asynchronous persistence with valid selections.
-  const source=fs.readFileSync('js/asteria-gameplay-systems.js','utf8').replace(/\}\)\(\);\s*$/,`render=()=>{};openCharacterForgeHub=()=>{};religiousPatronIssues=()=>[];magicSelectionIssues=()=>[];affinityRollsComplete=()=>true;window.forgeTest={draft,saveCharacterFromDraft,affinityRankForValue,normaliseAffinityRecord};})();`);
+  const source=fs.readFileSync('js/asteria-gameplay-systems.js','utf8').replace(/\}\)\(\);\s*$/,`render=()=>{};openCharacterForgeHub=()=>{};window.forgeTest={draft,editForgedCharacter,affinityAction,selectedAffinityItems,saveCharacterFromDraft,affinityRankForValue,normaliseAffinityRecord};})();`);
   vm.runInContext(source,context);
   const draft=window.forgeTest.draft();
-  Object.assign(draft,{socialClass:'working',originSlug:'farmhand',raceSlug:'abyssborn-undien',classSlug:'artificer',classMode:'multi',extraClassSlugs:['bloodhunter'],skills:['Perception','Athletics','Stealth','Alchemy']});draft.details.name='Ty';
+  Object.assign(draft,{socialClass:'working',originSlug:'farmhand',raceSlug:'abyssborn-undien',classSlug:'artificer',classMode:'multi',extraClassSlugs:['bloodhunter'],skills:['Perception','Athletics','Stealth','Alchemy','Acrobatics','Tracking']});draft.details.name='Ty';
+  draft.magicTypes=['Blood Magic','Life Magic','Earth Magic','Air Magic','Fire Magic'];
+  draft.affinityRolls.magic=Object.fromEntries(['blood','life','earth','air','fire','water'].map(slug=>[slug+'-magic',{value:57,locked:true}]));
   fillCharacteristics(draft);
   return {window,messages,order,draft,save:window.forgeTest.saveCharacterFromDraft};
+}
+async function preparedForge(save){
+  const h=forgeRuntime(save);
+  await fillSkills(h.window.forgeTest,h.draft);
+  return h;
 }
 
 
@@ -175,24 +185,24 @@ test('Milestone 1.2: matching legacy caps do not require review and modern caps 
 
 test('Forge waits for Firebase before linking and uses the canonical multiclass sheet',async()=>{
   let finish,submitted;
-  const h=forgeRuntime((id,character)=>{submitted={id,character};return new Promise(resolve=>{finish=resolve;});});
-  const saving=h.save();assert.ok(submitted);assert.deepEqual(h.order,[]);
+  const h=await preparedForge((id,character)=>{submitted={id,character};return new Promise(resolve=>{finish=resolve;});});
+  const saving=h.save();await new Promise(resolve=>setImmediate(resolve));assert.ok(submitted);assert.deepEqual(h.order,[]);
   assert.equal(submitted.character.ownerUid,'alice');assert.equal(submitted.character.klass,'Artificer / Bloodhunter');
   finish(true);await saving;
   assert.deepEqual(h.order,['join']);assert.match(h.messages.at(-1),/Ty linked to Hello/);
 });
 
 test('Forge retains the draft and ID when saving fails, without claiming a successful campaign link',async()=>{
-  const h=forgeRuntime(async()=>false);
-  assert.equal(await h.save(),false);const id=h.window.forgeTest.draft().editCharacterId;
-  assert.ok(id);assert.equal(h.window.chars[id].name,'Ty');assert.deepEqual(h.order,[]);
+  const h=await preparedForge(async()=>false);
+  assert.equal(await h.save(),false);const id=h.window.forgeTest.draft().originCreationId;
+  assert.ok(id);assert.equal(h.window.forgeTest.draft().details.name,'Ty');assert.equal(h.window.chars[id],undefined);assert.deepEqual(h.order,[]);
   assert.match(h.messages.at(-1),/Firebase could not save/);
-  assert.equal(await h.save(),false);assert.deepEqual(Object.keys(h.window.chars),[id]);
+  assert.equal(await h.save(),false);assert.deepEqual(Object.keys(h.window.chars),[]);assert.equal(h.window.forgeTest.draft().originCreationId,id);
 });
 
 test('Forge loads required rules before constructing or saving a character',async()=>{
   let release,saves=0;
-  const h=forgeRuntime(async()=>{saves++;return true;});
+  const h=await preparedForge(async()=>{saves++;return true;});
   h.window.AsteriaContent={...h.window.AsteriaContent,domainsReady:()=>false,ensureDomains:()=>new Promise(resolve=>{release=resolve;})};
   const pending=h.save();
   assert.deepEqual(Object.keys(h.window.chars),[]);assert.equal(saves,0);
@@ -201,7 +211,7 @@ test('Forge loads required rules before constructing or saving a character',asyn
 
 test('a failed rule download cannot create an incomplete character snapshot',async()=>{
   let saves=0;
-  const h=forgeRuntime(async()=>{saves++;return true;});
+  const h=await preparedForge(async()=>{saves++;return true;});
   h.window.AsteriaContent={...h.window.AsteriaContent,domainsReady:()=>false,ensureDomains:async()=>{throw new Error('Network unavailable');}};
   assert.equal(await h.save(),false);
   assert.deepEqual(Object.keys(h.window.chars),[]);assert.equal(saves,0);
@@ -221,7 +231,7 @@ function repairUI(operation) {
   const button={disabled:false},status={textContent:''},sheet={hp:[27,200],ownerUid:'alice'};
   const nodes={workspaceRepairCharacterBtn:button,workspaceRepairStatus:status,workspaceRepairCharacter:{value:'mako'}};
   let refreshes=0;
-  const window={AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,chars:{mako:sheet},AsteriaFirebase:{isReady:()=>true,repairCampaignCharacterLink:operation},AsteriaDataSync:{refreshCampaigns:async()=>refreshes++}};
+  const window={AsteriaForgeSkills:forgeSkills,AsteriaForgeStats:forgeStats,crypto:globalThis.crypto,AsteriaForgeOrigin:forgeOrigin,chars:{mako:sheet},AsteriaFirebase:{isReady:()=>true,repairCampaignCharacterLink:operation},AsteriaDataSync:{refreshCampaigns:async()=>refreshes++}};
   const repair=workspaceMethod('repairCharacterCampaignLink',{window,byId:id=>nodes[id]});
   return {button,status,sheet,repair,refreshes:()=>refreshes};
 }
@@ -239,10 +249,10 @@ test('owner link repair UI shows rejection and permits retry without local owner
 });
 
 test('Forge edits preserve the private identity and both campaign link formats',async()=>{
-  const h=forgeRuntime(async()=>false);
-  await h.save();
-  const id=h.window.forgeTest.draft().editCharacterId;
+  const h=await preparedForge(async()=>true);
+  const id=await h.save();
   Object.assign(h.window.chars[id],{sourceCharacterId:id,sharedCampaignId:'legacy',linkedCampaignIds:['legacy','v2'],campaignCharacterIds:{v2:'reserved-id'}});
+  h.window.forgeTest.editForgedCharacter(id);
   let submitted;
   h.window.AsteriaFirebase.saveCharacter=async(_id,character)=>{submitted=character;return true;};
   await h.save();
@@ -254,7 +264,7 @@ test('Forge edits preserve the private identity and both campaign link formats',
 
 test('Forge surfaces actionable permission errors and retries the same character ID',async()=>{
   const ids=[];
-  const h=forgeRuntime(async(id)=>{ids.push(id);throw Object.assign(new Error('denied'),{code:'permission-denied'});});
+  const h=await preparedForge(async(id)=>{ids.push(id);throw Object.assign(new Error('denied'),{code:'permission-denied'});});
   assert.equal(await h.save(),false);
   assert.match(h.messages.at(-1),/Firebase denied the save/);
   h.window.AsteriaFirebase.saveCharacter=async(id)=>{ids.push(id);return true;};
@@ -265,7 +275,7 @@ test('Forge surfaces actionable permission errors and retries the same character
 
 test('Forge waits for authenticated readiness without modifying the draft',async()=>{
   let saves=0;
-  const h=forgeRuntime(async()=>{saves++;return true;});
+  const h=await preparedForge(async()=>{saves++;return true;});
   h.window.AsteriaFirebase.isReady=()=>false;
   assert.equal(await h.save(),false);
   assert.equal(saves,0);assert.equal(Object.keys(h.window.chars).length,0);
@@ -274,8 +284,10 @@ test('Forge waits for authenticated readiness without modifying the draft',async
 
 test('Forge does not join campaigns or reset the new account draft after an in-flight account change',async()=>{
   let finish;
-  const h=forgeRuntime(()=>new Promise(resolve=>{finish=resolve;}));
+  const h=await preparedForge(()=>new Promise(resolve=>{finish=resolve;}));
   const saving=h.save();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof finish,'function');
   h.window.AsteriaFirebase.getUser=()=>({uid:'bob'});
   finish(true);await saving;
   assert.deepEqual(h.order,[]);
@@ -283,7 +295,7 @@ test('Forge does not join campaigns or reset the new account draft after an in-f
 });
 
 test('a pending campaign join exception cannot hide a successful personal save',async()=>{
-  const h=forgeRuntime(async()=>true);
+  const h=await preparedForge(async()=>true);
   h.window.AsteriaWorkspace.consumePendingCampaignJoin=async()=>{throw new Error('Campaign offline');};
   await h.save();
   assert.match(h.messages.at(-1),/Character saved: Ty.*campaign link.*retry/i);
@@ -291,38 +303,58 @@ test('a pending campaign join exception cannot hide a successful personal save',
 });
 
 
-test('Forge saves all new skills at Novice and excludes client-supplied D100 results',async()=>{
+test('a campaign request still awaiting approval does not claim membership or repeat creation',async()=>{
+  const h=await preparedForge(async()=>true);
+  const pending={campaignId:'hello'};
+  h.window.AsteriaWorkspace.consumePendingCampaignJoin=workspaceMethod('consumePendingCampaignJoin',{
+    readPendingCampaignJoin:()=>pending,findCampaign:()=>({id:'hello'}),clearPendingCampaignJoin(){},
+    linkCharacterToCampaign:async(_cid,_id,options)=>{options.onStatus('pending');return {id:'hello',name:'Hello'};}
+  });
+  const id=await h.save();
+  assert.equal(h.window.chars[id].sharedCampaignId,undefined);
+  assert.match(h.messages.at(-1),/awaiting GM approval/);
+  assert.doesNotMatch(h.messages.at(-1),/linked to/i);
+  assert.equal(await h.window.AsteriaWorkspace.consumePendingCampaignJoin('other'),null);
+});
+
+test('Forge saves only server-confirmed caps at Novice and rejects client-supplied D100 results',async()=>{
   let submitted;
-  const h=forgeRuntime(async(_id,character)=>{submitted=character;return true;});
-  const rolls=[15,50,90,100];
-  h.draft.affinityRolls={magic:{},skills:Object.fromEntries(h.draft.skills.map((name,index)=>[name.toLowerCase(),{value:rolls[index],locked:true,affinityVersion:2}]))};
+  const h=await preparedForge(async(_id,character)=>{submitted=character;return true;});
+  const original=structuredClone(h.draft.affinityRolls.skills);
+  for(const name of h.draft.skills){
+    const key=name.toLowerCase();
+    h.draft.affinityRolls.skills[key]={value:100,locked:true,affinityVersion:2};
+  }
+  assert.equal(await h.save(),false);
+  assert.equal(submitted,undefined);
+  h.draft.affinityRolls.skills=original;
   await h.save();
   assert.ok(submitted);
-  for(const name of ['Perception','Athletics','Stealth','Alchemy']){
+  for(const name of ['Perception','Athletics','Stealth','Alchemy','Acrobatics','Tracking']){
     const key=name.toLowerCase();
     assert.equal(submitted.skills[name],1);
     assert.equal(submitted.skillProgress[key].rankName,'Novice');
     assert.equal(submitted.skillProgress[key].rank,1);
-    assert.equal(submitted.affinityRolls.skills[key],undefined);
-    assert.equal(submitted.skillAffinities[key],undefined);
+    assert.deepEqual(submitted.affinityRolls.skills[key],original[key]);
+    assert.deepEqual(submitted.skillAffinities[key],original[key]);
   }
 });
 
 test('M6.7: Forge edit preserves acquired skills, named ranks, training, techniques and historical caps',async()=>{
-  const h=forgeRuntime(async()=>false);
-  await h.save();
-  const id=h.window.forgeTest.draft().editCharacterId;
+  const h=await preparedForge(async()=>true);
+  const id=await h.save();
   const existing=h.window.chars[id];
   const skillProgress={rank:6,rankName:'Expert',training:{successes:2,attempts:3},techniquesByRank:{Initiate:{id:'technique-1'}}};
   const historicalCap={value:85,locked:true,rank:'Master',affinityVersion:1};
   existing.skills=[{name:'Athletics',rank:6,rankName:'Expert'},{name:'Archery',rank:2,rankName:'Initiate'},...['Perception','Stealth','Alchemy'].map(name=>({name,rank:1,rankName:'Novice'}))];
   existing.skillProgress.athletics=skillProgress;
   existing.affinityRolls.skills.athletics=historicalCap;
+  h.window.forgeTest.editForgedCharacter(id);
   let submitted;
   h.window.AsteriaFirebase.saveCharacter=async(_id,character)=>{submitted=character;return true;};
   await h.save();
-  assert.equal(submitted.skills.Athletics.rankName,'Expert');
-  assert.equal(submitted.skills.Archery.rankName,'Initiate');
+  assert.equal(submitted.skills.find(r=>r.name==='Athletics').rankName,'Expert');
+  assert.equal(submitted.skills.find(r=>r.name==='Archery').rankName,'Initiate');
   assert.equal(JSON.stringify(submitted.skillProgress.athletics),JSON.stringify(skillProgress));
   assert.equal(JSON.stringify(submitted.affinityRolls.skills.athletics),JSON.stringify(historicalCap));
 });

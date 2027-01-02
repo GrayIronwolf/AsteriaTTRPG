@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import canonical from '../data/compendium.js';
-import {fillCharacteristics,runtime,startClasses} from './character-forge-runtime.mjs';
+import {fillSkills,fillCharacteristics,runtime,startClasses} from './character-forge-runtime.mjs';
 
 const races=canonical.entries.filter(e=>e.domain==='race' && e.metadata.playable && !e.gmOnly);
 const race=slug=>races.find(e=>e.slug===slug);
@@ -63,8 +63,8 @@ test('name guards navigation and direct saves, while identity, custom values and
   const {api,window,click,writes}=startClasses();
   click({phase3Class:'fighter'});api.goForgeTab(1);
   const d=api.draft();
-  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery'],magicTypes:['Fire Magic'],
-    affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
+  Object.assign(d,{skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],magicTypes:['Fire Magic'],
+    affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{value:42,locked:true}}}});
   d.details.name='   ';
   assert.ok(api.forgeRequirement('Appearance',d));
   api.navigateForge('Review');
@@ -75,8 +75,9 @@ test('name guards navigation and direct saves, while identity, custom values and
   Object.assign(d,{socialClass:'common',originSlug:'guard'});
   Object.assign(d.details,{name:' Vale ',age:'137',nickname:'The Frostborn',gender:'Personal',pronouns:'Xe / Xem'});
   Object.assign(d.appearance,{distinguishing_features:'Old scar',hair_colour:'#eeaa44'});
-  model.setPortrait(d.appearance,'https://example.org/upload.webp','upload');
+  model.setPortrait(d.appearance,'https://firebasestorage.googleapis.com/v0/b/asteria-ttrpg.firebasestorage.app/o/users%2Fowner%2Fcharacters%2Fdraft-1%2Fgallery%2Fportrait-1.webp','upload');
   model.frame(d.appearance,{x:72,y:34,zoom:210});
+  await fillSkills(api,d);
   const before=copy(d);
   assert.ok(api.persistForgeDraft());
   api.openCharacterForgeHub();api.startNewCharacterForge();
@@ -93,7 +94,7 @@ test('name guards navigation and direct saves, while identity, custom values and
   assert.equal(result.age,'137');
   assert.equal(result.gender,'Personal');
   assert.equal(result.character.nickname,'The Frostborn');
-  assert.equal(result.portrait,'https://example.org/upload.webp');
+  assert.equal(result.portrait,'https://firebasestorage.googleapis.com/v0/b/asteria-ttrpg.firebasestorage.app/o/users%2Fowner%2Fcharacters%2Fdraft-1%2Fgallery%2Fportrait-1.webp');
   assert.equal(result.portraitPosition,'72% 34%');
   assert.equal(result.appearance.portraitCrop.zoom,210);
   assert.equal(result.level,0);

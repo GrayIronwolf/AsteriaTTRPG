@@ -121,12 +121,16 @@ service cloud.firestore {
         !next.get('character', {}).diff(prior.get('character', {})).affectedKeys().hasAny(keys);
     }
     function samePatrons(next, prior) {
-      let keys = ['classPatrons', 'religiousPatrons', 'patrons'];
+      let keys = ['classPatrons', 'religiousPatrons', 'patrons','startingMagic'];
+      let magic = ['magicTypes','racialMagicTypes','magicAffinities','magicRules','mancerAffinity','patronMagicType','patronMagicTypes','gmGrantedMagicTypes','gmBonusMagicSlots'];
       let a = next.get('character', {});
       let b = prior.get('character', {});
       return !next.diff(prior).affectedKeys().hasAny(keys) &&
         !a.diff(b).affectedKeys().hasAny(keys) &&
-        !a.get('magic', {}).diff(b.get('magic', {})).affectedKeys().hasAny(keys);
+        !a.get('magic', {}).diff(b.get('magic', {})).affectedKeys().hasAny(keys) &&
+        (!('startingMagic' in prior) || (!next.diff(prior).affectedKeys().hasAny(magic) &&
+          next.get('magic',null) == prior.get('magic',null) && a.magic == b.magic && a.magicAffinities == b.magicAffinities &&
+          a.affinityRolls.magic == b.affinityRolls.magic && next.affinityRolls.magic == prior.affinityRolls.magic));
     }
     // BEGIN generated Forge catalogue
     function forgeClassNames() {
@@ -345,7 +349,124 @@ service cloud.firestore {
           validForgeRoll(r.charisma.value,s.charisma,4,24,1,100) &&
           validForgeRoll(r.luck.value,s.luck,3,18,0,100)) : false;
     }
+    function validForgePick(id,name,progress,novice) {
+      let pair = id + '/' + name;
+      return id is string && name is string && id.matches('^[a-z0-9:_-]+$') &&
+        (pair.matches("^(skill:content-skills-combat-skills-defensive-combat-armor-training-index/Armor Training|skill:content-skills-combat-skills-defensive-combat-counter-techniques-index/Counter Techniques|skill:content-skills-combat-skills-defensive-combat-defensive-stances-index/Defensive Stances|skill:content-skills-combat-skills-defensive-combat-dodging-index/Dodging|skill:content-skills-combat-skills-defensive-combat-parrying-index/Parrying|skill:content-skills-combat-skills-defensive-combat-shield-use-index/Shield Use|skill:content-skills-combat-skills-magical-combat-anti-magic-techniques-index/Anti-Magic Techniques|skill:content-skills-combat-skills-magical-combat-arcane-channeling-index/Arcane Channeling|skill:content-skills-combat-skills-magical-combat-combat-spellcasting-index/Combat Spellcasting|skill:content-skills-combat-skills-magical-combat-elemental-control-index/Elemental Control|skill:content-skills-combat-skills-magical-combat-mana-control-index/Mana Control|skill:content-skills-combat-skills-magical-combat-ritual-combat-magic-index/Ritual Combat Magic|skill:content-skills-combat-skills-magical-combat-spell-disruption-index/Spell Disruption|skill:content-skills-combat-skills-magical-combat-summoning-index/Summoning|skill:content-skills-combat-skills-stealth-and-lethality-assassination-index/Assassination|skill:content-skills-combat-skills-stealth-and-lethality-backstabbing-index/Backstabbing|skill:content-skills-combat-skills-stealth-and-lethality-poison-use-index/Poison Use|skill:content-skills-combat-skills-stealth-and-lethality-shadow-combat-index/Shadow Combat|skill:content-skills-combat-skills-stealth-and-lethality-silent-takedowns-index/Silent Takedowns|skill:content-skills-combat-skills-stealth-and-lethality-stealth-index/Stealth|skill:content-skills-combat-skills-tactical-and-battlefield-skills-ambush-and-skirmishing-index/Ambush & Skirmishing|skill:content-skills-combat-skills-tactical-and-battlefield-skills-battlefield-awareness-index/Battlefield Awareness|skill:content-skills-combat-skills-tactical-and-battlefield-skills-combat-tactics-index/Combat Tactics|skill:content-skills-combat-skills-tactical-and-battlefield-skills-command-and-leadership-index/Command & Leadership|skill:content-skills-combat-skills-tactical-and-battlefield-skills-formation-fighting-index/Formation Fighting|skill:content-skills-combat-skills-tactical-and-battlefield-skills-siege-warfare-index/Siege Warfare|skill:content-skills-combat-skills-tactical-and-battlefield-skills-target-priority-index/Target Priority|skill:content-skills-combat-skills-unarmed-and-close-combat-beast-style-combat-index/Beast-Style Combat|skill:content-skills-combat-skills-unarmed-and-close-combat-brawling-index/Brawling|skill:content-skills-combat-skills-unarmed-and-close-combat-grappling-index/Grappling|skill:content-skills-combat-skills-unarmed-and-close-combat-martial-arts-index/Martial Arts|skill:content-skills-combat-skills-unarmed-and-close-combat-monk-techniques-index/Monk Techniques|skill:content-skills-combat-skills-unarmed-and-close-combat-unarmed-combat-index/Unarmed Combat|skill:content-skills-combat-skills-weapon-skills-archery-index/Archery|skill:content-skills-combat-skills-weapon-skills-axe-handling-index/Axe Handling|skill:content-skills-combat-skills-weapon-skills-crossbows-index/Crossbows|skill:content-skills-combat-skills-weapon-skills-daggers-index/Daggers|skill:content-skills-combat-skills-weapon-skills-exotic-weapons-index/Exotic Weapons|skill:content-skills-combat-skills-weapon-skills-firearms-index/Firearms|skill:content-skills-combat-skills-weapon-skills-great-weapon-handling-index/Great Weapon Handling|skill:content-skills-combat-skills-weapon-skills-hammer-wielding-index/Hammer Wielding)$") ||
+         pair.matches("^(skill:content-skills-combat-skills-weapon-skills-mace-wielding-index/Mace Wielding|skill:content-skills-combat-skills-weapon-skills-spear-and-polearm-mastery-index/Spear & Polearm Mastery|skill:content-skills-combat-skills-weapon-skills-swordsmanship-index/Swordsmanship|skill:content-skills-combat-skills-weapon-skills-throwing-knives-index/Throwing Knives|skill:content-skills-combat-skills-weapon-skills-whip-and-chain-weapons-index/Whip & Chain Weapons|skill:content-skills-non-combat-skills-crafting-and-professions-alchemy-index/Alchemy|skill:content-skills-non-combat-skills-crafting-and-professions-armorsmithing-index/Armorsmithing|skill:content-skills-non-combat-skills-crafting-and-professions-artificing-index/Artificing|skill:content-skills-non-combat-skills-crafting-and-professions-blacksmithing-index/Blacksmithing|skill:content-skills-non-combat-skills-crafting-and-professions-brewing-index/Brewing|skill:content-skills-non-combat-skills-crafting-and-professions-carpentry-index/Carpentry|skill:content-skills-non-combat-skills-crafting-and-professions-cooking-index/Cooking|skill:content-skills-non-combat-skills-crafting-and-professions-crafting-general-index/Crafting \\(General\\)|skill:content-skills-non-combat-skills-crafting-and-professions-enchanting-index/Enchanting|skill:content-skills-non-combat-skills-crafting-and-professions-engineering-index/Engineering|skill:content-skills-non-combat-skills-crafting-and-professions-fletching-index/Fletching|skill:content-skills-non-combat-skills-crafting-and-professions-gemcraft-index/Gemcraft|skill:content-skills-non-combat-skills-crafting-and-professions-jewelcrafting-index/Jewelcrafting|skill:content-skills-non-combat-skills-crafting-and-professions-leatherworking-index/Leatherworking|skill:content-skills-non-combat-skills-crafting-and-professions-masonry-index/Masonry|skill:content-skills-non-combat-skills-crafting-and-professions-mining-index/Mining|skill:content-skills-non-combat-skills-crafting-and-professions-runecrafting-index/Runecrafting|skill:content-skills-non-combat-skills-crafting-and-professions-scribing-index/Scribing|skill:content-skills-non-combat-skills-crafting-and-professions-smithing-index/Smithing|skill:content-skills-non-combat-skills-crafting-and-professions-soul-crafting-index/Soul Crafting|skill:content-skills-non-combat-skills-crafting-and-professions-tailoring-index/Tailoring|skill:content-skills-non-combat-skills-crafting-and-professions-tinkering-index/Tinkering|skill:content-skills-non-combat-skills-crafting-and-professions-weaponsmithing-index/Weaponsmithing|skill:content-skills-non-combat-skills-crafting-and-professions-weaving-index/Weaving|skill:content-skills-non-combat-skills-knowledge-and-learning-administration-index/Administration|skill:content-skills-non-combat-skills-knowledge-and-learning-alchemy-theory-index/Alchemy Theory|skill:content-skills-non-combat-skills-knowledge-and-learning-analysis-index/Analysis|skill:content-skills-non-combat-skills-knowledge-and-learning-arcana-index/Arcana|skill:content-skills-non-combat-skills-knowledge-and-learning-astrology-index/Astrology|skill:content-skills-non-combat-skills-knowledge-and-learning-bestiary-knowledge-index/Bestiary Knowledge|skill:content-skills-non-combat-skills-knowledge-and-learning-cultural-lore-index/Cultural Lore|skill:content-skills-non-combat-skills-knowledge-and-learning-engineering-theory-index/Engineering Theory|skill:content-skills-non-combat-skills-knowledge-and-learning-history-index/History|skill:content-skills-non-combat-skills-knowledge-and-learning-language-mastery-index/Language Mastery|skill:content-skills-non-combat-skills-knowledge-and-learning-lore-index/Lore|skill:content-skills-non-combat-skills-knowledge-and-learning-nature-index/Nature)$") ||
+         pair.matches("^(skill:content-skills-non-combat-skills-knowledge-and-learning-planes-and-realms-index/Planes & Realms|skill:content-skills-non-combat-skills-knowledge-and-learning-religion-index/Religion|skill:content-skills-non-combat-skills-knowledge-and-learning-research-index/Research|skill:content-skills-non-combat-skills-knowledge-and-learning-runic-lore-index/Runic Lore|skill:content-skills-non-combat-skills-knowledge-and-learning-zootomy-index/Zootomy|skill:content-skills-non-combat-skills-perception-and-mental-skills-awareness-index/Awareness|skill:content-skills-non-combat-skills-perception-and-mental-skills-code-breaking-index/Code Breaking|skill:content-skills-non-combat-skills-perception-and-mental-skills-focus-index/Focus|skill:content-skills-non-combat-skills-perception-and-mental-skills-insight-index/Insight|skill:content-skills-non-combat-skills-perception-and-mental-skills-investigation-index/Investigation|skill:content-skills-non-combat-skills-perception-and-mental-skills-meditation-index/Meditation|skill:content-skills-non-combat-skills-perception-and-mental-skills-memory-index/Memory|skill:content-skills-non-combat-skills-perception-and-mental-skills-mental-resilience-index/Mental Resilience|skill:content-skills-non-combat-skills-perception-and-mental-skills-perception-index/Perception|skill:content-skills-non-combat-skills-perception-and-mental-skills-puzzle-solving-index/Puzzle Solving|skill:content-skills-non-combat-skills-perception-and-mental-skills-sense-magic-index/Sense Magic|skill:content-skills-non-combat-skills-perception-and-mental-skills-willpower-index/Willpower|skill:content-skills-non-combat-skills-physical-and-movement-acrobatics-index/Acrobatics|skill:content-skills-non-combat-skills-physical-and-movement-athletics-index/Athletics|skill:content-skills-non-combat-skills-physical-and-movement-balance-index/Balance|skill:content-skills-non-combat-skills-physical-and-movement-climbing-index/Climbing|skill:content-skills-non-combat-skills-physical-and-movement-endurance-index/Endurance|skill:content-skills-non-combat-skills-physical-and-movement-flexibility-index/Flexibility|skill:content-skills-non-combat-skills-physical-and-movement-sprinting-index/Sprinting|skill:content-skills-non-combat-skills-physical-and-movement-swimming-index/Swimming|skill:content-skills-non-combat-skills-social-and-influence-coercion-index/Coercion|skill:content-skills-non-combat-skills-social-and-influence-deception-index/Deception|skill:content-skills-non-combat-skills-social-and-influence-diplomacy-index/Diplomacy|skill:content-skills-non-combat-skills-social-and-influence-etiquette-index/Etiquette|skill:content-skills-non-combat-skills-social-and-influence-inspiration-index/Inspiration|skill:content-skills-non-combat-skills-social-and-influence-intimidation-index/Intimidation|skill:content-skills-non-combat-skills-social-and-influence-leadership-index/Leadership|skill:content-skills-non-combat-skills-social-and-influence-negotiation-index/Negotiation|skill:content-skills-non-combat-skills-social-and-influence-performance-index/Performance|skill:content-skills-non-combat-skills-social-and-influence-persuasion-index/Persuasion|skill:content-skills-non-combat-skills-social-and-influence-seduction-index/Seduction|skill:content-skills-non-combat-skills-social-and-influence-streetwise-index/Streetwise|skill:content-skills-non-combat-skills-social-and-influence-trade-index/Trade|skill:content-skills-non-combat-skills-spiritual-and-esoteric-astral-projection-index/Astral Projection|skill:content-skills-non-combat-skills-spiritual-and-esoteric-burial-rites-index/Burial Rites|skill:content-skills-non-combat-skills-spiritual-and-esoteric-death-lore-index/Death Lore)$") ||
+         pair.matches("^(skill:content-skills-non-combat-skills-spiritual-and-esoteric-divination-index/Divination|skill:content-skills-non-combat-skills-spiritual-and-esoteric-fate-reading-index/Fate Reading|skill:content-skills-non-combat-skills-spiritual-and-esoteric-life-lore-index/Life Lore|skill:content-skills-non-combat-skills-spiritual-and-esoteric-ritual-casting-index/Ritual Casting|skill:content-skills-non-combat-skills-spiritual-and-esoteric-soul-binding-index/Soul Binding|skill:content-skills-non-combat-skills-spiritual-and-esoteric-soul-harvesting-index/Soul Harvesting|skill:content-skills-non-combat-skills-spiritual-and-esoteric-spirit-communication-index/Spirit Communication|skill:content-skills-non-combat-skills-subterfuge-and-utility-disguise-index/Disguise|skill:content-skills-non-combat-skills-subterfuge-and-utility-espionage-index/Espionage|skill:content-skills-non-combat-skills-subterfuge-and-utility-forgery-index/Forgery|skill:content-skills-non-combat-skills-subterfuge-and-utility-information-gathering-index/Information Gathering|skill:content-skills-non-combat-skills-subterfuge-and-utility-lock-picking-index/Lock Picking|skill:content-skills-non-combat-skills-subterfuge-and-utility-pickpocketing-index/Pickpocketing|skill:content-skills-non-combat-skills-subterfuge-and-utility-sabotage-index/Sabotage|skill:content-skills-non-combat-skills-subterfuge-and-utility-sleight-of-hand-index/Sleight of Hand|skill:content-skills-non-combat-skills-subterfuge-and-utility-smuggling-index/Smuggling|skill:content-skills-non-combat-skills-subterfuge-and-utility-trap-handling-index/Trap Handling|skill:content-skills-non-combat-skills-survival-and-exploration-animal-handling-index/Animal Handling|skill:content-skills-non-combat-skills-survival-and-exploration-animal-husbandry-index/Animal Husbandry|skill:content-skills-non-combat-skills-survival-and-exploration-beast-taming-index/Beast Taming|skill:content-skills-non-combat-skills-survival-and-exploration-camping-index/Camping|skill:content-skills-non-combat-skills-survival-and-exploration-exotic-husbandry-index/Exotic Husbandry|skill:content-skills-non-combat-skills-survival-and-exploration-fishing-index/Fishing|skill:content-skills-non-combat-skills-survival-and-exploration-foraging-index/Foraging|skill:content-skills-non-combat-skills-survival-and-exploration-hunting-index/Hunting|skill:content-skills-non-combat-skills-survival-and-exploration-navigation-index/Navigation|skill:content-skills-non-combat-skills-survival-and-exploration-riding-index/Riding|skill:content-skills-non-combat-skills-survival-and-exploration-sailing-index/Sailing|skill:content-skills-non-combat-skills-survival-and-exploration-survival-index/Survival|skill:content-skills-non-combat-skills-survival-and-exploration-tracking-index/Tracking|skill:content-skills-non-combat-skills-survival-and-exploration-weather-reading-index/Weather Reading)$")) &&
+        progress[name.lower().replace('&',' and ').replace('[^a-z0-9]+','-').replace('^-|-$','')] == novice;
+    }
+    function validForgeSkills(sheet) {
+      let picks = sheet.startingSkills;
+      let ids = picks.selected.concat(picks.racial);
+      let names = sheet.character.skills;
+      let progress = sheet.skillProgress;
+      let novice = {'rank':1,'rankName':'Novice','successes':0,'target':3,'training':null,'techniquesByRank':{},'pendingTechnique':null};
+      return picks.keys().hasOnly(['selected','racial']) && picks.selected is list && picks.selected.size() == 6 &&
+        picks.racial == [] &&
+        ids.toSet().size() == ids.size() && names is list && names.size() == ids.size() &&
+        sheet.skills is map && sheet.skills.size() == ids.size() && sheet.skills.keys().hasAll(names) &&
+        sheet.skills.values().hasOnly([1]) && progress is map && progress.size() == ids.size() &&
+        sheet.get('professions',[]) == [] && !sheet.keys().hasAny(['selectedSkills','techniques','learnedTechniques','pendingTechniques','skillTraining']) &&
+        !sheet.character.keys().hasAny(['selectedSkills','skillProgress','techniques','learnedTechniques','professions','startingSkills']) &&
+        validForgePick(ids[0],names[0],progress,novice) &&
+        validForgePick(ids[1],names[1],progress,novice) &&
+        validForgePick(ids[2],names[2],progress,novice) &&
+        validForgePick(ids[3],names[3],progress,novice) &&
+        validForgePick(ids[4],names[4],progress,novice) &&
+        validForgePick(ids[5],names[5],progress,novice);
+    }
+    function forgeMagicQuota(classes) {
+      let slots = {"artificer":[4,2],"barbarian":[1,1],"bloodhunter":[2,1],"cleric":[2,1],"creed":[2,1],"druid":[4,2],"duelist":[1,1],"fighter":[1,1],"guardian":[1,1],"inquisitor":[2,1],"mancer":[4,2],"monk":[1,1],"nightstalker":[1,1],"occultist":[4,2],"paladin":[2,1],"phantom":[1,1],"primal":[2,1],"ranger":[1,1],"reaper":[2,1],"rogue":[1,1],"scout":[1,1],"sentinel":[2,1],"shadow-blade":[1,1],"sorcerer":[4,2],"spellblade":[4,2],"summoner":[4,2],"warden":[1,1],"warlock":[4,2],"warrior":[1,1],"wizard":[4,2]};
+      return slots[classes[0]][0] + (classes.size() == 2 ? slots[classes[1]][1] : 0);
+    }
+    function forgeRequiredElements(classes) {
+      let required = {"druid":["Earth Magic"],"bloodhunter":["Blood Magic"],"primal":["Chaos Magic"],"reaper":["Death Magic"]};
+      return required.get(classes[0],[]).concat(classes.size() == 2 ? required.get(classes[1],[]) : []);
+    }
+    function validInnateMagic(m,race) {
+      let profiles = {"abyssborn-undien":[["Water Magic"],{}],"air-pixie":[["Air Magic"],{"Air Magic":100,"Earth Magic":0}],"dark-pixie":[["Dark Magic"],{"Dark Magic":100,"Light Magic":0}],"death-pixie":[["Death Magic"],{"Death Magic":100,"Life Magic":0}],"drownedborn-undien":[["Water Magic"],{}],"earth-pixie":[["Earth Magic"],{"Earth Magic":100,"Air Magic":0}],"fire-pixie":[["Fire Magic"],{"Fire Magic":100,"Water Magic":0}],"flowborn-undien":[["Water Magic"],{}],"frostborn-undien":[["Water Magic"],{}],"life-pixie":[["Life Magic"],{"Life Magic":100,"Death Magic":0}],"light-pixie":[["Light Magic"],{"Light Magic":100,"Dark Magic":0}],"tempestborn-undien":[["Water Magic"],{"Water Magic":100}],"tideborn-undien":[["Water Magic"],{}],"water-pixie":[["Water Magic"],{"Water Magic":100,"Fire Magic":0}]};
+      let data = profiles.get(race,[[],{}]);
+      return m.racial == data[0] && m.fixed == data[1];
+    }
+    function validPatronElement(link,m) {
+      let limits = {};
+      let chosen = m.links[link.classSlug];
+      return chosen in m.selected && chosen in limits.get(link.patronSlug,m.selected);
+    }
+    function validElementAffinities(s) {
+      let m = s.startingMagic;
+      let ids = {"Fire Magic":"fire","Water Magic":"water","Earth Magic":"earth","Air Magic":"air","Life Magic":"life","Death Magic":"death","Light Magic":"light","Dark Magic":"dark","Celestial Magic":"celestial","Infernal Magic":"infernal","Blood Magic":"blood","Chaos Magic":"chaos","Eldritch Magic":"eldritch","Fae Magic":"fae","Fate Magic":"fate","Space Magic":"space","Spirit Magic":"spirit","Time Magic":"time","Abyssal Magic":"abyssal"};
+      let picked = m.selected;
+      let racial = m.racial;
+      let rolls = s.magicAffinities;
+      return request.resource.data == rolls && ids.keys().hasAll(picked) && rolls is map && rolls.size() == picked.concat(racial).toSet().size() &&
+        rolls == s.affinityRolls.magic && rolls == s.character.magic.affinities &&
+        rolls == s.character.magicAffinities && rolls == s.character.affinityRolls.magic &&
+        (picked.size() <= 0 || validElementRoll(picked[0],ids,rolls,m)) &&
+        (picked.size() <= 1 || validElementRoll(picked[1],ids,rolls,m)) &&
+        (picked.size() <= 2 || validElementRoll(picked[2],ids,rolls,m)) &&
+        (picked.size() <= 3 || validElementRoll(picked[3],ids,rolls,m)) &&
+        (picked.size() <= 4 || validElementRoll(picked[4],ids,rolls,m)) &&
+        (picked.size() <= 5 || validElementRoll(picked[5],ids,rolls,m)) &&
+        (racial.size() <= 0 || validElementRoll(racial[0],ids,rolls,m));
+    }
     // END generated Forge catalogue
+
+    function matchesReviewedIdentity(uid,id,s) {
+      let p = get(/databases/$(database)/documents/forgeAffinityDrafts/$(uid)/characters/$(id)).data.seal.profile;
+      let c = s.character;
+      return p.name == s.name && s.name == c.name && p.race == s.race && p.race == c.race.title &&
+        p.origin == s.origin && p.originTitle == s.originTitle && c.origin.slug == p.origin && c.origin.title == p.originTitle &&
+        p.portrait == s.get('portrait','') && p.portrait == s.get('image','') &&
+        p.portrait == c.get('portrait','') && p.portrait == c.get('image','') &&
+        p.appearance == s.appearance && p.appearance == c.appearance &&
+        p.age == s.age && p.nickname == s.nickname && p.gender == s.gender && p.pronouns == s.pronouns &&
+        p.age == c.age && p.nickname == c.nickname && p.gender == c.gender && p.pronouns == c.pronouns;
+    }
+    function validElementRoll(name,ids,rolls,m) {
+      let id = ids[name];
+      let r = rolls[id + '-magic'];
+      let fixed = m.fixed.get(name,null);
+      return r.elementId == id && r.locked == true && r.value is int &&
+        (fixed == null ? r.value >= 1 && r.value <= 100 && !r.get('fixed',false) :
+          r.value == fixed && r.fixed == true);
+    }
+    function validMagicLinks(s,m) {
+      let links = m.links;
+      let patrons = s.classPatrons;
+      let first = patrons.size() > 0 ? links[patrons[0].classSlug] : '';
+      return links is map && links.size() == patrons.size() &&
+        (patrons.size() < 1 || validPatronElement(patrons[0],m)) &&
+        (patrons.size() < 2 || validPatronElement(patrons[1],m)) &&
+        links == s.patronMagicTypes && links == s.character.magic.patronLinkedTypes &&
+        first == s.patronMagicType && first == s.character.magic.patronLinkedType;
+    }
+    function validForgeMagic(s,m,uid,id) {
+      let classes = s.classSlugs;
+      let selected = m.selected;
+      let magic = s.character.magic;
+      let required = forgeRequiredElements(classes);
+      let mancer = 'mancer' in classes;
+      let affinity = /databases/$(database)/documents/users/$(uid)/characters/$(id)/forgeGrants/magicAffinities;
+      return m == s.startingMagic && m.keys().hasOnly(['selected','racial','links','advantage','fixed']) &&
+        selected is list && selected.size() == forgeMagicQuota(classes) && selected.size() == selected.toSet().size() &&
+        selected.hasAll(required) && !selected.removeAll(required).hasAny(m.racial) &&
+        validInnateMagic(m,s.character.race.slug) &&
+        selected == s.magicTypes && selected == magic.types && m.racial == s.racialMagicTypes && m.racial == magic.racialTypes &&
+        s.gmGrantedMagicTypes == [] && magic.gmGrantedTypes == [] && s.gmBonusMagicSlots == 0 && magic.gmBonusSlots == 0 &&
+        !s.keys().hasAny(['magic']) && !magic.keys().hasAny(['spells','knownSpells','activeSpells']) &&
+        s.magicRules.slots == selected.size() && s.magicRules.required == required && s.magicRules == magic.rules &&
+        s.magicRules.hasMancer == mancer && s.magicRules.hasPatronRequirement == (s.classPatrons.size() > 0) &&
+        s.mancerAffinity == magic.mancerAffinity &&
+        (mancer ? (m.advantage in selected &&
+          s.mancerAffinity == {'advantage':m.advantage,'disadvantage':selected.removeAll([m.advantage])}) :
+          m.advantage == '' && s.mancerAffinity == null) &&
+        validMagicLinks(s,m) && !exists(affinity) && getAfter(affinity).data == s.magicAffinities;
+    }
+
     function validPatronAt(sheet, position, index, divinities) {
       let record = sheet.classPatrons[index];
       let key = sheet.classSlugs[position];
@@ -432,6 +553,15 @@ service cloud.firestore {
     // A deleted character ID cannot be reused to issue the same grant again.
     // The marker is mandatory and immutable for a new Forge sheet. Its
     // separate write budget lets us verify all nine scores in the same batch.
+    function verifiedOutfit(sheet,offer) {
+      return offer.startingEquipment == sheet.startingEquipment &&
+        sheet.startingWealth.socialClass == offer.startingEquipment.socialClass &&
+        sheet.coins == offer.coins && sheet.inventory == offer.inventory &&
+        sheet.equipment == {} && sheet.bags == [] &&
+        !sheet.keys().hasAny(['storages','quickSlots']) &&
+        !sheet.character.keys().hasAny(['inventory','startingEquipment','bags','storages']) &&
+        sheet.character.equipment == {'pack':offer.startingEquipment.pack,'items':offer.inventory};
+    }
     function validStartingWealth(sheet) {
       let grant = sheet.startingWealth;
       let tier = grant.socialClass;
@@ -444,26 +574,79 @@ service cloud.firestore {
         sheet.originTitle is string && sheet.originTitle.size() <= 100 && sheet.originTitle.matches('.*[^\\s].*') &&
         !sheet.keys().hasAny(['currency','coinPouch']) &&
         !sheet.character.keys().hasAny(['coins','currency','coinPouch','startingWealth']) &&
-        sheet.coins == (locked ? {} : (unit == 'copper' ? {'copper':amount} : {'silver':amount})) &&
+        (!locked || (sheet.coins == {} && sheet.startingEquipment.spent == 0)) &&
         validForgeStats(sheet);
+    }
+    // Only asteriaAction can create an affinity seal. Bind every selected ID,
+    // source, outcome and alias to the exact owner and prospective character.
+    function sealedAffinities(uid,id,s) {
+      let seal = get(/databases/$(database)/documents/forgeAffinityDrafts/$(uid)/characters/$(id)).data.seal;
+      let rolls = seal.rolls;
+      return verifiedOutfit(s,seal.purchase) && seal.race == s.character.race.slug && seal.classes == s.classSlugs &&
+        seal.startingSkills == s.startingSkills && seal.startingMagic == s.startingMagic &&
+        seal.languages == s.languages && seal.startingLanguages == s.startingLanguages &&
+        seal.worship == ordinaryWorship(s) && seal.worship == ordinaryWorship(s.character) &&
+        seal.worship == s.character.origin.get('data', {}).get('worship', null) &&
+        !s.character.keys().hasAny(languageFields()) &&
+        !s.keys().hasAny(['knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining']) &&
+        s.affinityRolls == rolls && s.character.affinityRolls == rolls &&
+        s.skillAffinities == rolls.skills && s.character.skillAffinities == rolls.skills &&
+        s.get('skillAffinityResults', {}) == {} && s.magicAffinities == rolls.magic;
     }
     function initialGrant(uid,characterId,sheet) {
       let marker = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/starting;
+      let magic = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/magic;
+      let skills = /databases/$(database)/documents/users/$(uid)/characters/$(characterId)/forgeGrants/skills;
       return !exists(marker) && (sheet.get('forgeClassVersion',0) == 2 ?
-        (sheet.id == characterId && getAfter(marker).data == sheet.startingWealth) :
+        (sheet.id == characterId && getAfter(marker).data == sheet.startingWealth &&
+          !exists(skills) && getAfter(skills).data == sheet.startingSkills &&
+          !exists(magic) && getAfter(magic).data == sheet.startingMagic) :
         !sheet.keys().hasAny(['startingWealth']));
+    }
+    function ordinaryWorship(sheet) {
+      let story = sheet.get('backstory', {});
+      return story is map ? story.get('worship',null) : null;
+    }
+    function validWorshipEdit(next,prior) {
+      let faith = ordinaryWorship(next);
+      return faith == ordinaryWorship(prior) || faith == null ||
+        (faith is map && faith.keys().hasOnly(['relationship','pantheon','deityId','deityName']) &&
+          (faith.relationship == 'none' ?
+            (faith.deityId == '' && faith.pantheon == '' && faith.deityName == '') :
+            (faith.relationship in ['worshipper','devotee'] && faith.deityId is string &&
+              faith.deityId.size() > 0 && faith.pantheon is string && faith.pantheon.size() > 0)));
+    }
+    function languageFields() {
+      return ['languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining'];
+    }
+    // Gameplay and GM grants are server writes. This includes older characters
+    // with a list or map of languages and no Forge version.
+    function sameLanguages(next,prior) {
+      let keys = languageFields();
+      return !next.diff(prior).affectedKeys().hasAny(keys) &&
+        !next.get('character',{}).diff(prior.get('character',{})).affectedKeys().hasAny(keys);
+    }
+    // The Forge cannot be used to append skills to an established sheet.
+    // Gameplay grants and training use trusted server transactions.
+    function sameForgeSkills(next,prior) {
+      let keys = ['skills','skillProgress','selectedSkills','startingSkills','learnedTechniques','techniques',
+        'skillTraining','pendingTechniques','skillAffinityCorrections'];
+      return !next.diff(prior).affectedKeys().hasAny(['startingSkills']) &&
+        (prior.get('forgeClassVersion',0) != 2 ||
+          (!next.diff(prior).affectedKeys().hasAny(keys) &&
+           !next.get('character',{}).diff(prior.get('character',{})).affectedKeys().hasAny(keys)));
     }
     function sameStartingWealth(next,prior) {
       let changed = next.diff(prior).affectedKeys();
       let record = prior.get('startingWealth',null);
-      return !changed.hasAny(['startingWealth']) && (!(record is map) || record.get('version',0) != 1 ||
+      return !changed.hasAny(['startingWealth','startingEquipment']) && (!(record is map) || record.get('version',0) != 1 ||
         (!changed.hasAny(['origin','originTitle','coins','coinPouch','currency']) &&
          !next.get('character',{}).diff(prior.get('character',{})).affectedKeys().hasAny(['coins','coinPouch','currency','startingWealth'])));
     }
 
     function validCharacterCreation(sheet) {
       // Older standalone records and character imports may have no Forge schema.
-      let keys = ['forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
+      let keys = ['startingEquipment','languages','startingLanguages','knownLanguages','racialLanguages','gmGrantedLanguages','languageTraining','startingMagic','startingSkills','forgeClassVersion','characteristicRolls','classLimit','classSlugs','classMode','primaryClassSlug','secondaryClassSlugs','classPatrons'];
       return (!sheet.keys().hasAny(keys) && !sheet.get('character', {}).keys().hasAny(keys)) ||
         validNewForge(sheet);
     }
@@ -560,16 +743,43 @@ service cloud.firestore {
       allow update: if ownsUserData(uid) && safeAccountProfileUpdate(uid);
       allow delete: if ownsUserData(uid) && !resource.data.keys().hasAny(['accountId']);
 
+      // Private recovery data never authorises gameplay or starting grants.
+      match /forgeDrafts/{slot} {
+        function validDraft(d) {
+          return d.keys().hasOnly(['ownerUid','characterId','payload','revision','updatedAt']) &&
+            d.ownerUid == uid && d.updatedAt == request.time &&
+            d.characterId is string && d.characterId.matches('[^/]{1,256}') &&
+            d.payload is string && d.payload.size() > 0 && d.payload.size() <= 750000 &&
+            d.revision is int && d.revision > 0 &&
+            (slot == 'new' ? !exists(/databases/$(database)/documents/users/$(uid)/characters/$(d.characterId)) :
+              slot == 'edit-' + d.characterId &&
+              get(/databases/$(database)/documents/users/$(uid)/characters/$(d.characterId)).data.ownerUid == uid);
+        }
+        allow get, delete: if ownsUserData(uid);
+        allow create: if ownsUserData(uid) && validDraft(request.resource.data) && request.resource.data.revision == 1;
+        allow update: if ownsUserData(uid) && validDraft(request.resource.data) &&
+          request.resource.data.revision == resource.data.revision + 1;
+      }
+
       match /characters/{characterId} {
         allow read: if ownsUserData(uid);
         allow create: if ownsUserData(uid) && request.resource.data.ownerUid == uid &&
           validCharacterCreation(request.resource.data) &&
           initialGrant(uid,characterId,request.resource.data) &&
-          skillAffinityFields(request.resource.data) == [{},{},{},{},{}] &&
+          (request.resource.data.get('forgeClassVersion',0) == 2 ||
+            skillAffinityFields(request.resource.data) == [{},{},{},{},{}]) &&
           matchingLinkedOwner(request.resource.data, characterId, uid);
         allow update: if ownsUserData(uid) && resource.data.ownerUid == uid &&
           (resource.data.get('forgeClassVersion',0) != 2 || namedCharacter(request.resource.data)) &&
           sameStartingWealth(request.resource.data, resource.data) &&
+          // Only server-side gameplay can change a confirmed starting inventory.
+          (!resource.data.keys().hasAny(['startingEquipment']) ||
+            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['inventory','equipment','bags','storages']) &&
+              !request.resource.data.character.diff(resource.data.character).affectedKeys().hasAny(['equipment','inventory','startingEquipment','bags','storages']))) &&
+          sameForgeSkills(request.resource.data, resource.data) &&
+          sameLanguages(request.resource.data, resource.data) &&
+          validWorshipEdit(request.resource.data, resource.data) &&
+          validWorshipEdit(request.resource.data.get('character',{}), resource.data.get('character',{})) &&
           sameClasses(request.resource.data, resource.data) && samePatrons(request.resource.data, resource.data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(resource.data) &&
           request.resource.data.ownerUid == uid && matchingLinkedOwner(request.resource.data, characterId, uid);
@@ -580,6 +790,22 @@ service cloud.firestore {
             !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
             getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data.startingWealth == request.resource.data &&
             validStartingWealth(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
+          // A separate immutable receipt gives catalogue validation its own
+          // expression budget. All receipts and the sheet must be created together.
+          allow create: if key == 'magic' && ownsUserData(uid) &&
+            !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            validForgeMagic(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data,request.resource.data,uid,characterId);
+          // Give the per-element D100 checks their own expressions, without
+          // allowing either part of the creation transaction to stand alone.
+          allow create: if key == 'magicAffinities' && ownsUserData(uid) &&
+            !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            matchesReviewedIdentity(uid,characterId,getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data) &&
+            validElementAffinities(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
+          allow create: if key == 'skills' && ownsUserData(uid) &&
+            !exists(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)) &&
+            getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data.startingSkills == request.resource.data &&
+            sealedAffinities(uid,characterId,getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data) &&
+            validForgeSkills(getAfter(/databases/$(database)/documents/users/$(uid)/characters/$(characterId)).data);
           allow read, update, delete: if false;
         }
       }
@@ -594,7 +820,7 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
       match /{collectionId}/{document=**} {
-        allow read, write: if collectionId != 'characters' && collectionId != 'diceWorkspace' &&
+        allow read, write: if collectionId != 'characters' && collectionId != 'diceWorkspace' && collectionId != 'forgeDrafts' &&
           collectionId != 'diceAppearances' && ownsUserData(uid);
       }
     }
@@ -690,8 +916,7 @@ service cloud.firestore {
     }
 
     match /campaignMemberProjections/{uid} {
-
-    match /campaigns/{campaignId} {
+      match /campaigns/{campaignId} {
         allow read: if ownsUserData(uid);
         allow write: if false;
       }
@@ -722,6 +947,11 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid && isCampaignOwner(sharedCampaign(request.resource.data.campaignId)) && sharedCampaign(request.resource.data.campaignId).get('membershipSchemaVersion', 1) == 1;
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid && request.resource.data.campaignId == resource.data.campaignId && sharedCampaign(resource.data.campaignId).get('membershipSchemaVersion', 1) == 1;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid && sharedCampaign(resource.data.campaignId).get('membershipSchemaVersion', 1) == 1;
+    }
+
+    match /campaigns/{campaignId}/affinityRequests/{token} {
+      allow read: if isCampaignGM(campaignId);
+      allow write: if false;
     }
 
     match /campaigns/{campaignId} {
@@ -850,6 +1080,8 @@ service cloud.firestore {
         allow create: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && (
           (isCampaignGM(campaignId) && !request.resource.data.keys().hasAny(['startingWealth'])) || (
           sameStartingWealth(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
+          sameForgeSkills(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
+          sameLanguages(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           sameClasses(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           samePatrons(request.resource.data, getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
           skillAffinityFields(request.resource.data) == skillAffinityFields(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/characters/$(request.resource.data.sourceCharacterId)).data) &&
@@ -863,7 +1095,10 @@ service cloud.firestore {
         allow update: if resource.data.get('status','linked') == 'linked' &&
           request.resource.data.get('status','linked') == 'linked' &&
           sameStartingWealth(request.resource.data, resource.data) &&
-          ((isCampaignGM(campaignId) && sameCharacterIdentity() && sameClasses(request.resource.data, resource.data)) || safeCharacterEdit(campaignId));
+          sameForgeSkills(request.resource.data, resource.data) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['startingLanguages']) &&
+          ((isCampaignGM(campaignId) && sameCharacterIdentity() && sameClasses(request.resource.data, resource.data)) ||
+            (safeCharacterEdit(campaignId) && validWorshipEdit(request.resource.data, resource.data)));
         allow delete: if sharedCampaign(campaignId).get('membershipSchemaVersion', 1) == 1 && isCampaignGM(campaignId);
       }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import * as forgeSkills from '../src/state/forgeSkills.mjs';
 import {parseReactRoute,navigateReactRoute} from '../src/app/asteriaRoutes.mjs';
 
 // Exercise the actual bootstrap with only its module/network boundary replaced.
@@ -13,7 +14,7 @@ function runtime(hash='') {
   const window={location:{hash,reload(){reloads++;}},history:{state:null},setView(){},
     addEventListener(name,callback){listeners.set(name,callback);},dispatchEvent(){}};
   const context={window,document:{getElementById:()=>host,documentElement:{dataset:{}}},
-    talentSystem:{},armourSystem:{},parseReactRoute,navigateReactRoute:route=>navigateReactRoute(route,window.location),
+    forgeSkills,talentSystem:{},armourSystem:{},parseReactRoute,navigateReactRoute:route=>navigateReactRoute(route,window.location),
     activateReactDashboard(){activations++;},openLegacyView(){window.location.hash='';},
     CustomEvent:class {},console:{warn(){}},loadDashboard(){loads++;return pending;}};
   const source=fs.readFileSync('src/main.jsx','utf8').replace(/^import .*;\n/gm,'').replace("import('./app/mountDashboard.jsx')",'loadDashboard()');
@@ -29,6 +30,8 @@ test('Home exposes navigation and gameplay helpers without loading the React das
   assert.equal(r.window.AsteriaReactMigration.available,true);
   assert.ok(r.window.AsteriaArmour);
   assert.ok(r.window.AsteriaTalents);
+  assert.equal(r.window.AsteriaForgeSkills,forgeSkills);
+  assert.equal(typeof r.window.mountForgeSkills,'function');
 });
 
 test('dashboard navigation loads once and keeps the latest requested route',async()=>{

@@ -4,7 +4,7 @@ import canonical from '../data/compendium.js';
 import {forgeStats as model} from '../js/asteria-forge-characteristics.mjs';
 import {diceResult} from '../src/state/diceRollModel.mjs';
 import {characteristicCap,applyCharacteristicPoints} from '../src/state/liveWorkspaceModel.mjs';
-import {startClasses,fillCharacteristics,dualPatronSheet,runtime} from './character-forge-runtime.mjs';
+import {startClasses,fillSkills,fillCharacteristics,dualPatronSheet,runtime} from './character-forge-runtime.mjs';
 
 const races=canonical.entries.filter(e=>e.domain==='race' && !e.gmOnly && e.metadata.playable!==false);
 const rulesFor=slug=>model.raceRules(races.find(e=>e.slug===slug));
@@ -17,8 +17,8 @@ function stage(){
   api.goForgeTab(1);
   const d=api.draft();
   d.details.name='Mira';
-  Object.assign(d,{socialClass:'common',originSlug:'guard',skills:['Stealth','Survival','Athletics','Archery'],
-    magicTypes:['Fire Magic'],affinityRolls:{magic:{'fire-magic':{value:42,locked:true}}}});
+  Object.assign(d,{socialClass:'common',originSlug:'guard',skills:['Stealth','Survival','Athletics','Archery','Shield Use','Alchemy'],
+    magicTypes:['Fire Magic'],affinityRolls:{magic:{'water-magic':{value:40,locked:true},'fire-magic':{value:42,locked:true}}}});
   api.goForgeTab(1);
   api.goForgeTab(1);
   assert.equal(api.stage(),'Characteristics');
@@ -85,6 +85,7 @@ test('cards, validation, draft round trip, milestones, resources and the actual 
   input(h,'endurance',15);
   input(h,'wisdom',12);
   assert.equal(api.finalForgeCharacteristics(d).strength,11);
+  await fillSkills(api,d);
   d.characteristics.strength=24;
   assert.equal(await api.saveCharacterFromDraft(),false);
   assert.equal(writes.length,0);
@@ -106,7 +107,11 @@ test('cards, validation, draft round trip, milestones, resources and the actual 
   api.startNewCharacterForge();
   assert.deepEqual(plain(api.draft().characteristicRolls),snapshot.characteristicRolls);
   api.goForgeTab(1);
+  assert.equal(api.stage(),'Magic');
+  api.goForgeTab(1);
   assert.equal(api.stage(),'Skills');
+  api.goForgeTab(-1);
+  assert.equal(api.stage(),'Magic');
   api.goForgeTab(-1);
   await api.saveCharacterFromDraft();
   assert.equal(writes.length,1);
@@ -152,6 +157,7 @@ test('digital dice reuse the same request on retry, reject bad faces, preserve t
   model.reconcile(d,rulesFor('abyssborn-undien'));
   assert.deepEqual(plain(d.characteristicRolls.strength),before);
   fillCharacteristics(d);
+  await fillSkills(api,d);
   await api.saveCharacterFromDraft();
   assert.deepEqual(plain(h.writes[0][1].characteristicRolls.strength),before);
 });

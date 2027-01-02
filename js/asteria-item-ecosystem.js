@@ -171,17 +171,17 @@
   }
   function rarityClass(item){ return `rarity-${slug(item?.rarity || item?.itemClass || 'common')}`; }
   function itemCard(item, options = {}){
-    const selected = ui.selectedItemId === item.id;
+    const selected = !options.forge && ui.selectedItemId === item.id;
     return `
-      <article class="ecosystem-item-card ${rarityClass(item)} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''}" data-item-card="${esc(item.id)}" draggable="true">
-        <button type="button" class="ecosystem-item-select" data-item-open="${esc(item.id)}" aria-label="Inspect ${esc(item.name)}">
+      <article class="ecosystem-item-card ${rarityClass(item)} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''}" ${options.forge?'':`data-item-card="${esc(item.id)}" draggable="true"`}>
+        <button type="button" class="ecosystem-item-select" ${options.forge?'data-forge-codex':'data-item-open'}="${esc(item.id)}"  aria-label="Inspect ${esc(item.name)}">
           <span class="ecosystem-rarity">${esc(item.rarity)}</span>
           ${item.favourite ? '<span class="ecosystem-favourite" title="Favourite">★</span>' : ''}
           ${item.locked ? '<span class="ecosystem-lock" title="Locked">◆</span>' : ''}
           <span class="ecosystem-item-art">${itemImage(item)}</span>
           <b>${esc(item.name)}</b>
           <small>${esc(item.type)}${item.qty > 1 ? ` · ×${item.qty}` : ''}</small>
-          <span class="ecosystem-card-meta"><em>${number(item.weight * item.qty).toFixed(1)} wt</em><em>${esc(pricing?.formatMarks(pricing.getInventoryResaleValue(item,item.qty)) || 'Pricing unavailable')}</em></span>
+          <span class="ecosystem-card-meta"><em>${options.forge?esc(options.weight):number(item.weight * item.qty).toFixed(1)+" wt"}</em><em>${esc(options.price ?? (pricing?.formatMarks(pricing.getInventoryResaleValue(item,item.qty)) || 'Pricing unavailable'))}</em></span>
         </button>
         ${options.actions || ''}
       </article>`;
@@ -1222,6 +1222,7 @@
 
   window.AsteriaItemEcosystem = {
     version:VERSION,
+    itemCard,
     renderPlayer,
     renderGM,
     openItemDetails,

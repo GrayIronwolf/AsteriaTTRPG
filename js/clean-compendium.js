@@ -2156,7 +2156,7 @@
     };
     window.AsteriaPendingCampaignJoin = pending;
     try { localStorage.setItem('asteriaPendingCampaignJoin', JSON.stringify(pending)); } catch {}
-    window.toast?.(`Forge a character for ${pending.campaignName}. It will link when saved.`);
+    window.toast?.(`Forge a character for ${pending.campaignName}. Campaign access will be checked after saving.`);
     return pending;
   }
 
@@ -2170,9 +2170,15 @@
     try { localStorage.removeItem('asteriaPendingCampaignJoin'); } catch {}
   }
 
+  function hasPendingCampaignJoin(characterId) {
+    const pending=readPendingCampaignJoin();
+    return Boolean(pending?.campaignId && (!pending.characterId || pending.characterId===characterId));
+  }
+
   async function consumePendingCampaignJoin(characterId) {
     const pending = readPendingCampaignJoin();
     if (!pending?.campaignId || !characterId) return null;
+    if (pending.characterId && pending.characterId!==characterId) return null;
     const campaign = findCampaign(pending.campaignId);
     if (!campaign) {
       clearPendingCampaignJoin();
@@ -2181,9 +2187,12 @@
     pending.characterId=characterId;
     if(typeof window!=='undefined')window.AsteriaPendingCampaignJoin=pending;
     try{localStorage.setItem('asteriaPendingCampaignJoin',JSON.stringify(pending));}catch{}
-    const linkedCampaign = await linkCharacterToCampaign(pending.campaignId, characterId, { silent:true, skipRender:true });
+    let status='approved';
+    const linkedCampaign = await linkCharacterToCampaign(pending.campaignId, characterId, {
+      silent:true,skipRender:true,onStatus:value=>{status=value;}
+    });
     if (linkedCampaign) clearPendingCampaignJoin();
-    return linkedCampaign;
+    return linkedCampaign && status==='pending' ? {...linkedCampaign,characterLinkStatus:status} : linkedCampaign;
   }
 
   function createCampaignInvite(campaignIdValue) {
@@ -2441,7 +2450,10 @@
         const message='Character link '+outcome+'. Your saved character remains unchanged.';
         if(status)status.textContent=message;
         if(!options.silent)window.toast?.(message);
-        if(response?.status==='pending'||response?.status==='approved')return campaign;
+        if(response?.status==='pending'||response?.status==='approved'){
+          options.onStatus?.(response.status);
+          return campaign;
+        }
         return null;
       }catch(error){
         const message=error?.message||'The character link request could not be submitted.';
@@ -2796,6 +2808,7 @@
       confirmCampaignJoin,
       linkCharacterToCampaign,
       consumePendingCampaignJoin,
+      hasPendingCampaignJoin,
       setPendingCampaignJoin,
       openPath,
       openEntry,

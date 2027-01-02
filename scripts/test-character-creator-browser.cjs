@@ -108,11 +108,11 @@ async function open(browser,width,height){
       const preview=p.locator('[data-forge-panel=preview]');
       const nav=p.locator('[data-forge-panel=nav]');
       const current=()=>p.evaluate(()=>window.AsteriaGameplay.state().drafts.characterCreator);
-      assert.equal(await p.locator('[data-phase3-step]').count(),10);
+      assert.equal(await p.locator('[data-phase3-step]').count(),11);
       assert.equal(await nav.evaluate(n=>n.open),!touch);
       assert.equal(await preview.evaluate(n=>n.open),!touch);
       assert.ok(await next.isDisabled());
-      assert.ok(await p.locator('[data-phase3-step="9"]').isDisabled());
+      assert.ok(await p.locator('[data-phase3-step="10"]').isDisabled());
       await inspect(p,'families');
       await capture(p,'families-'+label);
       const family='[data-forge-race-family="Undien Races"]';
@@ -300,22 +300,53 @@ async function open(browser,width,height){
         assert.match(await p.locator('[data-forge-live-preview] .forge-resource-hp').textContent(),/190 \/ 190/);
         await inspect(p,'stats');
         await act('[data-phase3-forge-next]');
-        await p.locator('[data-phase3-skill]').first().waitFor();
-        await inspect(p,'skills');
-        for(let i=0;i<4;i++)await p.locator('[data-phase3-skill]').nth(i).click();
-        await act('[data-phase3-forge-next]');
         await p.locator('[data-phase3-magic]').first().waitFor();
         await inspect(p,'magic');
+        const {bindTestAffinity}=await import('./forge-affinity-fixture.mjs');
+        await bindTestAffinity(p);
         await p.locator('[data-phase3-magic]').first().press('Enter');
         await act('[data-phase3-forge-next]');
-        await p.locator('[data-phase3-affinity-value]').fill('53');
-        await act('[data-phase3-affinity-lock]');
-        await inspect(p,'affinity');
+        await p.locator('[data-phase3-skill]').first().waitFor();
+        await inspect(p,'skills');
+        for(let i=0;i<6;i++){
+          const card=p.locator('[data-phase3-skill][aria-pressed=false]').first();
+          if(!await card.count())await act('[aria-label="Next skills"]');
+          await card.press('Space');
+          await p.locator('.skill-summary li[data-filled=true]').nth(i).waitFor();
+        }
         await act('[data-phase3-forge-next]');
-        await p.locator('[data-forge-scroll=stage] .forge-facts').waitFor();
+        await p.locator('.forge-affinity-handoff').waitFor();
+        assert.equal(await p.locator('.forge-affinity-handoff [data-source=selected]').count(),6);
+        assert.ok(await next.isDisabled());
+        for(const kind of ['skills','magic']){
+          await act('#af-tab-'+kind);
+          for(const card of await p.locator('.af-card').all()){
+            if(await card.getAttribute('data-locked')==='true')continue;
+            for(const field of await card.locator('[data-phase3-affinity-value]').all())await field.fill('53');
+            await card.locator('[data-phase3-affinity-lock]').click();
+            await card.locator('[data-phase3-affinity-lock]').waitFor({state:'detached'});
+          }
+          await inspect(p,'affinity-'+kind);
+        }
+        assert.ok(await next.isEnabled());
+        await act('[data-phase3-forge-next]');
+        await p.locator('[data-forge-scroll=stage] .forge-language-stage').waitFor();
+        assert.equal(await p.locator('[data-forge-belief]').count(),6);
+        assert.equal(await p.locator('[data-forge-language=""]').getAttribute('aria-pressed'),'true');
+        assert.ok(await next.isEnabled());
         await inspect(p,'languages');
         await act('[data-phase3-forge-next]');
-        await act('[data-phase3-pack=explorer-pack]');
+        // The catalogue is lazy-loaded on entry. Wait for the actual grants before checking for a fixed size.
+        await p.locator('.eq-universal').waitFor();
+        const meals=p.locator('[data-forge-gear-field=ration]');
+        if(await meals.count()){
+          assert.ok(await next.isDisabled());
+          await meals.selectOption({label:'Medium'});
+          assert.match(await p.locator('.eq-universal').textContent(),/Medium Food Ration ×3/);
+        }
+        await act('[data-forge-gear="pack|"]');
+        assert.ok(await next.isEnabled());
+        assert.equal(await p.locator('[data-forge-gear="pack|"][aria-pressed=true]').count(),1);
         await inspect(p,'equipment');
         await act('[data-phase3-forge-next]');
         const save=p.locator('[data-phase3-save-character]');
@@ -327,11 +358,30 @@ async function open(browser,width,height){
         assert.ok(forgedId);
         const forgedCard=p.locator(`[data-forge-character-id="${forgedId}"]`);
         await save.click();
+        const confirmation=p.locator('dialog.rf-dialog[open]');
+        await confirmation.waitFor();
+        await p.keyboard.press('Escape');
+        assert.equal(await forgedCard.count(),0);
+        await save.click();
+        await act('[data-decision=confirm]');
+        await p.locator('[data-decision=dashboard]').waitFor();
+        assert.match(await confirmation.textContent(),/Character forged/);
+        assert.equal(await confirmation.locator('button').count(),3);
+        await p.screenshot({path:path.join(output,'confirmed-'+label+'.png')});
+        await act('[data-decision=gallery]');
         await forgedCard.waitFor();
+        assert.equal(await forgedCard.count(),1);
+        assert.equal(await p.locator('.rf-unfinished').count(),0);
         const stored=()=>p.evaluate(id=>JSON.parse(JSON.stringify(window.chars[id])),forgedId);
         const first=await stored();
         assert.deepEqual(first.talents,{});assert.deepEqual(first.spells,[]);assert.equal(first.level,0);assert.equal(first.backstory.backstory,'North coast');
         assert.deepEqual(first.coins,{silver:30});
+        assert.equal(first.startingEquipment.spent,0);
+        assert.equal(first.startingEquipment.pack,null);
+        assert.ok(first.inventory.some(i=>i.catalogId==='waterskin' && i.qty===1));
+        assert.ok(first.inventory.some(i=>i.catalogId.endsWith('food-ration') && i.qty===3));
+        assert.deepEqual(first.languages,first.startingLanguages.racial);
+        assert.equal(first.startingLanguages.additional,'');
         assert.equal(first.originTitle,'Scholar');
         await p.evaluate(id=>{window.chars[id].level=17;window.chars[id].coins={silver:33};},forgedId);
         await act(`[data-forge-character-id="${forgedId}"] summary`);
@@ -341,8 +391,10 @@ async function open(browser,width,height){
         await act('[data-phase3-step="1"]');
         await p.locator('.forge-rule-note').waitFor();
         assert.equal(await p.locator('[data-phase3-class],[data-phase3-class-mode],[data-forge-change]').count(),0);
-        await act('[data-phase3-step="9"]');
+        await act('[data-phase3-step="10"]');
+        await act('[data-forge-review-edit="2"]');
         await p.locator('[data-phase3-detail=name]').fill('Mira Vale');
+        await act('footer [data-forge-tab=Review]');
         assert.equal(await save.textContent(),'Save Character');
         await save.click();
         await forgedCard.waitFor();

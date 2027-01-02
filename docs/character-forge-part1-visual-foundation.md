@@ -14,7 +14,9 @@ Creation and editing share a single view inside the existing website header. My 
 
 At review time the catalogue contains 201 playable races. Grouping ignores size and uses the most specific authored family. Ten entries have only a size category. The **Family unavailable** group keeps them selectable alongside the 32 named families. It is a display label and adds no lore or mechanics. Sixteen races have portrait assets. Other cards use the existing Asteria illustration and an initial. Missing structured traits, languages, automatic skills and wealth are identified as unavailable.
 
-## Scope
+## Original Part 1 scope
+
+For the current eleven stages see [Magic Elements](character-forge-magic-elements.md) and [Starting skills](character-forge-stage-6.md).
 
 Patron, when applicable, and Magic remain accessible within Class & Multiclass. The current four-skill selection and magic affinity rules continue to apply. Languages & Beliefs shows recorded information. Part 2 covers changes to grants, class progression, skill counts and rolls, starting wealth, languages, the shop, campaign joining and cross-device drafts. This change does not modify Firebase permissions or deployment settings.
 

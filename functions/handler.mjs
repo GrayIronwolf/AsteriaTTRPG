@@ -35,6 +35,10 @@ export async function executeAction(db,uid,data,serverTimestamp) {
   if(data.action==='repairCampaignCharacterLink') return repairCharacterLink(db,uid,data,serverTimestamp);
   const {action,requestId}=data;
   const args=data.args.map(value=>value===null?undefined:value);
+  if(action==='forgeAffinity'){
+    const {forgeAffinity}=await import('./forgeAffinity.mjs');
+    return forgeAffinity(db,uid,args,requestId,catalog,serverTimestamp);
+  }
   if(action==='rollSkillAffinity'){
     const {rollCharacterAffinity}=await import('./skillAffinityRoll.mjs');
     return rollCharacterAffinity(db,uid,args,requestId,catalog,serverTimestamp);

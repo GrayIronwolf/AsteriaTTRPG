@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-80 -80 160 160">
+  <defs>
+    <radialGradient id="deep"><stop stop-color="#04020c"/><stop offset=".32" stop-color="#020713"/><stop offset=".49" stop-color="#9fafff"/><stop offset=".6" stop-color="#4e30aa"/><stop offset=".91" stop-color="#101447"/><stop offset="1" stop-color="#020713"/></radialGradient>
+    <linearGradient id="wake"><stop stop-color="#2746ae"/><stop offset=".4" stop-color="#b496ff"/><stop offset=".75" stop-color="#d8f5ff"/><stop offset="1" stop-color="#38339a"/></linearGradient>
+    <path id="curl" d="M-75 9Q-43 9 -47 -21Q-49 -47 -4 -63L-9 -76L10 -59Q-35 -42 -34 -19Q-30 12 -75 9Z"/>
+  </defs>
+  <circle r="80" fill="url(#deep)"/>
+  <g fill="url(#wake)" stroke="#94bcff" stroke-width=".8">
+    <use href="#curl"/><use href="#curl" transform="rotate(90)"/><use href="#curl" transform="rotate(180)"/><use href="#curl" transform="rotate(270)"/>
+    <circle r="27" fill="#020713" stroke-width="2"/><circle r="30" fill="none"/>
+    <path d="M0 -20L4 -4L16 0L4 4L0 20L-4 4L-16 0L-4 -4Z"/>
+  </g>
+</svg>
